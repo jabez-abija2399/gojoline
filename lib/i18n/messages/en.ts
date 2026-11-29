@@ -560,6 +560,7 @@ export const en = {
     tooBigPartial: "This request was big, so I stopped part-way. What's done is saved; ask for the rest in smaller steps.",
     tooBigFailed: "This request was too big to finish in one go, so I kept your site as it was. The AI work still used its changes. Please ask for one part at a time.",
     failed: "I couldn't make that change, so your site is as it was. Send your message again, or ask for a smaller change.",
+    connectionLost: "The connection dropped, but I'm still making your change. Reload this page in a minute to see it.",
     blocked: "Gojoline can't help with that. Sites that try to steal passwords or money, scams, adult content and illegal goods aren't allowed. Tell me what your site is for and I'll gladly build it.",
     busy: "I'm still working on your last request. Please wait a moment.",
     tooMany: "You've sent many requests. Please wait a little and try again.",
