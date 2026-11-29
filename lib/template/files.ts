@@ -34,6 +34,9 @@ export function templateFiles(root = TEMPLATE_ROOT): TemplateFile[] {
 /** Files the agent may change; only these are saved in versions or restored into a sandbox. */
 export function isVersionedPath(path: string): boolean {
   if (path.length > 200) return false;
+  // Versions hold text only. Owners' photos live in the asset store and are written into the
+  // site from there; saving their bytes as text corrupts them (and Postgres refuses \u0000).
+  if (path.startsWith("public/images/")) return false;
   const check = checkWritePath(path);
   return check.ok && check.path === path;
 }
