@@ -1,3 +1,4 @@
+import { ndjsonSender } from "@/lib/builder/stream";
 import { z } from "zod";
 import { json, guardBuilder } from "@/lib/api/guard";
 import { sendOwnerMessage, type BuilderEvent } from "@/lib/builder/service";
@@ -27,12 +28,18 @@ export async function POST(request: Request, ctx: RouteContext<"/api/projects/[i
   if (!parsed.success) return json(400, { error: "invalid" });
   if (!(await g.builder.store.getProject(g.owner, id))) return json(404, { error: "not_found" });
 
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
+  let out: ReturnType<typeof ndjsonSender> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const send = (event: BuilderEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-      await sendOwnerMessage(g.builder, { ownerId: g.owner, projectId: id, text: parsed.data.text, languages: parsed.data.languages, confirmSize: parsed.data.confirmSize, confirmCost: parsed.data.confirmCost, onEvent: send, signal: request.signal });
-      controller.close();
+      out = ndjsonSender(controller);
+      const send = (event: BuilderEvent) => out?.send(event);
+      // No abort signal: if the phone drops the connection, the change (already paid for) still
+      // finishes and is saved; the owner sees it when they come back.
+      await sendOwnerMessage(g.builder, { ownerId: g.owner, projectId: id, text: parsed.data.text, languages: parsed.data.languages, confirmSize: parsed.data.confirmSize, confirmCost: parsed.data.confirmCost, onEvent: send });
+      out.close();
+    },
+    cancel() {
+      out?.cancel();
     },
   });
   return new Response(stream, {

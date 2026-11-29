@@ -202,6 +202,8 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       lastBuildFailed.current = false;
       // Anything but an answer, a question about cost or a refusal is a failed run.
       let failed = true;
+      // Set once the server has the request: a dropped connection after this doesn't stop the change.
+      let accepted = false;
       try {
         const res = await fetch(`/api/projects/${projectId}/messages`, {
           method: "POST",
@@ -210,6 +212,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
         });
         if (res.status === 429) return addAssistant(t.tooMany, { tone: "error" });
         if (!res.ok || !res.body) return addAssistant(t.failed, { tone: "error" });
+        accepted = true;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -297,9 +300,15 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
             }
           }
         }
-        if (!finished) addAssistant(t.failed, { tone: "error" });
+        if (!finished) {
+          failed = false;
+          addAssistant(t.connectionLost);
+        }
       } catch {
-        addAssistant(t.failed, { tone: "error" });
+        if (accepted) {
+          failed = false;
+          addAssistant(t.connectionLost);
+        } else addAssistant(t.failed, { tone: "error" });
       } finally {
         if (failed && versionsRef.current === 0) setFirstBuildFailed(true);
         setWorking(false);
