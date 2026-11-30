@@ -96,7 +96,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             {d.editWithAi}
           </Link>
         </div>
-        <nav id="dashboard-tabs" aria-label={d.title} className="grid grid-cols-5 border-b border-line sm:flex sm:gap-1">
+        <nav id="dashboard-tabs" aria-label={d.title} className="chips-scroll -mx-4 flex overflow-x-auto border-b border-line px-4 sm:mx-0 sm:gap-1 sm:px-0">
           {TABS.map((x) => {
             const Icon = TAB_ICONS[x];
             const count = x === "messages" ? header.counts.waiting : 0;
@@ -105,7 +105,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                 key={x}
                 href={`/${lang}/dashboard/${id}?tab=${x}`}
                 aria-current={x === tab ? "page" : undefined}
-                className="relative -mb-px flex min-h-14 min-w-0 flex-col items-center justify-start gap-1 border-b-2 pt-2 sm:justify-center sm:pt-0 border-transparent px-0.5 text-center text-xs font-medium sm:text-sm leading-tight text-ink-muted transition-colors hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink sm:min-h-12 sm:shrink-0 sm:flex-row sm:gap-2 sm:whitespace-nowrap sm:px-3 lg:min-h-11"
+                className="relative -mb-px flex min-h-14 min-w-[4.75rem] shrink-0 flex-col items-center justify-start gap-1 border-b-2 pt-2 sm:min-w-0 sm:justify-center sm:pt-0 border-transparent px-2 text-center text-xs font-medium whitespace-nowrap sm:text-sm leading-tight text-ink-muted transition-colors hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink sm:min-h-12 sm:shrink-0 sm:flex-row sm:gap-2 sm:whitespace-nowrap sm:px-3 lg:min-h-11"
               >
                 <Icon aria-hidden="true" className="size-4" />
                 {short[x] ? (
