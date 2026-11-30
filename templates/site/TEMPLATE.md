@@ -143,6 +143,14 @@ For a person, use first-person, warm copy; `highlights` and `facts` only with fa
 - Not for rooms, plans, tours, classes, appointments, services quoted on request, or medicines (a pharmacy never sells medicines from the site).
 - With ordering on, don't add a separate `order` form for the same items, and say "Order on Telegram" in the hero rather than "Call to order". When the owner asks to stop online orders, set `enabled: false`.
 
+## News posts
+
+A `posts` section lists news, newest first: `{ "title", "date": "YYYY-MM-DD", "summary", "body"?, "image"?, "tag"? }`. Each post opens to its full text and has a link of its own.
+
+- When the owner asks to post news, announce something, or says what's new (a new dish, holiday hours, an event, an offer, a finished project), add ONE item at the top of the existing `posts` section with the date in `<today>`. Write a short title, a one or two sentence `summary`, and the details in `body`; use their photo when they sent one. Don't change anything else.
+- If the site has no `posts` section yet, add a page `{ "path": "/news", "title": "News", "nav": "News" }` with a `posts` section holding the post, and on the home page a `posts` section with `limit: 3` and an `action` "All news" to "/news", placed after the main offer.
+- Keep at most 60 posts: drop the oldest. Never invent news, dates or events.
+
 ## Design and motion
 
 Sections already animate (gentle reveal on scroll, lift and tilt on cards, a soft glow behind the hero, cross-fades between pages) and respect "reduce motion". Headings use a real display font chosen by `theme.font`: `classic` (Fraunces, a warm serif: cafés, shops, worship), `elegant` (Cormorant Garamond, a fine light serif: hotels, weddings, fashion, salons), `modern` (Outfit, clean: clinics, real estate, companies), `grotesk` (Bricolage Grotesque, strong and characterful: personal sites, tours, causes, agencies), `friendly` (Nunito, rounded: schools, children, community), `condensed` (Archivo, tall, narrow and heavy: building materials, garages, gyms; Amharic headings get a matching narrow Ge'ez), `editorial` (Newsreader, a light magazine serif: weddings, photographers, studios).

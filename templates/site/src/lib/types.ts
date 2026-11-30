@@ -404,6 +404,37 @@ export interface TimelineSection {
   items: { period: Text; title: Text; place?: Text; description?: Text }[];
 }
 
+/**
+ * News and updates: a new dish, holiday hours, an event, a finished project. Newest first. On the
+ * home page show the latest few (`limit`) with an `action` to a "/news" page that lists them all.
+ */
+export interface PostsSection {
+  type: "posts";
+  id?: string;
+  eyebrow?: Text;
+  heading: Text;
+  intro?: Text;
+  /** Newest first is enforced by date; add a new post as an item with today's date. */
+  items: Post[];
+  /** Show only the newest N here (home page teaser). */
+  limit?: number;
+  /** "All news" link, usually to "/news". */
+  action?: Link;
+}
+
+export interface Post {
+  title: Text;
+  /** YYYY-MM-DD (Gregorian). Shown in both calendars on Amharic pages. */
+  date: string;
+  /** One or two sentences: what visitors see in the list. */
+  summary: Text;
+  /** The full post, shown when a visitor opens it. Plain text, line breaks kept. */
+  body?: Text;
+  image?: Image;
+  /** Small label: "New", "Event", "Offer". */
+  tag?: Text;
+}
+
 /** Questions customers always ask, each with a short answer. */
 export interface FaqSection {
   type: "faq";
@@ -436,6 +467,7 @@ export type Section =
   | MapSection
   | TestimonialsSection
   | TimelineSection
+  | PostsSection
   | FaqSection
   | CtaSection
   | FormSection

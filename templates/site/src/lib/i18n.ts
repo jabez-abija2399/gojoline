@@ -31,6 +31,7 @@ export function parsePath(pathname: string, site: Langs): { lang: Lang; path: st
 const ui = {
   en: {
     call: "Call us",
+    readMore: "Read more",
     callShort: "Call",
     telegramShort: "Telegram",
     whatsapp: "WhatsApp",
@@ -83,6 +84,7 @@ const ui = {
     restingBody: "It is closed for now. Please come back soon.",
   },
   am: {
+    readMore: "ሙሉውን ያንብቡ",
     call: "ይደውሉልን",
     callShort: "ይደውሉ",
     telegramShort: "ቴሌግራም",

@@ -690,6 +690,7 @@ export const en = {
       colours: { label: "Change the colours", text: "Change the colours to " },
       prices: { label: "Add prices", text: "Add these prices: " },
       looks: { label: "Try another look", text: "Give my site another look: " },
+      news: { label: "Post news", text: "Post this news on my site: " },
       orders: { label: "Take orders on Telegram", text: "Let customers order from my site on Telegram. My Telegram username is @" },
       language: { label: "Add another language", text: "Add Amharic to my site" },
       photos: { label: "Add my photos" },

@@ -69,7 +69,7 @@ interface Props {
 
 const amharic = /[ሀ-፿]/;
 const IDEAS = ["cafe", "shop", "clinic", "personal"] as const;
-const NEXT = ["contact", "orders", "colours", "prices", "language"] as const;
+const NEXT = ["contact", "orders", "news", "colours", "prices", "language"] as const;
 const chip = "min-h-11 shrink-0 whitespace-nowrap rounded-full border border-line bg-white px-3.5 text-sm font-medium lg:min-h-9 text-ink transition-colors hover:border-faint hover:bg-sunken";
 
 export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend }: Props) {
