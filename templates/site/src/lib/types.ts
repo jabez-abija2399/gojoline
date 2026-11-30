@@ -463,8 +463,13 @@ export interface PostsSection {
   eyebrow?: Text;
   heading: Text;
   intro?: Text;
-  /** Newest first is enforced by date; add a new post as an item with today's date. */
-  items: Post[];
+  /** Newest first is enforced by date; add a new post as an item with today's date. Leave out when `from` is set. */
+  items?: Post[];
+  /**
+   * Show the newest posts of another page's posts section instead of writing them twice: the home
+   * page teaser uses `"from": "/news"` with `limit: 3`. The posts are written only on that page.
+   */
+  from?: string;
   /** Show only the newest N here (home page teaser). */
   limit?: number;
   /** "All news" link, usually to "/news". */

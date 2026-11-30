@@ -171,8 +171,9 @@ A card can open a page of its own with `detail`: a project's case study, a room,
 
 A `posts` section lists news, newest first: `{ "title", "date": "YYYY-MM-DD", "summary", "body"?, "image"?, "tag"? }`. Each post opens to its full text and has a link of its own.
 
-- When the owner asks to post news, announce something, or says what's new (a new dish, holiday hours, an event, an offer, a finished project), add ONE item at the top of the existing `posts` section with the date in `<today>`. Write a short title, a one or two sentence `summary`, and the details in `body`; use their photo when they sent one. Don't change anything else.
-- If the site has no `posts` section yet, add a page `{ "path": "/news", "title": { "en": "News", "am": "ዜና" }, "nav": { "en": "News", "am": "ዜና" } }` with a `posts` section holding the post, and on the home page a `posts` section with `limit: 3` and `"action": { "label": { "en": "All news", "am": "ሁሉም ዜናዎች" }, "href": "/news" }`, placed after the main offer. Like all text, give only the site's languages.
+- When the owner asks to post news, announce something, or says what's new (a new dish, holiday hours, an event, an offer, a finished project), add ONE item at the top of the news page's `posts` section (the one with `items`) with the date in `<today>`. Write a short title, a one or two sentence `summary`, and the details in `body`; use their photo when they sent one. Don't change anything else.
+- If the site has no `posts` section yet, add a page `{ "path": "/news", "title": { "en": "News", "am": "ዜና" }, "nav": { "en": "News", "am": "ዜና" } }` with a `posts` section holding the post, and on the home page a `posts` section that shows the newest three from there without repeating them: `{ "type": "posts", "heading": ..., "from": "/news", "limit": 3, "action": { "label": { "en": "All news", "am": "ሁሉም ዜናዎች" }, "href": "/news" } }` (no `items`), placed after the main offer. Like all text, give only the site's languages.
+- Write each post only once, on the news page: a section with `from` shows it everywhere else by itself. If a home teaser still has its own `items`, replace them with `"from": "/news"` the next time you post.
 - Keep at most 60 posts: drop the oldest. Never invent news, dates or events.
 
 ## How to pay

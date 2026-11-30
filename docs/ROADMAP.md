@@ -173,8 +173,7 @@ Each brief becomes its own art direction and starter, so no two look like variat
 
 ## Follow-ups
 - Detail pages, still open: photos-first layout for rooms and products, facts as icon rows, an amenities checklist.
-- Customer sites' LCP on phones (performance review 2026-11-30): café 2.37 s en / 2.60 s am against 2.0 s. The 100 KB module script shares the slow link with the hero photo; loading it after first paint (from `scripts/prerender.mjs`) measured 1.73 s en / 2.10 s am. Trade-off: menus and the basket answer only after it loads. Amharic also needs a tighter Ethiopic font subset.
-- News edits write each post twice (the /news page and the home teaser): let the home `posts` section show /news items instead, then record `evals/news.eval.ts` cost in `evals/RESULTS.md`.
+- Customer sites' LCP on phones: loading the site script after load + idle was measured properly on 2026-11-30 (café, Lighthouse mobile, 3 runs each) and made LCP worse (en 1.75 → 1.9 s, am 1.85 → 2.2 s); not shipped. The café is already at 1.7-1.9 s. Next idea if needed: a tighter Ethiopic font subset for Amharic pages.
 - Builder page first-load JS: 204.7 KB of the 200 KiB budget (204,800 B) since 2026-11-30, only 143 B to spare. Parts not on screen at first load on demand (looks picker, Publish dialog extras, build timeline and placeholder with an idle preload, template setup, language choice, CV card, ready card, menu switches). Anything new on the builder's first screen needs room made first.
 - /am landing TBT (2026-11-30): sections now hydrate in pieces and the marquee copy is added late (−32% TBT locally). If CI still flakes: the hero stage (324 elements, the biggest client part) is next.
 - Café with posts and pay is at 99.5 KB of the 100 KB site JS budget: the next café feature needs room made first.

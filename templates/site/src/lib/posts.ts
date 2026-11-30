@@ -1,4 +1,4 @@
-import type { Lang, Post } from "./types";
+import type { Lang, Post, Site } from "./types";
 
 /** Only pages with posts load these words (the posts code is left out of other sites). */
 export const READ_MORE: Record<Lang, string> = { en: "Read more", am: "ሙሉውን ያንብቡ" };
@@ -61,4 +61,24 @@ export function postDates(date: string, lang: Lang): string[] {
   if (lang !== "am") return [`${d} ${EN_MONTHS[mo - 1]} ${y}`];
   const et = ethiopianDate(y, mo, d);
   return [`${ET_MONTHS[et.month - 1]} ${et.day} ቀን ${et.year} ዓ.ም.`, `${AM_MONTHS[mo - 1]} ${d}, ${y}`];
+}
+
+/**
+ * Fills each posts section that shows another page's posts (`from`) with that page's newest ones,
+ * so the home teaser and the news page never disagree and each post is written once.
+ */
+export function sharePosts(site: Site): Site {
+  const sourceOf = (path: string): Post[] | undefined => {
+    const page = site.pages.find((p) => p.path === path);
+    for (const s of page?.sections ?? []) if (s.type === "posts" && s.items) return s.items;
+    return undefined;
+  };
+  if (!site.pages.some((p) => p.sections.some((s) => s.type === "posts" && s.from))) return site;
+  return {
+    ...site,
+    pages: site.pages.map((p) => ({
+      ...p,
+      sections: p.sections.map((s) => (s.type === "posts" && s.from && !s.items ? { ...s, items: sortedPosts(sourceOf(s.from) ?? []).slice(0, s.limit ?? 3) } : s)),
+    })),
+  };
 }
