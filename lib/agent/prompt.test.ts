@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentSystemPrompt, userTurn } from "./prompt";
+import { agentSystemPrompt, formatExampleWithoutLook, userTurn } from "./prompt";
 import { WRAP_UP_NOTE, WRAP_UP_PREFIX } from "./loop";
 
 describe("userTurn", () => {
@@ -35,5 +35,22 @@ describe("agentSystemPrompt", () => {
     // The rules name the loop's signal word for word, so the model recognises it.
     expect(WRAP_UP_NOTE.startsWith("Budget low: finish now")).toBe(true);
     expect(rules).toContain(`"${WRAP_UP_PREFIX}Budget low: finish now"`);
+  });
+});
+
+describe("formatExampleWithoutLook", () => {
+  // Regression: new sites copied the café starter's brown look whatever the business was.
+  it("keeps the format but removes the example's look", () => {
+    const starter = JSON.stringify({ name: { en: "Bole Buna House" }, theme: { primary: "#8A4B24", accent: "#2F3E2E", background: "#FBF7F2", text: "#1F1A17", font: "classic", radius: "medium" }, pages: [] });
+    const out = formatExampleWithoutLook(starter);
+    expect(out).not.toContain("#8A4B24");
+    expect(out).not.toContain('"classic"');
+    expect(JSON.parse(out).theme.style).toMatch(/^<choose/);
+    expect(JSON.parse(out).pages).toEqual([]);
+  });
+
+  it("tells the agent to choose a look for each new site", () => {
+    const rules = agentSystemPrompt().map((b) => b.text).join("\n");
+    expect(rules).toContain("A new site gets its own look");
   });
 });

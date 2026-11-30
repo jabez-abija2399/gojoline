@@ -3,7 +3,7 @@ import { reportError } from "@/lib/observability/report";
 import { randomUUID } from "node:crypto";
 import { keywordCheck } from "@/lib/safety/keywords";
 import { runAgent, type AgentEvent, type AgentRunResult } from "@/lib/agent/loop";
-import { agentSystemPrompt, userTurn } from "@/lib/agent/prompt";
+import { agentSystemPrompt, formatExampleWithoutLook, userTurn } from "@/lib/agent/prompt";
 import type { LLMProvider, MessageParam } from "@/lib/providers/llm/types";
 import type { UsageLogger } from "@/lib/providers/llm/usage-log";
 import type { Lock } from "@/lib/lock";
@@ -121,7 +121,7 @@ export function siteName(siteJson: string, locale: "en" | "am"): string | null {
 
 let starter: string | null = null;
 function starterSiteJson(): string {
-  starter ??= String(templateFiles().find((f) => f.path === "src/site.json")?.content ?? "");
+  starter ??= formatExampleWithoutLook(String(templateFiles().find((f) => f.path === "src/site.json")?.content ?? ""));
   return starter;
 }
 
