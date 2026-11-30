@@ -1,14 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CreditCard, LayoutDashboard, LogOut, MessageSquareHeart, MoreVertical } from "lucide-react";
-import { LanguageSwitch } from "@/components/site/language-switch";
 import { signOut } from "@/lib/auth/actions";
 import type { Locale } from "@/lib/i18n/config";
 import type { Theme } from "@/lib/app/theme-shared";
-import { ThemeSwitch } from "@/components/app/theme-switch";
+
+// Inside the closed "More" menu: loaded after the page, not in its first download.
+const LanguageSwitch = dynamic(() => import("@/components/site/language-switch").then((m) => m.LanguageSwitch), { ssr: false });
+const ThemeSwitch = dynamic(() => import("@/components/app/theme-switch").then((m) => m.ThemeSwitch), { ssr: false });
 
 /** Words for the bar, picked on the server so the client gets only what it shows. */
 export interface TopBarText {

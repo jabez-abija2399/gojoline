@@ -1,10 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, Globe, Loader2, Rocket } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
-import { DomainSection } from "./domain-section";
-import { ShowcaseOptIn } from "./showcase-opt-in";
+
+// Shown only inside the open Publish dialog.
+const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.ShowcaseOptIn));
+
+// Shown only inside the open Publish dialog: not in the builder's first download.
+const DomainSection = dynamic(() => import("./domain-section").then((m) => m.DomainSection));
 
 type Info = { slug: string; url: string | null; status: "pending" | "published" | "taken_down" | null; publishedVersion: number | null; prefix: string; suffix: string };
 type Phase = { kind: "idle" } | { kind: "publishing" } | { kind: "done"; url: string } | { kind: "error"; code: string };
