@@ -389,3 +389,19 @@ html:has([data-style="noir"]) {
     scale: 1;
   }
 }
+
+/* News posts: text flush with the picture and the heading; a hairline above posts without a picture. */
+[data-style="noir"] .post-card > div:last-child {
+  padding-inline: 0;
+}
+[data-style="noir"] .post-card:not(:has(picture, img)) {
+  border-top: 1px solid var(--site-line);
+}
+[data-style="noir"] .post-tag {
+  border-radius: 0;
+}
+@media (min-width: 768px) {
+  [data-style="noir"] .post-item:has(details[open]) .post-card {
+    column-gap: 2.5rem;
+  }
+}

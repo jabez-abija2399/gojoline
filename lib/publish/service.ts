@@ -1,4 +1,5 @@
 import "server-only";
+import { newPayees, type PayAccount } from "@/lib/safety/payments";
 import { movedPage, noticeTargets } from "./hosts";
 import { reportError } from "@/lib/observability/report";
 import { EXAMPLE_TELEGRAM } from "@/templates/site/src/lib/order-message";
@@ -60,6 +61,11 @@ export interface PublishDeps {
   showcaseChanged?: () => void;
   /** Building is paused (no sandbox): publishing answers "paused" before doing anything. */
   paused?: boolean;
+  /**
+   * Tells the owner when a live site's payment account changed (an account takeover's first
+   * move); never fails a publish.
+   */
+  payeesChanged?: (ownerId: string, info: { projectId: string; url: string; accounts: PayAccount[] }) => Promise<void>;
   /** Counts publishes for admin analytics (first time or an update); never fails a publish. */
   countPublish?: (kind: "first" | "update") => Promise<void>;
 }
@@ -260,6 +266,15 @@ async function deployLocked(
       publishedAt: new Date(),
       runtimeVersion: SITE_RUNTIME,
     });
+    // A live site whose payment account changed: recorded, and the owner told on their own channels.
+    if (existing?.publishedVersion != null) {
+      const live = await deps.store.getVersion(user.id, projectId, existing.publishedVersion).catch(() => null);
+      const accounts = newPayees(live?.files["src/site.json"] ?? null, latest.files["src/site.json"] ?? "");
+      if (live && accounts.length) {
+        await deps.audit?.({ actorId: user.id, action: "publish.pay_changed", targetType: "project", targetId: projectId, data: { accounts: accounts.map((a) => `${a.kind}:${a.account}`), version: latest.number } }).catch(() => undefined);
+        void deps.payeesChanged?.(user.id, { projectId, url: site.url ?? result.url, accounts }).catch((e: unknown) => reportError("payee alert failed", e, { projectId }));
+      }
+    }
     // Counted in the background: a slow analytics write never holds up a publish.
     if (ctx.count !== false) void deps.countPublish?.(existing?.publishedAt ? "update" : "first").catch(() => undefined);
     // Resting sites stay resting: the new deployment replaced the host's flag.

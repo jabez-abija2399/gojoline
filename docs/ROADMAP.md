@@ -163,14 +163,20 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [x] Get-customers kit: a "Get customers" dashboard tab with a visitor goal and six steps (Google Maps listing guide and check, Telegram share, WhatsApp status picture, ready message in EN/AM, social bio link and square picture, QR code), next step open, done steps folded and saved
 - [x] Personal website from a CV: upload a PDF on a new site, the notes fill the message box (private details left out), then the first build makes a personal site (evals/cv.eval.ts)
 - [x] One-tap looks: "Try another look" picker with real thumbnails of all 22 styles, applied as a new version without AI (Undo brings the old look back), optional "Keep my colours"
-- [ ] News / blog posts on sites
+- [x] News posts on sites: a posts section (newest first, own link per post, Ethiopian + Gregorian dates in Amharic), "Post news" in the builder, /news page and home teaser created on first post (evals/news.eval.ts)
 - [ ] AI photos and logo (needs the founder's choice of image service)
-- [ ] Pay-by-transfer block on sites, reminders to publish, .et domain guide
+- [x] Pay-by-transfer block on sites ("How to pay": telebirr and bank accounts with copy, receipt to Telegram/WhatsApp), one reminder email to owners who built but never published, own-address (.et/.com) guide in the Publish window
 
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 
 ## Follow-ups
+- Customer sites' LCP on phones (performance review 2026-11-30): café 2.37 s en / 2.60 s am against 2.0 s. The 100 KB module script shares the slow link with the hero photo; loading it after first paint (from `scripts/prerender.mjs`) measured 1.73 s en / 2.10 s am. Trade-off: menus and the basket answer only after it loads. Amharic also needs a tighter Ethiopic font subset.
+- News edits write each post twice (the /news page and the home teaser): let the home `posts` section show /news items instead, then record `evals/news.eval.ts` cost in `evals/RESULTS.md`.
+- Builder page first-load JS 210.0 KB against 200 KB (over since before 2026-11-30; the looks picker is now lazy): next, load the Publish dialog body (domain and showcase sections), `TemplateSetup` and `LanguageChoice` on demand.
+- /am landing TBT sits near the 200 ms Lighthouse limit on CI runners (2026-11-30: the same commit passed in one run and measured 282 ms in another): find the long task on /am before it fails for real.
+- Café with posts and pay is at 99.5 KB of the 100 KB site JS budget: the next café feature needs room made first.
+- Own domains on the server host (owner-proven TXT record, Caddy on-demand certificates) so the new own-address guide leads somewhere on every host.
 - Public pages' LCP on phones (Lighthouse mobile, 2026-11-19): /en/guide 3.24 s, /en/pricing 3.2 s, /en/showcase 2.8 s, above the 2.5 s budget. Most of it is a site-wide render delay: the Ethiopic font (81 KB) is preloaded on English pages too (`lib/fonts.ts`); without it /en/guide measures 2.64 s. Consider preloading it on Amharic pages only (QUALITY.md says so) and checking the heading-font swap.
 - Guide (2026-11-19): the Amharic guide text and the Amharic video captions (`lib/i18n/messages/guide-am.ts`, `public/guide/*-am.vtt`) need the native-speaker review; the screenshots and burned-in captions stay English (the page says so). Re-run `scripts/guide-assets.mts` after editing captions or titles. Re-shoot the screenshots and video when the builder or dashboard changes noticeably.
 - Guide reviews (2026-11-19), fixed before merge: poster preloaded at high priority and every screenshot lazy (LCP), Amharic captions on by default on `/am/guide`, 44 px FAQ links, punctuation and units through i18n (`quoted`, `tipLabel`, `stepsFor`, `video.size`), ✓/✗ hidden from screen readers, unused keys removed. Left for later: phone LCP is 3.3 s (budget 2.5 s), the same site-wide font and JS cause as `/templates` above; a 960 or 1080 px screenshot width (laptops fetch the 1440 px file) and a 780 px phone width; cover the payout numbers with a solid box instead of a blur in the screenshots and video (`scripts/guide-assets.mts`); plainer wording than “the AI”; a message when the video fails to load.

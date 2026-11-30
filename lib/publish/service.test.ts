@@ -43,6 +43,24 @@ describe("publishSite", () => {
     expect(again.ok && again.site.slug).toBe("selam-coffee");
   });
 
+  it("records and announces a live site's changed payment account, not an unchanged one", async () => {
+    const pay = (account: string, tagline = "") => ({ "src/site.ts": siteTs, "src/site.json": JSON.stringify({ name: { en: `Selam Coffee${tagline}` }, pages: [{ path: "/", sections: [{ type: "pay", heading: { en: "How to pay" }, methods: [{ kind: "cbe", account, holder: { en: "Selam Coffee" } }] }] }] }) });
+    const audits: { action: string }[] = [];
+    const alerts: { ownerId: string; accounts: { account: string }[] }[] = [];
+    deps.audit = async (e) => void audits.push(e);
+    deps.payeesChanged = async (ownerId, info) => void alerts.push({ ownerId, ...info });
+    const p = await projectWithVersion("alice", pay("1000123456"));
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+    expect(alerts).toEqual([]);
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v2", files: pay("1000123456", "!") });
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+    expect(alerts).toEqual([]);
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v3", files: pay("1000999999") });
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+    expect(alerts).toEqual([expect.objectContaining({ ownerId: "alice", accounts: [expect.objectContaining({ account: "1000999999" })] })]);
+    expect(audits.map((a) => a.action)).toEqual(["publish.pay_changed"]);
+  });
+
   it("moves a site to a new host on its next publish; the old address forwards", async () => {
     const p = await projectWithVersion();
     await publishSite(deps, alice, p.id, "selam-coffee");

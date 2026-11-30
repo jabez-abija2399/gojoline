@@ -2,6 +2,7 @@ import type { PublishFile } from "@/lib/providers/publish/types";
 import type { PublishGuard } from "@/lib/publish/service";
 import type { ContentClassifier } from "./classifier";
 import { keywordCheck } from "./keywords";
+import { paymentContext, payImpersonation } from "./payments";
 import type { SafetyReason } from "./reasons";
 
 /** Removes tricks that hide words from the checks: look-alike forms and invisible characters. */
@@ -140,13 +141,17 @@ export class ContentGuard implements PublishGuard {
     const text = [visibleText(input.files), source].filter(Boolean).join("\n");
     const reasons = new Set<SafetyReason>(keywordCheck(text));
     if (credentialFields(input.source)) reasons.add("phishing");
+    // A site collecting money under a bank's, airline's or ministry's name (fake ticket office, fees).
+    const siteJson = input.source["src/site.json"] ?? "";
+    if (payImpersonation(siteJson)) reasons.add("impersonation");
     // Words drawn by CSS bypass the content model entirely; icons and bullets are fine.
     if (css.some((c) => /\p{L}{2,}/u.test(c))) reasons.add("other");
     if (reasons.size) return { ok: false as const, reasons: [...reasons] };
     if (!this.classifier) return { ok: true as const };
     const ctx = { userId: input.ownerId, projectId: input.projectId };
     // The AI reads site.json's text once (rendered pages repeat the same words in two languages).
-    const verdict = await this.classifier.classify(source || text, ctx);
+    // Pay details are labelled, so the check sees who collects the money and for which site.
+    const verdict = await this.classifier.classify([paymentContext(siteJson), source || text].filter(Boolean).join("\n\n"), ctx);
     if (!verdict.ok || !this.classifier.classifyImages) return verdict;
     // The owner's photos: words or scenes inside them never reach the text check.
     const photos = input.files.filter((f) => /^images\/[\w.-]+\.(?:webp|png|jpe?g|avif)$/i.test(f.path)).map((f) => ({ name: f.path, data: f.data }));

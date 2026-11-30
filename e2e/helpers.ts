@@ -16,6 +16,8 @@ export async function expectNoSeriousA11yIssues(page: Page) {
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ]),
   );
+  // Next streams <title> in after the first paint: wait for it, so axe never checks a page mid-stream.
+  await expect(page).toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

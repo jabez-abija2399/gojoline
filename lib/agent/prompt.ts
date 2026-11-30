@@ -74,6 +74,11 @@ export function formatExampleWithoutLook(siteJson: string): string {
   }
 }
 
+/** Today in Addis Ababa (YYYY-MM-DD), for news posts and anything dated. */
+export function today(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Addis_Ababa", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
 /** The owner's message plus the current site.json, so the agent can edit without a read round trip. */
 export function userTurn(message: string, siteJson: string | null, images: { name: string; width: number; height: number }[] = [], languages?: ("en" | "am")[], formatExample?: string): string {
   // A brand-new site has no current content: the starter is shown only as a format example, so
@@ -88,5 +93,5 @@ export function userTurn(message: string, siteJson: string | null, images: { nam
     : "";
   const names = { en: "English", am: "Amharic" } as const;
   const langs = languages?.length ? `<site_languages>${JSON.stringify(languages)} (${languages.map((l) => names[l]).join(" and ")}, chosen by the owner)</site_languages>\n\n` : "";
-  return `${site}${photos}${langs}<owner_message>\n${message}\n</owner_message>`;
+  return `${site}${photos}${langs}<today>${today()}</today>\n\n<owner_message>\n${message}\n</owner_message>`;
 }

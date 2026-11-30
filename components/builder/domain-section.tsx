@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Messages } from "@/lib/i18n";
 
@@ -110,6 +111,24 @@ export function DomainSection({ t, projectId }: { t: Messages["builder"]; projec
           )}
         </>
       )}
+      {/* The step-by-step guide paid plans promise; useful before upgrading too. */}
+      <details className="group rounded-lg border border-line">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 font-medium lg:min-h-9 [&::-webkit-details-marker]:hidden">
+          {t.domainHowTitle}
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="flex flex-col gap-3 px-3 pb-3">
+          <ol className="flex list-decimal flex-col gap-2 ps-5 text-ink-muted marker:font-semibold marker:text-ink">
+            {t.domainHowSteps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <a href="https://myportal.ethiotelecom.et" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 self-start font-medium underline underline-offset-4 lg:min-h-9">
+            {t.domainHowLinks}
+            <ExternalLink aria-hidden="true" className="size-4" />
+          </a>
+        </div>
+      </details>
     </section>
   );
 }

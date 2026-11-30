@@ -54,3 +54,12 @@ describe("formatExampleWithoutLook", () => {
     expect(rules).toContain("A new site gets its own look");
   });
 });
+
+describe("today", () => {
+  it("is the date in Addis Ababa, and every turn carries it", async () => {
+    const { today } = await import("./prompt");
+    // 22:30 UTC on 30 Nov is already 1 Dec in Addis Ababa (UTC+3).
+    expect(today(new Date("2026-11-30T22:30:00Z"))).toBe("2026-12-01");
+    expect(userTurn("Post news: we open on Sunday", "{}")).toMatch(/<today>\d{4}-\d{2}-\d{2}<\/today>/);
+  });
+});

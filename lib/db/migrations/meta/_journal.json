@@ -190,6 +190,20 @@
       "when": 1796016932520,
       "tag": "0026_site_growth",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796021847709,
+      "tag": "0027_owner_nudges",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796023369361,
+      "tag": "0028_version_dates",
+      "breakpoints": true
     }
   ]
 }

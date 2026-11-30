@@ -29,8 +29,11 @@ function usageNote(t: Messages["builder"], charged: number, left: number, firstB
   return format(charged === 1 ? t.usedOne : t.usedMany, { n: charged, left });
 }
 import type { UiVersion } from "./versions-panel";
-import { LooksDialog, type LookApplied } from "./looks-dialog";
+import type { LookApplied } from "./looks-dialog";
 import { replyText } from "./reply-text";
+
+// Loaded when the owner opens it: none of the picker's code is in the first download.
+const LooksDialog = dynamic(() => import("./looks-dialog").then((m) => m.LooksDialog), { ssr: false });
 
 // Opened now and then, not on every visit: their code loads the first time they are shown.
 const VersionsPanel = dynamic(() => import("./versions-panel").then((m) => m.VersionsPanel));
@@ -513,7 +516,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       >
         {({ status, button }) => <TopBar locale={locale} projectId={projectId} text={chrome} siteName={name} status={status} publish={button} />}
       </PublishBar>
-      <LooksDialog t={t} locale={locale} projectId={projectId} open={looksOpen} onClose={() => setLooksOpen(false)} onApplied={lookApplied} />
+      {looksOpen && <LooksDialog t={t} locale={locale} projectId={projectId} open={looksOpen} onClose={() => setLooksOpen(false)} onApplied={lookApplied} />}
       <main id="main" className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <h1 className="sr-only">{name || t.untitled}</h1>
         <TabList
