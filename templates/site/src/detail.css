@@ -39,6 +39,77 @@
     text-decoration-thickness: 3px;
     text-underline-offset: 8px;
   }
+  /* Results: the numbers large, in the brand colour (large text needs 3:1, which every theme meets). */
+  .detail-result {
+    font-size: clamp(2.5rem, 5vw + 0.5rem, 4rem);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--site-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The client's words, large, with an opening mark. */
+  .detail-quote-text {
+    max-width: 34ch;
+    font-size: clamp(1.5rem, 2.5vw + 0.75rem, 2.25rem);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .detail-quote-text::before {
+    content: "\201C" / "";
+    display: block;
+    height: 0.6em;
+    font-size: 2.5em;
+    line-height: 1;
+    color: var(--site-primary);
+  }
+  /* The phone bar: price on the left, the action on the right. */
+  .detail-bar {
+    align-items: center;
+    justify-content: space-between;
+  }
+  .detail-bar .btn.shrink-0 {
+    flex: none;
+  }
+
+  /* A touch of each site's character. */
+  [data-style="avant"] .detail-title,
+  [data-style="kinetic"] .detail-title {
+    font-size: clamp(3rem, 10vw, 8.5rem);
+    line-height: 0.92;
+    text-transform: uppercase;
+  }
+  :is([data-style="noir"], [data-style="grand"], [data-style="luxe"], [data-style="editorial"], [data-style="cinematic"], [data-style="monochrome"]) .detail-title {
+    font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+  /* museum: the facts as a wall label beside the work. */
+  [data-style="museum"] .detail-facts {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    border-inline-start: 2px solid var(--site-text);
+    padding-inline-start: 1rem;
+  }
+  [data-style="museum"] .detail-facts > div {
+    flex-direction: row;
+    gap: 0.5rem;
+    border-top: 0;
+    padding-top: 0;
+  }
+  /* brutal: facts and results in hard-edged boxes. */
+  [data-style="brutal"] .detail-facts > div {
+    border: 2px solid var(--site-text);
+    padding: 0.75rem;
+    box-shadow: 4px 4px 0 var(--site-text);
+  }
+  [data-style="brutal"] .detail-results {
+    border-width: 3px;
+    border-color: var(--site-text);
+  }
+  /* swiss, precise, drafting: numbers set like a specification. */
+  :is([data-style="swiss"], [data-style="precise"], [data-style="drafting"]) .detail-facts dt {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+  }
 }
 
 /* Outside the layers, so the photo's shared move (card → page) runs a little slower than the cross-fade. */

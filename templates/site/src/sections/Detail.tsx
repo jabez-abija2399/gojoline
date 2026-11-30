@@ -3,14 +3,14 @@ import { Picture } from "../components/Picture";
 import { Lightbox } from "../components/Lightbox";
 import { AddToOrder } from "../components/Order";
 import { useSite } from "../lib/context";
-import { cardAnchor, photoTransition, type DetailContext } from "../lib/details";
+import { cardAnchor, hasDetailBar, photoTransition, type DetailContext } from "../lib/details";
 import { formatPrice } from "../lib/i18n";
 import type { Image, Lang } from "../lib/types";
 
 /** Only sites with card pages load these words. */
-const WORDS: Record<Lang, { back: string; next: string; photos: string; facts: string }> = {
-  en: { back: "Back to {name}", next: "Next", photos: "Photos", facts: "At a glance" },
-  am: { back: "ወደ {name} ይመለሱ", next: "ቀጣይ", photos: "ፎቶዎች", facts: "በአጭሩ" },
+const WORDS: Record<Lang, { back: string; next: string; prev: string; more: string; photos: string; facts: string; results: string }> = {
+  en: { back: "Back to {name}", next: "Next", prev: "Previous", more: "More", photos: "Photos", facts: "At a glance", results: "Results" },
+  am: { back: "ወደ {name} ይመለሱ", next: "ቀጣይ", prev: "ያለፈው", more: "ተጨማሪ", photos: "ፎቶዎች", facts: "በአጭሩ", results: "ውጤቶች" },
 };
 
 /**
@@ -36,7 +36,7 @@ export function galleryTile(i: number, n: number): { className: string; sizes: s
  */
 export function Detail({ ctx }: { ctx: DetailContext }) {
   const { text, href, lang } = useSite();
-  const { item, parent, next } = ctx;
+  const { item, parent, next, prev } = ctx;
   const detail = item.detail!;
   const words = WORDS[lang];
   const intro = detail.intro ?? item.description;
@@ -112,6 +112,19 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
         )}
       </div>
 
+      {detail.results && detail.results.length > 0 && (
+        <section aria-label={words.results} className="container-site pt-12 md:pt-16">
+          <dl className={`detail-results grid gap-x-8 gap-y-6 border-y border-line py-8 md:py-10 ${detail.results.length === 3 ? "md:grid-cols-3" : "sm:grid-cols-2"} ${detail.results.length === 4 ? "lg:grid-cols-4" : ""}`}>
+            {detail.results.map((r, i) => (
+              <div key={i} className="reveal flex flex-col gap-1" style={{ "--i": i } as React.CSSProperties}>
+                <dt className="order-last text-muted">{text(r.label)}</dt>
+                <dd className="detail-result font-heading">{text(r.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
       {detail.blocks && detail.blocks.length > 0 && (
         <div className="container-site flex flex-col gap-14 py-14 md:gap-20 md:py-20">
           {detail.blocks.map((b, i) => (
@@ -124,6 +137,21 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
             </section>
           ))}
         </div>
+      )}
+
+      {detail.quote && (
+        <figure className="detail-quote container-site reveal flex flex-col gap-5 pb-14 md:pb-20">
+          <blockquote className="detail-quote-text font-heading">
+            <p>{text(detail.quote.text)}</p>
+          </blockquote>
+          {(detail.quote.name || detail.quote.role) && (
+            <figcaption className="text-muted">
+              {detail.quote.name && <span className="font-semibold text-[var(--site-text)]">{text(detail.quote.name)}</span>}
+              {detail.quote.name && detail.quote.role && " · "}
+              {detail.quote.role && text(detail.quote.role)}
+            </figcaption>
+          )}
+        </figure>
       )}
 
       {photos.length > 0 && (
@@ -148,23 +176,61 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
       )}
 
       {next && (
-        <nav aria-label={words.next} className="border-t border-line">
-          <a href={href(next.path)} className="detail-next container-site group grid items-center gap-6 py-12 md:grid-cols-[minmax(0,1fr)_20rem] md:py-16">
-            <span className="flex flex-col gap-2">
-              <span className="small-label">
-                {words.next} <span aria-hidden="true">→</span>
-              </span>
-              <span className="detail-next-title font-heading">{text(next.title)}</span>
-              {next.subtitle && <span className="text-muted">{text(next.subtitle)}</span>}
-            </span>
-            {next.image?.src && (
-              <span className="zoom block overflow-hidden rounded-site max-md:hidden">
-                {/* The title says it all: the picture is decoration here. */}
-                <Picture image={{ ...next.image, alt: { en: "", am: "" } }} sizes="320px" className="aspect-[4/3] w-full" />
-              </span>
+        <nav aria-label={words.more} className="border-t border-line">
+          <div className={`container-site grid ${prev ? "md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : ""}`}>
+            {prev && (
+              <a href={href(prev.path)} className="detail-prev flex flex-col justify-center gap-2 border-b border-line py-8 md:border-e md:border-b-0 md:py-16 md:pe-8">
+                <span className="small-label">
+                  <span aria-hidden="true">←</span> {words.prev}
+                </span>
+                <span className="font-heading text-2xl leading-tight md:text-3xl">{text(prev.title)}</span>
+              </a>
             )}
-          </a>
+            <a href={href(next.path)} className={`detail-next group grid items-center gap-6 py-12 md:grid-cols-[minmax(0,1fr)_16rem] md:py-16 ${prev ? "md:ps-10" : ""}`}>
+              <span className="flex flex-col gap-2">
+                <span className="small-label">
+                  {words.next} <span aria-hidden="true">→</span>
+                </span>
+                <span className="detail-next-title font-heading">{text(next.title)}</span>
+                {next.subtitle && <span className="text-muted">{text(next.subtitle)}</span>}
+              </span>
+              {next.image?.src && (
+                <span className="zoom block overflow-hidden rounded-site max-md:hidden">
+                  {/* The title says it all: the picture is decoration here. */}
+                  <Picture image={{ ...next.image, alt: { en: "", am: "" } }} sizes="256px" className="aspect-[4/3] w-full" />
+                </span>
+              )}
+            </a>
+          </div>
         </nav>
+      )}
+
+      {/* Phones: the price and the main action stay one thumb away, in place of the call bar. */}
+      {hasDetailBar(ctx) && (
+        <div className="detail-bar sticky-actions">
+          {item.price ? (
+            <>
+              <p className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span className="truncate text-sm text-muted">{text(item.title)}</span>
+                <span className="whitespace-nowrap font-heading text-lg font-bold">{formatPrice(item.price, lang)}</span>
+                {item.priceNote && <span className="truncate text-xs text-muted">{text(item.priceNote)}</span>}
+              </p>
+              {action && !outside ? (
+                <a href={href(action.href)} className="btn btn-primary shrink-0">
+                  {text(action.label)}
+                </a>
+              ) : (
+                <AddToOrder name={item.title} price={item.price} at={ctx.at} />
+              )}
+            </>
+          ) : (
+            action && (
+              <a href={href(action.href)} className="btn btn-primary flex-1">
+                {text(action.label)}
+              </a>
+            )
+          )}
+        </div>
       )}
     </article>
   );

@@ -7,8 +7,12 @@ export interface DetailContext {
   at: string;
   parent: { path: string; title: Text; anchor: string; heading: Text };
   /** The next card in the same section that has a page (wraps round); absent when it's the only one. */
-  next?: { path: string; title: Text; subtitle?: Text; image?: CardItem["image"] };
+  next?: Neighbour;
+  /** The one before (wraps round); absent with fewer than three, where it would equal the next. */
+  prev?: Neighbour;
 }
+
+type Neighbour = { path: string; title: Text; subtitle?: Text; image?: CardItem["image"] };
 
 /** A page as the site renders it: the owner's pages, plus one per card with a detail. */
 export type BuiltPage = Page & { detail?: DetailContext };
@@ -38,6 +42,8 @@ function buildDetailPages(site: Site): BuiltPage[] {
       const withPages = section.items.map((item, index) => ({ item, index })).filter((x) => x.item.detail);
       withPages.forEach(({ item, index }, k) => {
         const following = withPages.length > 1 ? withPages[(k + 1) % withPages.length]! : undefined;
+        const before = withPages.length > 2 ? withPages[(k - 1 + withPages.length) % withPages.length]! : undefined;
+        const neighbour = (x: { item: CardItem }): Neighbour => ({ path: detailPath(page.path, x.item.detail!.slug), title: x.item.title, subtitle: x.item.subtitle, image: x.item.image });
         const path = detailPath(page.path, item.detail!.slug);
         out.push({
           path,
@@ -48,7 +54,8 @@ function buildDetailPages(site: Site): BuiltPage[] {
             item,
             at: `${anchor}.${index}`,
             parent: { path: page.path, title: page.title, anchor, heading: section.heading },
-            next: following ? { path: detailPath(page.path, following.item.detail!.slug), title: following.item.title, subtitle: following.item.subtitle, image: following.item.image } : undefined,
+            next: following ? neighbour(following) : undefined,
+            prev: before ? neighbour(before) : undefined,
           },
         });
       });
@@ -78,3 +85,12 @@ export const photoTransition = (slug: string) => `detail-${slug}`;
 
 /** The card's own spot in its list ("Back to Work" returns there). */
 export const cardAnchor = (slug: string) => `card-${slug}`;
+
+/**
+ * Phones: a card page with a price or its own action (book, order) keeps it at the bottom of the
+ * screen, in place of the call bar. A link to another website stays a quiet button in the page.
+ */
+export function hasDetailBar(ctx: DetailContext): boolean {
+  const action = ctx.item.detail?.link ?? ctx.item.action;
+  return Boolean(ctx.item.price) || Boolean(action && !/^https?:/.test(action.href));
+}

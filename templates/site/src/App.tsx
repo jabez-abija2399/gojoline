@@ -31,7 +31,7 @@ import { Timeline } from "./sections/Timeline";
 import { Posts } from "./sections/Posts";
 import { Pay } from "./sections/Pay";
 import { Detail } from "./sections/Detail";
-import type { BuiltPage } from "./lib/details";
+import { hasDetailBar, type BuiltPage } from "./lib/details";
 
 function renderSection(section: Section, index: number, eager = false) {
   switch (section.type) {
@@ -91,6 +91,7 @@ export function App({ site, page, lang }: { site: Site; page: BuiltPage; lang: L
   // The avant style's cursor ring and leaning buttons. Other sites are built with an empty
   // stand-in for this script (scripts/only-used-styles.ts).
   const style = site.theme.style;
+  const detailBar = page.detail ? hasDetailBar(page.detail) : false;
   useEffect(() => (style === "avant" || style === "folio" ? startPointer() : undefined), [style]);
   return (
     <SiteProvider site={site} page={page} lang={lang}>
@@ -98,7 +99,7 @@ export function App({ site, page, lang }: { site: Site; page: BuiltPage; lang: L
       <div data-style={site.theme.style ?? "warm"} className="contents">
       <OrderProvider>
       {/* Room at the bottom on phones so the call bar never hides the footer's last line. */}
-      <div className={`site-root relative flex min-h-screen flex-col ${hasStickyActions(site) ? "has-actions max-md:pb-[4.5rem]" : ""}`}>
+      <div className={`site-root relative flex min-h-screen flex-col ${hasStickyActions(site) || detailBar ? "has-actions max-md:pb-[4.5rem]" : ""}`}>
         {/* How far down the page the visitor is (motion.css; only where the browser can do it without scripts). */}
         <div aria-hidden="true" className="scroll-progress" />
         <Announcement />
@@ -118,7 +119,8 @@ export function App({ site, page, lang }: { site: Site; page: BuiltPage; lang: L
         </main>
         <Footer />
       </div>
-        <StickyActions />
+        {/* A card page with its own price or booking keeps that at the bottom instead (Detail.tsx). */}
+        {!detailBar && <StickyActions />}
       </OrderProvider>
       </div>
     </SiteProvider>

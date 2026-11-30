@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allPages, detailPages, detailPath, findBuiltPage } from "../src/lib/details";
+import { allPages, detailPages, detailPath, findBuiltPage, hasDetailBar } from "../src/lib/details";
 import { siteSchema } from "../src/lib/schema";
 import { site as base } from "../src/site";
 import type { CardItem, Site } from "../src/lib/types";
@@ -57,5 +57,26 @@ describe("detail gallery", () => {
       expect(phone.reduce((a, b) => a + b, 0) % 2, `n=${n} phone`).toBe(0);
     }
     expect(Array.from({ length: 7 }, (_, i) => /md:col-span-(\d)/.exec(galleryTile(i, 7).className)![1]).join("")).toBe("2223333");
+  });
+});
+
+describe("detail pages v2", () => {
+  it("links the one before from three cards up, and keeps a bar only for a price or the site's own action", () => {
+    const three = detailPages(withWork([card("A", "a"), card("B", "b"), card("C", "c")]));
+    expect(three[0]!.detail!.prev?.path).toBe("/work/c");
+    expect(three[1]!.detail!.prev?.path).toBe("/work/a");
+    expect(detailPages(withWork([card("A", "a"), card("B", "b")]))[0]!.detail!.prev).toBeUndefined();
+    const ctx = (item: Partial<CardItem>) => ({ ...three[0]!.detail!, item: { ...card("X", "x"), ...item } });
+    expect(hasDetailBar(ctx({}))).toBe(false);
+    expect(hasDetailBar(ctx({ price: { amountMinor: 350000, currency: "ETB" } }))).toBe(true);
+    expect(hasDetailBar(ctx({ action: { label: { en: "Book" }, href: "/#booking" } }))).toBe(true);
+    expect(hasDetailBar(ctx({ action: { label: { en: "Live site" }, href: "https://example.com" } }))).toBe(false);
+  });
+  it("the schema takes 2 to 4 results and a quote", () => {
+    const withDetail = (extra: object) => withWork([{ ...card("A"), detail: { slug: "a", ...extra } }]);
+    const r = (n: number) => Array.from({ length: n }, (_, i) => ({ value: { en: `${i}` }, label: { en: "x" } }));
+    expect(siteSchema.safeParse(withDetail({ results: r(3), quote: { text: { en: "Great work" }, name: { en: "Meron" } } })).success).toBe(true);
+    expect(siteSchema.safeParse(withDetail({ results: r(1) })).success).toBe(false);
+    expect(siteSchema.safeParse(withDetail({ results: r(5) })).success).toBe(false);
   });
 });

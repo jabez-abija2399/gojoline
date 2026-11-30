@@ -153,6 +153,8 @@ A card can open a page of its own with `detail`: a project's case study, a room,
   "intro": { "en": "A two-language site that puts the buildings first." },
   "facts": [{ "label": { "en": "Client" }, "value": { "en": "Sefer Architects" } }, { "label": { "en": "Year" }, "value": { "en": "2026" } }],
   "blocks": [{ "heading": { "en": "The brief" }, "body": { "en": "..." } }, { "heading": { "en": "What I did" }, "body": { "en": "..." }, "image": { "src": "/images/sefer-2.webp", "alt": { "en": "..." } } }, { "heading": { "en": "The result" }, "body": { "en": "..." } }],
+  "results": [{ "value": { "en": "2×" }, "label": { "en": "enquiries in two months" } }, { "value": { "en": "6 weeks" }, "label": { "en": "from first call to launch" } }],
+  "quote": { "text": { "en": "Clients send us the link before we meet." }, "name": { "en": "Meron Alemu" }, "role": { "en": "Partner, Sefer Architects" } },
   "photos": [{ "src": "/images/sefer-3.webp", "alt": { "en": "..." } }],
   "link": { "label": { "en": "Visit the live site" }, "href": "https://..." }
 }
@@ -161,6 +163,7 @@ A card can open a page of its own with `detail`: a project's case study, a room,
 - Add `detail` when the owner gives more about an item than fits on a card: the story of a project (the brief, what they did, the result), a room's features and photos, a property's rooms and size, a tour's days. Ask for that story and those photos when a portfolio, hotel, estate or tour site has none. Never invent facts, numbers, clients or results to fill a page.
 - Put `detail` on the cards of the page that lists everything (`/work`, `/rooms`, `/listings`); a home page showing a few of the same items links each one there with `action.href` (`/work/sefer-architects`), so the story is written once.
 - Slugs: lowercase English words joined by hyphens, unique on the site, never the same as a page's address, a language (`am`) or `stock`, `images`, `fonts`, `assets`. At most 48 detail pages per site. Plans (`pricing`) have no detail pages.
+- `results`: 2 to 4 numbers that show the outcome, only ones the owner gave ("2×" enquiries, "48 pages", "300 guests"); leave it out otherwise. `quote`: what the client said, in their words, only when the owner gave it. Rooms and products show their price and action in a bar at the bottom on phones by themselves.
 - `facts`: 2 to 6 short label/value pairs (Client, Year, Role, Size, Location, Duration). `blocks`: 1 to 6 parts, each a heading and a short paragraph or two; a photo where the owner has one. `photos`: the rest of their photos of it. `link`: the main action (live site, "Book this room", "Order on Telegram"); otherwise the card's `action` is used.
 - When the owner asks to add a project, room or product with its story, add the card with its `detail` in one change.
 
