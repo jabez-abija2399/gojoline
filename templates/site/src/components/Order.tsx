@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { useSite } from "../lib/context";
 import { formatPrice, uiText } from "../lib/i18n";
 import { publishMeta } from "../lib/meta";
@@ -31,6 +31,12 @@ interface OrderContextValue {
   open: () => void;
 }
 
+/** Words for the screen-reader status line after each basket change. */
+function summary(lines: OrderLine[], lang: "en" | "am"): string {
+  const n = itemCount(lines);
+  return n === 0 ? uiText("orderEmptyShort", lang) : `${n === 1 ? uiText("oneItem", lang) : uiText("itemsInOrder", lang).replace("{n}", String(n))}, ${formatTotals(lines, lang)}`;
+}
+
 const OrderContext = createContext<OrderContextValue | null>(null);
 
 const storageKey = (site: string) => `gojo-order:${site}`;
@@ -45,11 +51,12 @@ function load(site: string): OrderLine[] {
 
 /** Basket for the whole site: kept while the visitor moves between pages (this tab only). */
 export function OrderProvider({ children }: { children: ReactNode }) {
-  const { site } = useSite();
+  const { site, lang } = useSite();
   const on = orderingOn(site);
   const id = site.name.en ?? site.name.am ?? "site";
   const [lines, dispatch] = useReducer(orderReducer, []);
   const [sheet, setSheet] = useState(false);
+  const [said, setSaid] = useState<{ text: string; after: OrderLine[] | null }>({ text: "", after: null });
   const loaded = useRef(false);
 
   // Read the saved basket after the first render, so the prerendered page and the first paint match.
@@ -65,21 +72,45 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     } catch {
       // Private mode or storage off: the basket still works on this page.
     }
+    // Room at the bottom of the page for the basket pill (order.css), only while it shows.
+    document.documentElement.toggleAttribute("data-basket", lines.length > 0);
   }, [lines, id]);
 
-  const value: OrderContextValue = {
-    on,
-    lines,
-    add: (name, price) => dispatch({ type: "add", line: { key: lineKey(name, price), name, price } }),
-    setQty: (key, qty) => dispatch({ type: "set", key, qty }),
-    clear: () => dispatch({ type: "clear" }),
-    open: () => setSheet(true),
-  };
+  const value = useMemo<OrderContextValue>(() => {
+    const tell = (text: string) => setSaid({ text, after: null });
+    return {
+      on,
+      lines,
+      add: (name, price) => {
+        dispatch({ type: "add", line: { key: lineKey(name, price), name, price } });
+        tell(uiText("addedItem", lang).replace("{item}", name));
+      },
+      setQty: (key, qty) => {
+        const line = lines.find((l) => l.key === key);
+        dispatch({ type: "set", key, qty });
+        if (line) tell(qty <= 0 ? uiText("removedItem", lang).replace("{item}", line.name) : `${line.name}: ${Math.min(qty, 99)}`);
+      },
+      clear: () => {
+        dispatch({ type: "clear" });
+        tell(uiText("orderEmptyShort", lang));
+      },
+      open: () => setSheet(true),
+    };
+  }, [on, lines, lang]);
+
   return (
     <OrderContext.Provider value={value}>
       {children}
-      {on && <OrderBar />}
-      {on && <OrderSheet open={sheet} onClose={() => setSheet(false)} />}
+      {on && (
+        <>
+          <OrderBar />
+          <OrderSheet open={sheet} onClose={() => setSheet(false)} />
+          {/* Always present, so each change is read out: what changed, then the basket. */}
+          <p role="status" className="sr-only">
+            {said.text ? `${said.text}. ${summary(lines, lang)}` : ""}
+          </p>
+        </>
+      )}
     </OrderContext.Provider>
   );
 }
@@ -88,35 +119,73 @@ export function useOrder(): OrderContextValue | null {
   return useContext(OrderContext);
 }
 
-/** "Add" beside a priced item, then − 2 + once it is in the basket. */
+/** "Add" beside a priced item, then − 2 + once it is in the basket. Focus stays on the item. */
 export function AddToOrder({ name, price, className = "" }: { name: Text; price: Price; className?: string }) {
   const order = useOrder();
   const { text, lang } = useSite();
-  if (!order?.on) return null;
+  const addRef = useRef<HTMLButtonElement>(null);
+  const focus = useRef<"plus" | "add" | null>(null);
   const label = text(name);
-  const key = lineKey(label, price);
-  const line = order.lines.find((l) => l.key === key);
-  if (line) return <Stepper line={line} className={className} />;
+  const line = order?.lines.find((l) => l.key === lineKey(label, price));
+  useEffect(() => {
+    if (!line && focus.current === "add") {
+      focus.current = null;
+      addRef.current?.focus();
+    }
+  }, [line]);
+  if (!order?.on) return null;
+  if (line)
+    return (
+      <Stepper
+        line={line}
+        className={className}
+        focusPlus={focus.current === "plus"}
+        onFocused={() => (focus.current = null)}
+        onRemove={() => (focus.current = "add")}
+      />
+    );
+  const visible = uiText("add", lang);
   return (
-    <button type="button" className={`order-add ${className}`} onClick={() => order.add(label, price)} aria-label={uiText("addItem", lang).replace("{item}", label)}>
+    <button
+      ref={addRef}
+      type="button"
+      className={`order-add ${className}`}
+      onClick={() => {
+        focus.current = "plus";
+        order.add(label, price);
+      }}
+      aria-label={uiText("addItem", lang).replace("{add}", visible).replace("{item}", label)}
+    >
       <UiIcon name="plus" className="size-4" />
-      <span aria-hidden="true">{uiText("add", lang)}</span>
+      <span aria-hidden="true">{visible}</span>
     </button>
   );
 }
 
-function Stepper({ line, className = "" }: { line: OrderLine; className?: string }) {
+function Stepper({ line, className = "", focusPlus = false, onFocused, onRemove }: { line: OrderLine; className?: string; focusPlus?: boolean; onFocused?: () => void; onRemove?: () => void }) {
   const order = useOrder()!;
   const { lang } = useSite();
+  const plusRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusPlus) {
+      plusRef.current?.focus();
+      onFocused?.();
+    }
+  }, [focusPlus, onFocused]);
   return (
-    <span className={`order-stepper ${className}`}>
-      <button type="button" onClick={() => order.setQty(line.key, line.qty - 1)} aria-label={uiText("less", lang).replace("{item}", line.name)}>
+    <span role="group" aria-label={line.name} className={`order-stepper ${className}`}>
+      <button
+        type="button"
+        onClick={() => {
+          if (line.qty === 1) onRemove?.();
+          order.setQty(line.key, line.qty - 1);
+        }}
+        aria-label={uiText("less", lang).replace("{item}", line.name)}
+      >
         <UiIcon name="minus" className="size-4" />
       </button>
-      <span aria-live="polite" className="tabular-nums">
-        {line.qty}
-      </span>
-      <button type="button" onClick={() => order.setQty(line.key, line.qty + 1)} aria-label={uiText("more", lang).replace("{item}", line.name)}>
+      <span className="tabular-nums">{line.qty}</span>
+      <button ref={plusRef} type="button" onClick={() => order.setQty(line.key, line.qty + 1)} aria-label={uiText("more", lang).replace("{item}", line.name)}>
         <UiIcon name="plus" className="size-4" />
       </button>
     </span>
@@ -130,9 +199,6 @@ function OrderBar() {
   const n = itemCount(order.lines);
   if (n === 0) return null;
   return (
-    <>
-    {/* Room under the footer so the pill never hides its last line. */}
-    <div aria-hidden="true" className="h-20" />
     <div className={`order-bar ${hasStickyActions(site) ? "above-actions" : ""}`}>
       <button type="button" className="order-bar-button" onClick={order.open}>
         <span className="order-bar-count" aria-hidden="true">
@@ -143,7 +209,6 @@ function OrderBar() {
         <span className="tabular-nums">{formatTotals(order.lines, lang)}</span>
       </button>
     </div>
-    </>
   );
 }
 
@@ -156,6 +221,18 @@ function OrderSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [details, setDetails] = useState<OrderDetails>({ method: "pickup", name: "", address: "", note: "" });
   const [sent, setSent] = useState(false);
   const [copied, setCopied] = useState(false);
+  const listRef = useRef<HTMLUListElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  /** The row whose last one was just taken out: focus moves to the row that took its place. */
+  const removedAt = useRef<number | null>(null);
+  useEffect(() => {
+    const i = removedAt.current;
+    if (i === null) return;
+    removedAt.current = null;
+    const rows = listRef.current?.querySelectorAll<HTMLElement>(".order-stepper");
+    const row = rows?.[Math.min(i, rows.length - 1)];
+    (row?.querySelector<HTMLButtonElement>("button") ?? headingRef.current)?.focus();
+  }, [order.lines]);
 
   useEffect(() => {
     const d = ref.current;
@@ -207,7 +284,7 @@ function OrderSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     <dialog ref={ref} className="order-sheet" aria-labelledby={titleId} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="order-sheet-body">
         <div className="flex items-center justify-between gap-3">
-          <h2 id={titleId} className="font-heading text-2xl font-bold">
+          <h2 ref={headingRef} id={titleId} tabIndex={-1} className="font-heading text-2xl font-bold focus:outline-none">
             {uiText("yourOrder", lang)}
           </h2>
           <button type="button" className="order-icon-button" onClick={onClose} aria-label={uiText("close", lang)}>
@@ -219,11 +296,11 @@ function OrderSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           <p className="text-muted">{uiText("orderEmpty", lang)}</p>
         ) : (
           <>
-            <ul className="order-lines">
-              {order.lines.map((l) => (
+            <ul ref={listRef} className="order-lines">
+              {order.lines.map((l, i) => (
                 <li key={l.key}>
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{l.name}</span>
-                  <Stepper line={l} />
+                  <Stepper line={l} onRemove={() => (removedAt.current = i)} />
                   <span className="w-24 shrink-0 text-end font-semibold tabular-nums">{formatPrice({ ...l.price, amountMinor: l.price.amountMinor * l.qty }, lang)}</span>
                 </li>
               ))}
@@ -235,9 +312,7 @@ function OrderSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 
             {delivery && (
               <fieldset className="order-choice">
-                <legend className="sr-only">
-                  {uiText("pickup", lang)} / {uiText("delivery", lang)}
-                </legend>
+                <legend className="sr-only">{uiText("howToGet", lang)}</legend>
                 {(["pickup", "delivery"] as const).map((m) => (
                   <label key={m}>
                     <input type="radio" name="order-method" checked={details.method === m} onChange={() => setDetails((d) => ({ ...d, method: m }))} />

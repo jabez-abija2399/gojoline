@@ -90,7 +90,7 @@ export function App({ site, page, lang }: { site: Site; page: Page; lang: Lang }
       <div data-style={site.theme.style ?? "warm"} className="contents">
       <OrderProvider>
       {/* Room at the bottom on phones so the call bar never hides the footer's last line. */}
-      <div className={`site-root relative flex min-h-screen flex-col ${hasStickyActions(site) ? "max-md:pb-[4.5rem]" : ""}`}>
+      <div className={`site-root relative flex min-h-screen flex-col ${hasStickyActions(site) ? "has-actions max-md:pb-[4.5rem]" : ""}`}>
         {/* How far down the page the visitor is (motion.css; only where the browser can do it without scripts). */}
         <div aria-hidden="true" className="scroll-progress" />
         <Announcement />
