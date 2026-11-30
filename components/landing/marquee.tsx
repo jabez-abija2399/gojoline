@@ -5,14 +5,15 @@ import { MarqueeToggle } from "./marquee-toggle";
 const ICONS = { cafe: Coffee, hotel: BedDouble, clinic: Stethoscope, school: GraduationCap, shop: ShoppingBag, worship: Church, mosque: MoonStar, events: PartyPopper, ngo: HeartHandshake, "real-estate": House, tours: Mountain, personal: UserRound, business: Briefcase, salon: Scissors, fashion: Shirt, construction: HardHat, garage: Car, bakery: Cake, studio: Camera, training: BookOpen, pharmacy: Pill, gym: Dumbbell, resort: Gem, agency: PenTool, software: Smartphone, boutique: Tag, architect: Ruler, dining: Flame, folio: Code, estate: KeyRound, voyage: Compass, exhibit: Palette } as const;
 
 /**
- * Every kind of business Gojoline has a template for, drifting by. CSS only: the list is drawn
- * twice so the loop is seamless; it pauses under a pointer or focus and stands still (wrapped)
- * for people who prefer less motion. Screen readers get the list once.
+ * Every kind of business Gojoline has a template for, drifting by. CSS only: the list is sent
+ * once and copied in the browser when it first comes into view, so the loop is seamless; it
+ * pauses under a pointer or with its button, and stands still (wrapped) for people who prefer
+ * less motion. Screen readers get the list once.
  */
 export function Marquee({ title, names, pause }: { title: string; names: Messages["builder"]["templates"]; /** "Pause the moving list". */ pause: string }) {
   const items = (Object.keys(ICONS) as (keyof typeof ICONS)[]).filter((k) => k in names);
-  const row = (hidden: boolean) => (
-    <ul aria-hidden={hidden || undefined} className="marquee-row flex shrink-0 gap-3 pe-3">
+  const row = (
+    <ul className="marquee-row flex shrink-0 gap-3 pe-3">
       {items.map((k) => {
         const Icon = ICONS[k];
         return (
@@ -31,12 +32,7 @@ export function Marquee({ title, names, pause }: { title: string; names: Message
       <h2 id="marquee-title" className="mb-6 px-4 text-center font-medium text-ink-muted">
         {title}
       </h2>
-      <MarqueeToggle label={pause}>
-        <div className="marquee group relative flex w-full [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
-          {row(false)}
-          {row(true)}
-        </div>
-      </MarqueeToggle>
+      <MarqueeToggle label={pause} row={row} />
     </section>
   );
 }
