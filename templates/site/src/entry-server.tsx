@@ -128,7 +128,7 @@ export function pageData(path: string, lang?: Lang): Site {
     ...site,
     pages: [
       ...site.pages.map((p) => {
-        if (p.path === path) return p;
+        if (p.path === path) return withSlugsOnly(p);
         const hero = p.path === "/" && p.sections[0]?.type === "hero" ? [p.sections[0]] : [];
         return { path: p.path, title: p.title, nav: p.nav, sections: hero };
       }),
@@ -136,6 +136,15 @@ export function pageData(path: string, lang?: Lang): Site {
     ],
   };
   return lang ? (onlyLanguage(data, lang) as Site) : data;
+}
+
+/** A list page needs only each card's slug to link to its page: the stories stay on their own pages. */
+function withSlugsOnly(page: Site["pages"][number]): Site["pages"][number] {
+  if (!page.sections.some((s) => s.type === "cards" && s.items.some((it) => it.detail))) return page;
+  return {
+    ...page,
+    sections: page.sections.map((s) => (s.type === "cards" ? { ...s, items: s.items.map((it) => (it.detail ? { ...it, detail: { slug: it.detail.slug } } : it)) } : s)),
+  };
 }
 
 /** Keeps one language of every text ({ en, am } → { am }): a page only shows its own language. */

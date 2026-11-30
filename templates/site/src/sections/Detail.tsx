@@ -85,7 +85,7 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
         <div className="container-site mt-8 md:mt-12">
           {/* The same name as the card's photo: the browser moves it from the list into place. */}
           <div className="overflow-hidden rounded-site" style={{ viewTransitionName: photoTransition(detail.slug) }}>
-            <Picture image={item.image} priority sizes="(min-width: 1280px) 1216px, 100vw" className="aspect-[4/3] w-full md:aspect-[16/8]" />
+            <Picture image={item.image} priority sizes="(min-width: 1280px) 1216px, (min-width: 768px) 100vw, 260px" className="aspect-[4/3] w-full md:aspect-[16/8]" />
           </div>
         </div>
       )}
@@ -114,7 +114,7 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
             {photos.map((p, i) => (
               <li key={i} className={wideFirst && i === 0 ? `col-span-2 ${threes ? "md:col-span-1" : ""}` : ""}>
                 <button type="button" onClick={() => setOpen(i)} className="zoom block size-full overflow-hidden rounded-site" aria-label={`${text(p.alt)} (${i + 1}/${photos.length})`}>
-                  <Picture image={p} sizes={wideFirst && i === 0 ? "(min-width: 768px) 66vw, 100vw" : threes ? "(min-width: 768px) 33vw, 50vw" : "(min-width: 768px) 50vw, 50vw"} className={`size-full ${wideFirst && i === 0 ? `aspect-[16/9] ${threes ? "md:aspect-square" : ""}` : "aspect-square"}`} />
+                  <Picture image={p} sizes={wideFirst && i === 0 ? "(min-width: 768px) 66vw, 100vw" : threes ? "(min-width: 768px) 33vw, 50vw" : "50vw"} className={`size-full ${wideFirst && i === 0 ? `aspect-[16/9] ${threes ? "md:aspect-square" : ""}` : "aspect-square"}`} />
                 </button>
               </li>
             ))}
