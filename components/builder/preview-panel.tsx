@@ -5,12 +5,15 @@ import Image from "next/image";
 import { memo, useCallback, useEffect, useState } from "react";
 import { ExternalLink, Globe, Lock, Monitor, RotateCw, Smartphone } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
-import { BuildPlaceholder } from "./build-placeholder";
 import type { Timeline } from "./build-timeline";
 import type { PreviewView } from "./preview-view";
 import { announcedStep } from "./timeline-label";
 
 // Only the first visit to a site started from a template shows it.
+// Shown while a first build runs (after the owner's first message): fetched when the page is
+// idle, with the plain skeleton in its place if a very slow connection hasn't got it yet.
+const loadPlaceholder = () => import("./build-placeholder").then((m) => m.BuildPlaceholder);
+const BuildPlaceholder = dynamic(loadPlaceholder, { loading: () => <SiteSkeleton /> });
 const TemplateSetup = dynamic(() => import("./template-setup").then((m) => m.TemplateSetup));
 
 export type Device = "phone" | "desktop";
@@ -117,6 +120,10 @@ export const PreviewPanel = memo(function PreviewPanel({ t, view, url, liveUrl, 
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [prevView, setPrevView] = useState(view);
   const [reveal, setReveal] = useState<Reveal>("none");
+  useEffect(() => {
+    const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
+    ric(() => void loadPlaceholder().catch(() => undefined));
+  }, []);
   if (view !== prevView) {
     setPrevView(view);
     setReveal(prevView === "building" && view === "live" ? (loadedKey === frameKey ? "fade" : "hold") : "none");

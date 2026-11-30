@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Eye, History, Images, MessageCircle } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
-import { nextTimeline, startTimeline, type Timeline } from "./build-timeline";
+import { nextTimeline, startTimeline, type Timeline } from "./timeline-state";
 import { ChatPanel, type UiMessage } from "./chat-panel";
 import type { SiteLanguages } from "./language-choice";
 import type { PhotoText } from "./photos-panel";

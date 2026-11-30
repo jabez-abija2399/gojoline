@@ -4,12 +4,21 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, CheckCircle2, Eye, FileText, ImagePlus, Palette, Loader2, PartyPopper, Sparkles, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowUp, CheckCircle2, Eye, ImagePlus, Palette, Loader2, Sparkles, Undo2 } from "lucide-react";
 import { ChatMarkdown } from "@/components/chat/markdown";
 import { format } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n";
-import { BuildTimeline, type Timeline } from "./build-timeline";
+import type { Timeline } from "./build-timeline";
 import type { SiteLanguages } from "./language-choice";
+
+// Shown once, when the first build is ready.
+const ReadyCard = dynamic(() => import("./ready-card").then((m) => m.ReadyCard));
+// Only a new site offers to start from a CV.
+const CvCard = dynamic(() => import("./cv-card").then((m) => m.CvCard));
+
+// Shown while a change is being built: fetched when the page is idle, so it's there before the first message.
+const loadTimeline = () => import("./build-timeline").then((m) => m.BuildTimeline);
+const BuildTimeline = dynamic(loadTimeline);
 import { PHOTO_TYPES, type UploadResult } from "./use-photos";
 
 // Only a brand-new site asks for its languages.
@@ -82,6 +91,11 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
   const listRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const goRef = useRef<HTMLButtonElement>(null);
+  // Fetch the build timeline once the page has settled, so it shows at once when a change starts.
+  useEffect(() => {
+    const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
+    ric(() => void loadTimeline().catch(() => undefined));
+  }, []);
   // Shown once the run that asked has finished (the card is hidden while working).
   const waiting = !!confirm && !working;
   // The question about a bigger change takes focus, so it is read out and can be answered at once.
@@ -185,16 +199,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
             }
           />
         ))}
-        {celebrate && !working && (
-          <div className="msg-in relative flex shrink-0 gap-3 overflow-hidden rounded-2xl border border-line bg-ink p-4 text-white">
-            <Confetti />
-            <PartyPopper aria-hidden="true" className="relative mt-0.5 size-6 shrink-0 text-coral" />
-            <div className="relative flex flex-col gap-1">
-              <p className="font-display text-base font-semibold">{t.readyTitle}</p>
-              <p className="text-sunken">{t.readyBody}</p>
-            </div>
-          </div>
-        )}
+        {celebrate && !working && <ReadyCard title={t.readyTitle} body={t.readyBody} />}
         {confirm && !working && (
           <div role="group" aria-labelledby="confirm-cost" className="msg-in flex max-w-[90%] flex-col gap-3 self-start rounded-2xl rounded-bl-sm border border-ink bg-white p-4">
             <p className="sr-only">{t.confirmLabel}</p>
@@ -434,68 +439,6 @@ function Bubble({ role, label, text, note, usage, tone, action, quietAction, see
             </button>
           )}
         </div>
-      )}
-    </div>
-  );
-}
-
-const PIECES = [
-  ["34px", "-22px", "220deg", "bg-coral"],
-  ["70px", "30px", "-160deg", "bg-sunken"],
-  ["108px", "-16px", "140deg", "bg-coral"],
-  ["140px", "44px", "-200deg", "bg-white"],
-  ["176px", "-8px", "180deg", "bg-coral"],
-  ["206px", "36px", "-120deg", "bg-faint"],
-  ["238px", "4px", "260deg", "bg-white"],
-  ["90px", "58px", "90deg", "bg-coral"],
-] as const;
-
-/** A small burst from the party icon: decoration only, hidden under reduced motion. */
-function Confetti() {
-  return (
-    <span aria-hidden="true" className="pointer-events-none absolute start-7 top-7">
-      {PIECES.map(([dx, dy, rot, color], i) => (
-        <span key={i} className={`confetti-piece absolute size-2 rounded-[2px] ${color}`} style={{ "--dx": dx, "--dy": dy, "--rot": rot, animationDelay: `${i * 40}ms` } as React.CSSProperties} />
-      ))}
-    </span>
-  );
-}
-
-/** A personal site from a CV: the notes it gives land in the message box, to check and send. */
-function CvCard({ t, onCv, onNotes }: { t: Messages["builder"]; onCv: (file: File) => Promise<{ notes: string } | { error: string }>; onNotes: (notes: string) => void }) {
-  const [state, setState] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
-  const errors: Record<string, string> = { too_large: t.cvTooLarge, too_long: t.cvTooLong, not_pdf: t.cvUnreadable, unreadable: t.cvUnreadable, not_cv: t.cvNotCv, rate: t.cvRate, failed: t.cvFailed, unavailable: t.cvFailed };
-  return (
-    <div aria-busy={state.busy} className="mt-1 flex w-full flex-col items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-3">
-      <p className="text-sm font-medium">{t.cvTitle}</p>
-      <label className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-faint hover:bg-sunken has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-link lg:min-h-9 ${state.busy ? "cursor-default opacity-60" : ""}`}>
-        {state.busy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <FileText aria-hidden="true" className="size-4" />}
-        {t.cvButton}
-        <input
-          type="file"
-          accept="application/pdf,.pdf"
-          className="sr-only"
-          disabled={state.busy}
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (!file || state.busy) return;
-            setState({ busy: true });
-            const r = await onCv(file);
-            if ("notes" in r) {
-              setState({ busy: false, note: t.cvReady });
-              onNotes(r.notes);
-            } else setState({ busy: false, error: errors[r.error] ?? t.cvFailed });
-          }}
-        />
-      </label>
-      <p role="status" className="text-sm text-ink-muted empty:hidden">
-        {state.busy ? t.cvReading : (state.note ?? "")}
-      </p>
-      {state.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {state.error}
-        </p>
       )}
     </div>
   );
