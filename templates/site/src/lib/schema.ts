@@ -149,6 +149,8 @@ export const siteSchema = z
       ctx.addIssue({ code: "custom", message: "ordering needs business.telegram or business.whatsapp to send orders to", path: ["ordering"] });
     }
     const formIds = site.pages.flatMap((p) => p.sections.flatMap((s) => (s.type === "form" ? [s.id] : [])));
+    // The basket's orders are kept under this id (src/components/Order.tsx): a form can't take it.
+    if (formIds.includes("web-order")) ctx.addIssue({ code: "custom", message: 'Form id "web-order" is reserved for orders from the basket', path: ["pages"] });
     if (new Set(formIds).size !== formIds.length) ctx.addIssue({ code: "custom", message: "Form ids must be unique across the site", path: ["pages"] });
     for (const p of paths) {
       if (site.languages.some((l) => p === `/${l}` || p.startsWith(`/${l}/`))) {

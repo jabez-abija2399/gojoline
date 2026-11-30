@@ -1,6 +1,8 @@
 import "server-only";
 import { movedPage, noticeTargets } from "./hosts";
 import { reportError } from "@/lib/observability/report";
+import { EXAMPLE_TELEGRAM } from "@/templates/site/src/lib/order";
+import { orderingRestricted } from "./ordering";
 import { scanForms } from "@/lib/cloud/forms";
 import type { CloudStore } from "@/lib/cloud/types";
 import type { Lock } from "@/lib/lock";
@@ -82,6 +84,7 @@ export type PublishError =
   | "plan_limit"
   | "unfinished"
   | "form_invalid"
+  | "ordering_restricted"
   | "paused"
   | "disk_full"
   | "failed";
@@ -130,6 +133,7 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
   if (!latest) return { ok: false, error: "no_version" };
   // Example details from a template (placeholder phone, [bracketed] text) must not go live.
   if (hasExampleDetails(latest.files["src/site.json"] ?? "")) return { ok: false, error: "unfinished" };
+  if (orderingRestricted(latest.files["src/site.json"] ?? "")) return { ok: false, error: "ordering_restricted" };
   // A form the Data API can't register would go live unable to take answers: stop before deploying.
   const formScan = scanForms(latest.files["src/site.json"] ?? "");
   if (formScan.invalid.length) {
@@ -173,6 +177,7 @@ export async function republishLive(deps: PublishDeps, ownerId: string, projectI
   const version = await deps.store.getVersion(ownerId, projectId, existing.publishedVersion);
   if (!version) return { ok: false, error: "no_version" };
   if (hasExampleDetails(version.files["src/site.json"] ?? "")) return { ok: false, error: "unfinished" };
+  if (orderingRestricted(version.files["src/site.json"] ?? "")) return { ok: false, error: "ordering_restricted" };
   const formScan = scanForms(version.files["src/site.json"] ?? "");
   if (formScan.invalid.length) return { ok: false, error: "form_invalid" };
   const plan = deps.entitlements ? await deps.entitlements(ownerId) : null;
@@ -345,7 +350,8 @@ async function saveShowcaseCard(deps: PublishDeps, ownerId: string, projectId: s
 }
 
 /** Telegram names the starter templates use as examples. Anyone could register them and receive a site's customers. */
-export const EXAMPLE_TELEGRAM = /^@?(yourbusiness|yourchurch|bolebunahouse)$/i;
+/** One list for the publish check and the site's basket (which never sends orders to these). */
+export { EXAMPLE_TELEGRAM };
 
 type Json = Record<string, unknown>;
 const isStock = (image: unknown) => typeof (image as Json | undefined)?.src === "string" && ((image as Json).src as string).startsWith("/stock/");

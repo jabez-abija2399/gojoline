@@ -17,12 +17,13 @@ export const ORDER_FORM: FormDef = formDef.parse({
   type: "form",
   id: "web-order",
   kind: "order",
-  heading: { en: "Orders", am: "ትዕዛዞች" },
+  // Started on the site, sent in the owner's chat: the chat message is the real order.
+  heading: { en: "Website order (confirm in your chat)", am: "የድረ-ገጽ ትዕዛዝ (በቻትዎ ያረጋግጡ)" },
   submitLabel: { en: "Send order", am: "ትዕዛዝ ላክ" },
   successMessage: { en: "Order received.", am: "ትዕዛዙ ደርሷል።" },
   fields: [
     { name: "items", label: { en: "Items", am: "ዕቃዎች" }, type: "textarea", required: true },
-    { name: "total", label: { en: "Total", am: "ጠቅላላ" }, type: "text", required: true },
+    { name: "total", label: { en: "Total shown to the customer", am: "ለደንበኛው የታየው ጠቅላላ" }, type: "text", required: true },
     { name: "method", label: { en: "Pickup or delivery", am: "መውሰድ ወይስ ማድረስ" }, type: "text" },
     { name: "name", label: { en: "Name", am: "ስም" }, type: "text" },
     { name: "address", label: { en: "Deliver to", am: "የሚደርስበት ቦታ" }, type: "textarea" },

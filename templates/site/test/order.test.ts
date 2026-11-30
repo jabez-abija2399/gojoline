@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTotals, itemCount, lineKey, orderingOn, orderLinks, orderMessage, orderReducer, totals, type OrderLine } from "../src/lib/order";
+import { parseSavedOrder, formatTotals, itemCount, lineKey, orderingOn, orderLinks, orderMessage, orderReducer, totals, type OrderLine } from "../src/lib/order";
 import { siteSchema } from "../src/lib/schema";
 import { site } from "../src/site";
 
@@ -70,5 +70,25 @@ describe("ordering setting", () => {
     const off = siteSchema.safeParse({ ...site, ordering: { enabled: true }, business: { phone: "0911 000 000" } });
     expect(off.success).toBe(false);
     expect(siteSchema.safeParse({ ...site, ordering: { enabled: true, delivery: true }, business: { telegram: "@shop_one" } }).success).toBe(true);
+  });
+});
+
+describe("saved basket", () => {
+  it("keeps good lines and drops or clamps the rest", () => {
+    const raw = JSON.stringify([
+      { key: "a", name: "Macchiato", qty: 2, price: { amountMinor: 4500, currency: "ETB" } },
+      { key: "b", name: "Huge", qty: 1e9, price: { amountMinor: 100, currency: "ETB" } },
+      { key: "c", name: { evil: true }, qty: 1, price: { amountMinor: 100, currency: "ETB" } },
+      { key: "d", name: "Odd", qty: 1, price: { amountMinor: 1.5, currency: "ETB" } },
+      { key: "e", name: "Gold", qty: 1, price: { amountMinor: 100, currency: "XAU" } },
+    ]);
+    expect(parseSavedOrder(raw).map((l) => [l.key, l.qty])).toEqual([["a", 2], ["b", 99]]);
+    expect(parseSavedOrder("{oops")).toEqual([]);
+    expect(parseSavedOrder(null)).toEqual([]);
+  });
+
+  it("reserves the basket's form id", () => {
+    const withForm = { ...site, pages: [{ ...site.pages[0]!, sections: [...site.pages[0]!.sections, { type: "form", id: "web-order", kind: "order", heading: { en: "x" }, fields: [{ name: "a", label: { en: "a" }, type: "text" }], submitLabel: { en: "s" }, successMessage: { en: "ok" } }] }] };
+    expect(siteSchema.safeParse(withForm).success).toBe(false);
   });
 });

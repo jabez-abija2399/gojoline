@@ -24,7 +24,8 @@ export const MAX_LINES = 40;
 export type OrderAction =
   | { type: "add"; line: Omit<OrderLine, "qty"> }
   | { type: "set"; key: string; qty: number }
-  | { type: "clear" };
+  | { type: "clear" }
+  | { type: "load"; lines: OrderLine[] };
 
 /** The basket: adding an item again raises its quantity; 0 removes it. */
 export function orderReducer(lines: OrderLine[], action: OrderAction): OrderLine[] {
@@ -41,6 +42,8 @@ export function orderReducer(lines: OrderLine[], action: OrderAction): OrderLine
     }
     case "clear":
       return [];
+    case "load":
+      return action.lines;
   }
 }
 
@@ -111,4 +114,30 @@ export function orderLinks(business: Site["business"], message: string): { teleg
  */
 export function orderingOn(site: Site): boolean {
   return Boolean(site.ordering?.enabled && (site.business.telegram || (site.business.whatsapp && digits(site.business.whatsapp).length >= 9)));
+}
+
+/**
+ * A basket saved in this browser tab, checked line by line: anything malformed is dropped and
+ * amounts are kept to 1..99 (stored data is never trusted).
+ */
+export function parseSavedOrder(raw: string | null): OrderLine[] {
+  let data: unknown;
+  try {
+    data = raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  const out: OrderLine[] = [];
+  for (const l of data.slice(0, MAX_LINES)) {
+    const p = (l as { price?: { amountMinor?: unknown; currency?: unknown } })?.price;
+    const { key, name, qty } = (l ?? {}) as { key?: unknown; name?: unknown; qty?: unknown };
+    if (typeof key !== "string" || key.length > 200 || typeof name !== "string" || name.length > 200) continue;
+    if (typeof qty !== "number" || !Number.isInteger(qty) || qty < 1) continue;
+    if (!p || typeof p.amountMinor !== "number" || !Number.isSafeInteger(p.amountMinor) || p.amountMinor < 0) continue;
+    if (p.currency !== "ETB" && p.currency !== "USD") continue;
+    if (out.some((x) => x.key === key)) continue;
+    out.push({ key, name, qty: Math.min(MAX_QTY, qty), price: { amountMinor: p.amountMinor, currency: p.currency } });
+  }
+  return out;
 }

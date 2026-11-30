@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useReducer, useRef, useSta
 import { useSite } from "../lib/context";
 import { formatPrice, uiText } from "../lib/i18n";
 import { publishMeta } from "../lib/meta";
-import { formatTotals, itemCount, lineKey, orderingOn, orderLinks, orderMessage, orderReducer, type OrderDetails, type OrderLine, type OrderMethod } from "../lib/order";
+import { formatTotals, itemCount, lineKey, parseSavedOrder, orderingOn, orderLinks, orderMessage, orderReducer, type OrderDetails, type OrderLine, type OrderMethod } from "../lib/order";
 import type { Price, Text } from "../lib/types";
 import { hasStickyActions } from "../sections/StickyActions";
 import { Icon } from "./Icon";
@@ -37,9 +37,7 @@ const storageKey = (site: string) => `gojo-order:${site}`;
 
 function load(site: string): OrderLine[] {
   try {
-    const raw = sessionStorage.getItem(storageKey(site));
-    const lines = raw ? (JSON.parse(raw) as OrderLine[]) : [];
-    return Array.isArray(lines) ? lines.filter((l) => l && typeof l.key === "string" && l.qty > 0 && l.price && Number.isInteger(l.price.amountMinor)) : [];
+    return parseSavedOrder(sessionStorage.getItem(storageKey(site)));
   } catch {
     return [];
   }
@@ -57,7 +55,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   // Read the saved basket after the first render, so the prerendered page and the first paint match.
   useEffect(() => {
     if (!on) return;
-    for (const l of load(id)) for (let i = 0; i < l.qty; i++) dispatch({ type: "add", line: { key: l.key, name: l.name, price: l.price } });
+    dispatch({ type: "load", lines: load(id) });
     loaded.current = true;
   }, [on, id]);
   useEffect(() => {
