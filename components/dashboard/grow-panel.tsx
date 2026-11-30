@@ -43,22 +43,14 @@ export function GrowPanel({ g, t, locale, projectId, scan }: { g: Grow; t: T; lo
   const { goal, share } = visitorGoal(g.visitors);
 
   async function toggle(step: GrowStep) {
-    const next = !done.has(step);
-    setDone((d) => {
-      const s = new Set(d);
-      if (next) s.add(step);
-      else s.delete(step);
-      return s;
-    });
-    const res = await fetch(`/api/projects/${projectId}/growth`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, done: next }) }).catch(() => null);
+    const before = done;
+    const next = new Set(done);
+    if (next.has(step)) next.delete(step);
+    else next.add(step);
+    setDone(next);
+    const res = await fetch(`/api/projects/${projectId}/growth`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: [...next] }) }).catch(() => null);
     // Not saved: show it as it was, so the list never claims more than is stored.
-    if (!res?.ok)
-      setDone((d) => {
-        const s = new Set(d);
-        if (next) s.delete(step);
-        else s.add(step);
-        return s;
-      });
+    if (!res?.ok) setDone(before);
   }
 
   const actions: Record<GrowStep, React.ReactNode> = {

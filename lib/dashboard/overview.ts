@@ -100,13 +100,19 @@ export async function loadGrow(ownerId: string, projectId: string, locale: "en" 
     visitStats({ ...svc.visits, owns: async (o, p) => Boolean(await builder.store.getProject(o, p)) }, ownerId, projectId).catch(() => noVisits()),
     svc.siteSettings.growthDone(ownerId, projectId).catch(() => [] as string[]),
   ]);
-  let site: { name?: Record<string, string>; tagline?: Record<string, string>; theme?: Record<string, string>; ordering?: { enabled?: boolean } } = {};
+  let site: { name?: unknown; tagline?: unknown; theme?: Record<string, unknown>; ordering?: { enabled?: unknown } } = {};
   try {
-    site = JSON.parse(latest?.files["src/site.json"] ?? "{}");
+    const parsed: unknown = JSON.parse(latest?.files["src/site.json"] ?? "{}");
+    if (parsed && typeof parsed === "object") site = parsed as typeof site;
   } catch {
     // An unreadable site.json shows plain pictures.
   }
-  const pick = (v?: Record<string, string>) => v?.[locale] ?? v?.en ?? v?.am ?? "";
+  // site.json is checked here too: only strings reach the page and the pictures.
+  const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : undefined);
+  const pick = (v: unknown) => {
+    const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+    return str(o[locale]) ?? str(o.en) ?? str(o.am) ?? "";
+  };
   const hex = (v: unknown, fallback: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
   return {
     status: header.status,
