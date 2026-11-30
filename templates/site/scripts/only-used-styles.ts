@@ -4,6 +4,31 @@ import type { Plugin } from "vite";
 
 const siteJson = fileURLToPath(new URL("../src/site.json", import.meta.url));
 
+/** What a site without ordering gets for src/components/Order.tsx: nothing to load or run. */
+const ORDER_STUB = `export const ORDER_FORM_ID = "web-order";
+export function OrderProvider({ children }) { return children; }
+export function AddToOrder() { return null; }`;
+
+/**
+ * The drawings in src/components/Art.tsx a site doesn't name (`"art": "coffee"`) are left out of its
+ * build. Each drawing is one `  name: (` … `  ),` entry in the `scenes` table.
+ */
+export function keepUsedScenes(source: string, used: Set<string>): string {
+  const lines = source.split("\n");
+  const out: string[] = [];
+  let skipping = false;
+  let inScenes = false;
+  for (const line of lines) {
+    if (line.startsWith("const scenes")) inScenes = true;
+    else if (inScenes && line === "};") inScenes = false;
+    const start = inScenes ? /^  ([a-z]+): \($/.exec(line) : null;
+    if (start && !used.has(start[1]!)) skipping = true;
+    if (!skipping) out.push(line);
+    if (skipping && line === "  ),") skipping = false;
+  }
+  return out.join("\n");
+}
+
 /** Styles that ship in their own file: only a site that uses one gets its CSS (it blocks the first paint), and only avant sites get the pointer script. */
 export function onlyUsedStyles(): Plugin {
   const own = /\/src\/(grand|avant|precise|monochrome|drafting|noir|folio|estate|voyage|museum)\.css$/;
@@ -21,6 +46,13 @@ export function onlyUsedStyles(): Plugin {
       return undefined;
     }
   };
+  const ordering = () => {
+    try {
+      return (JSON.parse(readSite()) as { ordering?: { enabled?: boolean } }).ordering?.enabled === true;
+    } catch {
+      return false;
+    }
+  };
   return {
     name: "gojoline-only-used-styles",
     enforce: "pre",
@@ -35,14 +67,29 @@ export function onlyUsedStyles(): Plugin {
         this.addWatchFile(siteJson);
         return /"art"\s*:\s*"(dashboard|mobile|chart)"/.test(readSite()) ? null : "export const appScenes = {};";
       }
+      // Ordering: the basket and its styles only for a site that takes orders.
+      if (/\/src\/components\/Order\.tsx$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return ordering() ? null : ORDER_STUB;
+      }
+      if (/\/src\/order\.css$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return ordering() ? null : "";
+      }
       const m = own.exec(id.split("?")[0]!);
       if (!m) return null;
       this.addWatchFile(siteJson);
       return style() === m[1] ? readFileSync(id.split("?")[0]!, "utf8") : "";
     },
+    transform(code, id) {
+      if (!/\/src\/components\/Art\.tsx$/.test(id.split("?")[0]!)) return null;
+      this.addWatchFile(siteJson);
+      const used = new Set([...readSite().matchAll(/"art"\s*:\s*"([a-z]+)"/g)].map((m) => m[1]!));
+      return { code: keepUsedScenes(code, used), map: null };
+    },
     handleHotUpdate({ file, server }) {
       if (file !== siteJson) return;
-      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/components\/(pointer\.ts|art-app\.tsx)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
+      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx)|order\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
     },
   };
 }

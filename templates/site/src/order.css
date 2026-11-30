@@ -14,6 +14,17 @@
   .on-dark {
     --order-ink: currentColor;
   }
+  /* Add and the − 1 + stepper take the same box, so a basket coming back moves nothing. */
+  .order-slot {
+    display: inline-flex;
+    flex: none;
+    justify-content: flex-end;
+    min-width: 7.5rem;
+  }
+  .order-stepper {
+    min-width: 7.5rem;
+    justify-content: space-between;
+  }
   .order-add {
     display: inline-flex;
     flex: none;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseSavedOrder, formatTotals, itemCount, lineKey, orderingOn, orderLinks, orderMessage, orderReducer, totals, type OrderLine } from "../src/lib/order";
+import { parseSavedOrder, formatTotals, itemCount, lineKey, orderingOn, orderReducer, totals, type OrderLine } from "../src/lib/order";
+import { orderLinks, orderMessage } from "../src/lib/order-message";
 import { siteSchema } from "../src/lib/schema";
 import { site } from "../src/site";
 

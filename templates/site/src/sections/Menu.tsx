@@ -55,7 +55,7 @@ export function Menu({ section }: { section: MenuSection }) {
                       </div>
                       {item.description && <p className="max-w-[48ch] whitespace-pre-line text-muted">{text(item.description)}</p>}
                     </div>
-                    {item.price && <AddToOrder name={item.name} price={item.price} className="ms-auto self-center" />}
+                    {item.price && <AddToOrder name={item.name} price={item.price} at={`${section.id ?? "menu"}.${ci}.${ii}`} className="ms-auto self-center" />}
                   </li>
                 ))}
               </ul>
@@ -102,7 +102,7 @@ function PriceTable({ section, dark }: { section: MenuSection; dark: boolean }) 
                   <td className="price-unit py-3 pe-3 text-sm">{item.unit ? text(item.unit) : ""}</td>
                   <td className="price-value py-3 text-end font-heading text-lg font-bold whitespace-nowrap">
                     {item.price ? formatPrice(item.price, lang) : ""}
-                    {item.price && <AddToOrder name={item.name} price={item.price} className="ms-auto mt-1 flex w-fit font-body text-base" />}
+                    {item.price && <AddToOrder name={item.name} price={item.price} at={`${section.id ?? "prices"}.${ci}.${ii}`} className="ms-auto mt-1 flex w-fit font-body text-base" />}
                   </td>
                 </tr>
               ))}

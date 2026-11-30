@@ -99,7 +99,7 @@ export function Cards({ section }: { section: CardsSection }) {
                   <Badge item={item} />
                 </div>
                 <div className="flex flex-col justify-center gap-3 p-6 md:p-10">
-                  <Body item={item} large quiet />
+                  <Body at={`${section.id ?? "cards"}.${section.items.indexOf(item)}`} item={item} large quiet />
                 </div>
               </li>
             ))}
@@ -113,7 +113,7 @@ export function Cards({ section }: { section: CardsSection }) {
                   <Badge item={item} />
                 </div>
                 <div className="feature-text flex flex-col gap-3">
-                  <Body item={item} large />
+                  <Body at={`${section.id ?? "cards"}.${section.items.indexOf(item)}`} item={item} large />
                 </div>
               </li>
             ))}
@@ -217,7 +217,7 @@ export function Cards({ section }: { section: CardsSection }) {
                   <Badge item={item} />
                 </div>
                 <div className="flex flex-1 flex-col gap-2.5 p-5">
-                  <Body item={item} />
+                  <Body at={`${section.id ?? "cards"}.${section.items.indexOf(item)}`} item={item} />
                 </div>
               </li>
             ))}
@@ -250,7 +250,7 @@ function PriceLine({ item }: { item: CardItem }) {
   );
 }
 
-function Body({ item, large = false, quiet = false }: { item: CardItem; large?: boolean; /** A link, not a filled button: for cards that repeat the page's main action. */ quiet?: boolean }) {
+function Body({ item, at, large = false, quiet = false }: { item: CardItem; /** Where the card sits, for the basket: "<section>.<index>" */ at: string; large?: boolean; /** A link, not a filled button: for cards that repeat the page's main action. */ quiet?: boolean }) {
   const { text, href, site } = useSite();
   // A wall label (museum): the title first for screen readers moving by heading, the artist shown above it.
   const label = site.theme.style === "museum";
@@ -273,7 +273,7 @@ function Body({ item, large = false, quiet = false }: { item: CardItem; large?: 
       {(item.price || item.action) && (
         <div className={`flex flex-wrap items-center justify-between gap-3 ${large ? "mt-3" : "mt-auto border-t border-line pt-3"}`}>
           <PriceLine item={item} />
-          {item.price && <AddToOrder name={item.title} price={item.price} />}
+          {item.price && <AddToOrder name={item.title} price={item.price} at={at} />}
           {item.action && (
             <a href={href(item.action.href)} className={large && !quiet ? "btn btn-primary" : "arrow-link"}>
               {text(item.action.label)}

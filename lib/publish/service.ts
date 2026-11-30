@@ -1,7 +1,7 @@
 import "server-only";
 import { movedPage, noticeTargets } from "./hosts";
 import { reportError } from "@/lib/observability/report";
-import { EXAMPLE_TELEGRAM } from "@/templates/site/src/lib/order";
+import { EXAMPLE_TELEGRAM } from "@/templates/site/src/lib/order-message";
 import { orderingRestricted } from "./ordering";
 import { scanForms } from "@/lib/cloud/forms";
 import type { CloudStore } from "@/lib/cloud/types";
