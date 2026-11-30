@@ -53,3 +53,31 @@ describe("pay section", () => {
     expect(siteSchema.safeParse(withPay("javascript:alert(1)")).success).toBe(false);
   });
 });
+
+describe("posts shared from another page", () => {
+  const news = [
+    { title: { en: "Old" }, date: "2026-10-01", summary: { en: "s" } },
+    { title: { en: "Newest" }, date: "2026-11-30", summary: { en: "s" } },
+    { title: { en: "Middle" }, date: "2026-11-02", summary: { en: "s" } },
+  ];
+  const shared = (from = "/news", items?: object[]) => ({
+    ...site,
+    pages: [
+      { ...site.pages[0]!, sections: [...site.pages[0]!.sections, { type: "posts", heading: { en: "News" }, ...(items ? { items } : { from }), limit: 2, action: { label: { en: "All news" }, href: "/news" } }] },
+      { path: "/news", title: { en: "News" }, sections: [{ type: "posts", heading: { en: "News" }, items: news }] },
+    ],
+  });
+  it("the home teaser shows the news page's newest posts, written once", async () => {
+    const { sharePosts } = await import("../src/lib/posts");
+    expect(siteSchema.safeParse(shared()).success).toBe(true);
+    const out = sharePosts(shared() as never);
+    const teaser = out.pages[0]!.sections.at(-1) as { items: { title: { en: string } }[] };
+    expect(teaser.items.map((i) => i.title.en)).toEqual(["Newest", "Middle"]);
+  });
+  it("refuses a missing source, or items and from together", () => {
+    expect(siteSchema.safeParse(shared("/nope")).success).toBe(false);
+    const both = shared();
+    (both.pages[0]!.sections.at(-1) as Record<string, unknown>).items = news;
+    expect(siteSchema.safeParse(both).success).toBe(false);
+  });
+});

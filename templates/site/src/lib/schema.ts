@@ -104,7 +104,7 @@ const section = z.discriminatedUnion("type", [
   z.object({ type: z.literal("contact"), id, eyebrow: text.optional(), heading: text, intro: text.optional() }).strict(),
   z.object({ type: z.literal("map"), id, eyebrow: text.optional(), heading: text, query: z.string().max(200).optional() }).strict(),
   z.object({ type: z.literal("pay"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), methods: z.array(z.object({ kind: z.enum(["telebirr", "cbe", "awash", "dashen", "abyssinia", "other"]), name: text.optional(), account: z.string().regex(/^[\d\s+\-]{6,30}$|^\[[^\]]{2,40}\]$/, "account: digits (or a [placeholder])"), holder: text }).strict()).min(1).max(6), note: text.optional() }).strict(),
-  z.object({ type: z.literal("posts"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ title: text, date: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "date: YYYY-MM-DD"), summary: text, body: text.optional(), image: image.optional(), tag: text.optional() }).strict()).min(1).max(60), limit: z.number().int().min(1).max(12).optional(), action: link.optional() }).strict(),
+  z.object({ type: z.literal("posts"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ title: text, date: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "date: YYYY-MM-DD"), summary: text, body: text.optional(), image: image.optional(), tag: text.optional() }).strict()).min(1).max(60).optional(), from: z.string().regex(/^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/, "from: a page path like /news").optional(), limit: z.number().int().min(1).max(12).optional(), action: link.optional() }).strict().refine((s) => Boolean(s.items) !== Boolean(s.from), "posts: give either items or from (a page with posts), not both"),
   z.object({ type: z.literal("timeline"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ period: text, title: text, place: text.optional(), description: text.optional() }).strict()).min(1).max(30) }).strict(),
   z.object({ type: z.literal("testimonials"), id, eyebrow: text.optional(), heading: text, items: z.array(z.object({ quote: text, name: z.union([z.string().min(1).max(80), text]), role: text.optional() }).strict()).min(1).max(12) }).strict(),
   z.object({ type: z.literal("faq"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ question: text, answer: text }).strict()).min(1).max(20) }).strict(),
@@ -167,6 +167,12 @@ export const siteSchema = z
     // The basket's orders are kept under this id (src/components/Order.tsx): a form can't take it.
     if (formIds.includes("web-order")) ctx.addIssue({ code: "custom", message: 'Form id "web-order" is reserved for orders from the basket', path: ["pages"] });
     if (new Set(formIds).size !== formIds.length) ctx.addIssue({ code: "custom", message: "Form ids must be unique across the site", path: ["pages"] });
+    // A posts section showing another page's posts: that page must have its own posts written out.
+    for (const p of site.pages) for (const sec of p.sections) {
+      if (sec.type !== "posts" || !sec.from) continue;
+      const source = site.pages.find((q) => q.path === sec.from)?.sections.find((x) => x.type === "posts" && x.items);
+      if (!source) ctx.addIssue({ code: "custom", message: `posts from ${sec.from}: that page has no posts section with items`, path: ["pages"] });
+    }
     // Each card page has its own address: unique, and never the same as a page's.
     const details = site.pages.flatMap((p) => p.sections.flatMap((sec) => (sec.type === "cards" ? sec.items.flatMap((it) => (it.detail ? [{ page: p.path, slug: it.detail.slug, layout: sec.layout }] : [])) : [])));
     const slugs = details.map((d) => d.slug);

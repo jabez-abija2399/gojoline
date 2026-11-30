@@ -9,7 +9,8 @@ import type { PostsSection } from "../lib/types";
 /** News and updates, newest first; each opens to its full text. Each post has a link of its own (#slug). */
 export function Posts({ section }: { section: PostsSection }) {
   const { text, href, lang } = useSite();
-  const posts = sortedPosts(section.items).slice(0, section.limit ?? section.items.length);
+  const items = section.items ?? [];
+  const posts = sortedPosts(items).slice(0, section.limit ?? items.length);
   const slugs = postSlugs(posts);
   // A shared link to one post ("#post-...") opens its full text.
   useEffect(() => {
@@ -60,7 +61,7 @@ export function Posts({ section }: { section: PostsSection }) {
             );
           })}
         </ol>
-        {section.action && section.items.length > posts.length && (
+        {section.action && (section.from || items.length > posts.length) && (
           <a href={href(section.action.href)} className="arrow-link self-start">
             {text(section.action.label)}
           </a>
