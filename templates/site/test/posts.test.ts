@@ -29,3 +29,13 @@ describe("posts", () => {
     expect(siteSchema.safeParse(withPosts("30/11/2026")).success).toBe(false);
   });
 });
+
+describe("pay section", () => {
+  const withPay = (account: string) => ({ ...site, pages: [{ ...site.pages[0]!, sections: [...site.pages[0]!.sections, { type: "pay", heading: { en: "How to pay" }, methods: [{ kind: "telebirr", account, holder: { en: "Selam Coffee" } }] }] }] });
+  it("takes real numbers or a placeholder, nothing else", () => {
+    expect(siteSchema.safeParse(withPay("0911 223 344")).success).toBe(true);
+    expect(siteSchema.safeParse(withPay("1000123456789")).success).toBe(true);
+    expect(siteSchema.safeParse(withPay("[account number]")).success).toBe(true);
+    expect(siteSchema.safeParse(withPay("javascript:alert(1)")).success).toBe(false);
+  });
+});

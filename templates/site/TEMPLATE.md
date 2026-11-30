@@ -151,6 +151,13 @@ A `posts` section lists news, newest first: `{ "title", "date": "YYYY-MM-DD", "s
 - If the site has no `posts` section yet, add a page `{ "path": "/news", "title": "News", "nav": "News" }` with a `posts` section holding the post, and on the home page a `posts` section with `limit: 3` and an `action` "All news" to "/news", placed after the main offer.
 - Keep at most 60 posts: drop the oldest. Never invent news, dates or events.
 
+## How to pay
+
+A `pay` section shows where customers send money: `methods` of `{ "kind": "telebirr" | "cbe" | "awash" | "dashen" | "abyssinia" | "other", "name"? (for other), "account", "holder" }`, each with a copy button, then "Send the receipt" buttons to the owner's Telegram or WhatsApp (from `business`, nothing to add).
+
+- Add it when the owner gives a Telebirr number or a bank account and wants to be paid by transfer: fees, deposits, orders paid in advance, donations to a church or NGO (with `give` for amounts). Put it on the page where people decide to pay (order, booking or giving page), or a "/pay" page.
+- Only the numbers and names the owner gave; never invent or "fix" them. Without them, ask (an account written as "[account number]" stops publishing until it's real).
+
 ## Design and motion
 
 Sections already animate (gentle reveal on scroll, lift and tilt on cards, a soft glow behind the hero, cross-fades between pages) and respect "reduce motion". Headings use a real display font chosen by `theme.font`: `classic` (Fraunces, a warm serif: cafés, shops, worship), `elegant` (Cormorant Garamond, a fine light serif: hotels, weddings, fashion, salons), `modern` (Outfit, clean: clinics, real estate, companies), `grotesk` (Bricolage Grotesque, strong and characterful: personal sites, tours, causes, agencies), `friendly` (Nunito, rounded: schools, children, community), `condensed` (Archivo, tall, narrow and heavy: building materials, garages, gyms; Amharic headings get a matching narrow Ge'ez), `editorial` (Newsreader, a light magazine serif: weddings, photographers, studios).

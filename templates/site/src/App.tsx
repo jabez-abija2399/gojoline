@@ -29,6 +29,7 @@ import { StickyActions, hasStickyActions } from "./sections/StickyActions";
 import { Testimonials } from "./sections/Testimonials";
 import { Timeline } from "./sections/Timeline";
 import { Posts } from "./sections/Posts";
+import { Pay } from "./sections/Pay";
 
 function renderSection(section: Section, index: number, eager = false) {
   switch (section.type) {
@@ -48,6 +49,8 @@ function renderSection(section: Section, index: number, eager = false) {
       return <MapEmbed key={index} section={section} />;
     case "testimonials":
       return <Testimonials key={index} section={section} />;
+    case "pay":
+      return <Pay key={index} section={section} />;
     case "posts":
       return <Posts key={index} section={section} />;
     case "timeline":

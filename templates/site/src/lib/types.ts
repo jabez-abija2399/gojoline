@@ -325,6 +325,30 @@ export interface GiveSection {
   image?: Image;
 }
 
+/**
+ * How to pay: Telebirr and bank accounts with a copy button each, then "send the receipt" to the
+ * owner's Telegram or WhatsApp. For shops, schools (fees), events, anyone paid by transfer.
+ * Only real account details the owner gave; never invent numbers.
+ */
+export interface PaySection {
+  type: "pay";
+  id?: string;
+  eyebrow?: Text;
+  heading: Text;
+  intro?: Text;
+  methods: {
+    /** telebirr, cbe (Commercial Bank of Ethiopia), awash, dashen, abyssinia, other (then `name`). */
+    kind: "telebirr" | "cbe" | "awash" | "dashen" | "abyssinia" | "other";
+    name?: Text;
+    /** The number to pay to: a phone number for Telebirr, an account number for a bank. */
+    account: string;
+    /** The name the payment goes to, as the payer will see it. */
+    holder: Text;
+  }[];
+  /** A line after the accounts, e.g. "Write your name in the reason". */
+  note?: Text;
+}
+
 /** A ribbon of short words that moves slowly across the page: what you offer, places, promises. */
 export interface MarqueeSection {
   type: "marquee";
@@ -468,6 +492,7 @@ export type Section =
   | TestimonialsSection
   | TimelineSection
   | PostsSection
+  | PaySection
   | FaqSection
   | CtaSection
   | FormSection
