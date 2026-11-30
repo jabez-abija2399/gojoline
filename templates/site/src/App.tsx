@@ -4,7 +4,7 @@ import { OrderProvider } from "./components/Order";
 import { startPointer } from "./components/pointer";
 import { HeadingLevel } from "./components/SectionTitle";
 import { SiteProvider } from "./lib/context";
-import type { Lang, Page, Section, Site } from "./lib/types";
+import type { Lang, Section, Site } from "./lib/types";
 import { About } from "./sections/About";
 import { Cards } from "./sections/Cards";
 import { Contact } from "./sections/Contact";
@@ -30,6 +30,8 @@ import { Testimonials } from "./sections/Testimonials";
 import { Timeline } from "./sections/Timeline";
 import { Posts } from "./sections/Posts";
 import { Pay } from "./sections/Pay";
+import { Detail } from "./sections/Detail";
+import type { BuiltPage } from "./lib/details";
 
 function renderSection(section: Section, index: number, eager = false) {
   switch (section.type) {
@@ -80,7 +82,7 @@ function renderSection(section: Section, index: number, eager = false) {
   }
 }
 
-export function App({ site, page, lang }: { site: Site; page: Page; lang: Lang }) {
+export function App({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang }) {
   // A hero renders its own h1; otherwise the first section's heading becomes the h1.
   const top = page.sections[0];
   const firstIsHero = top?.type === "hero";
@@ -102,6 +104,7 @@ export function App({ site, page, lang }: { site: Site; page: Page; lang: Lang }
         <Announcement />
         <Header overlay={overlay && !site.announcement?.length} framed={top?.type === "hero" && top.variant === "immersive" && Boolean(top.frame)} />
         <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+          {page.detail && <Detail ctx={page.detail} />}
           {page.sections.map((section, i) =>
             i === 0 && !firstIsHero ? (
               <HeadingLevel.Provider key={i} value={1}>
@@ -122,6 +125,10 @@ export function App({ site, page, lang }: { site: Site; page: Page; lang: Lang }
   );
 }
 
-export function findPage(site: Site, path: string): Page | undefined {
+/**
+ * The page for a path in the browser: the site data the page carries already holds it, a card's
+ * own page included (entry-server's pageData). Building pages from cards happens at build time.
+ */
+export function findPage(site: Site, path: string): BuiltPage | undefined {
   return site.pages.find((p) => p.path === path);
 }

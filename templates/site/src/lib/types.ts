@@ -231,6 +231,27 @@ export interface CardItem {
   /** Up to 5 short facts: "2 guests", "King bed", "120 m²", "3 days". */
   meta?: Text[];
   action?: Link;
+  /**
+   * A page of its own for this card (a project's case study, a room, a product, a property, a
+   * tour): the card then opens it. Its address is the card's page plus the slug ("/work/addis-rebrand").
+   */
+  detail?: CardDetail;
+}
+
+/** The full story behind a card, shown on its own page. Only what the owner said: never invented. */
+export interface CardDetail {
+  /** Lowercase words joined by hyphens, unique on the site: "addis-rebrand", "garden-suite". */
+  slug: string;
+  /** One or two sentences under the title (defaults to the card's description). */
+  intro?: Text;
+  /** Up to 6 label/value facts shown in a row: Client, Year, Role, Size, Location, Duration. */
+  facts?: { label: Text; value: Text }[];
+  /** The story in 1 to 6 parts: "The brief", "What we did", "The result"; each may have a photo. */
+  blocks?: { heading?: Text; body: Text; image?: Image }[];
+  /** More photos (up to 12), shown as a gallery that opens large. */
+  photos?: Image[];
+  /** The main action on the page ("Visit the live site", "Book this room"); defaults to the card's action. */
+  link?: Link;
 }
 
 /** Cards with pictures: rooms, properties, tours, products, team, projects. */

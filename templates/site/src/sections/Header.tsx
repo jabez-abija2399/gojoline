@@ -27,7 +27,7 @@ export function Header({ overlay = false, framed = false }: { overlay?: boolean;
     <a
       key={p.path}
       href={href(p.path)}
-      aria-current={p.path === page.path ? "page" : undefined}
+      aria-current={p.path === page.path ? "page" : p.path !== "/" && page.path.startsWith(`${p.path}/`) ? "true" : undefined}
       className="nav-link flex min-h-11 items-center rounded-site px-3 font-medium"
     >
       {text(p.nav)}

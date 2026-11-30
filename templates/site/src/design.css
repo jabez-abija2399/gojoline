@@ -524,6 +524,18 @@
     color: var(--site-text);
     padding: 0.125rem 0.625rem;
   }
+  /* A card title that opens the card's own page. */
+  .card-title-link {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    transition: text-decoration-color 200ms;
+  }
+  .card-title-link:hover {
+    text-decoration-color: var(--site-primary);
+  }
   .arrow-link {
     display: inline-flex;
     min-height: 2.875rem;

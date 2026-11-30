@@ -47,6 +47,19 @@ function socialUrl(hosts: string[]) {
 }
 
 const link = z.object({ label: text, href: safeHref }).strict();
+
+/** A card's own page (types.ts CardDetail). */
+const cardDetail = z
+  .object({
+    slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug: lowercase words joined by hyphens").max(60),
+    intro: text.optional(),
+    facts: z.array(z.object({ label: text, value: text }).strict()).max(6).optional(),
+    blocks: z.array(z.object({ heading: text.optional(), body: text, image: image.optional() }).strict()).min(1).max(6).optional(),
+    photos: z.array(image).max(12).optional(),
+    link: link.optional(),
+  })
+  .strict();
+
 const fact = z.object({ value: text, label: text }).strict();
 const price = z.object({ amountMinor: z.number().int().nonnegative().max(1_000_000_000_000), currency: z.enum(["ETB", "USD"]) }).strict();
 // Names the page itself uses are reserved.
@@ -96,7 +109,7 @@ const section = z.discriminatedUnion("type", [
   z.object({ type: z.literal("testimonials"), id, eyebrow: text.optional(), heading: text, items: z.array(z.object({ quote: text, name: z.union([z.string().min(1).max(80), text]), role: text.optional() }).strict()).min(1).max(12) }).strict(),
   z.object({ type: z.literal("faq"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ question: text, answer: text }).strict()).min(1).max(20) }).strict(),
   z.object({ type: z.literal("cta"), id, heading: text, body: text.optional(), primaryAction: link, secondaryAction: link.optional(), image: image.optional() }).strict(),
-  z.object({ type: z.literal("cards"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), layout: z.enum(["grid", "feature", "scroll", "people", "stack", "index", "pricing"]).optional(), imageShape: z.enum(["arch"]).optional(), filters: z.boolean().optional(), items: z.array(z.object({ image: image.optional(), title: text, subtitle: text.optional(), description: text.optional(), price: price.optional(), priceNote: text.optional(), badge: text.optional(), meta: z.array(text).max(5).optional(), photos: z.array(image).max(8).optional(), action: link.optional() }).strict()).min(1).max(24), action: link.optional(), tone: z.literal("dark").optional() }).strict(),
+  z.object({ type: z.literal("cards"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), layout: z.enum(["grid", "feature", "scroll", "people", "stack", "index", "pricing"]).optional(), imageShape: z.enum(["arch"]).optional(), filters: z.boolean().optional(), items: z.array(z.object({ image: image.optional(), title: text, subtitle: text.optional(), description: text.optional(), price: price.optional(), priceNote: text.optional(), badge: text.optional(), meta: z.array(text).max(5).optional(), photos: z.array(image).max(8).optional(), action: link.optional(), detail: cardDetail.optional() }).strict()).min(1).max(24), action: link.optional(), tone: z.literal("dark").optional() }).strict(),
   z.object({ type: z.literal("stats"), id, heading: text.optional(), items: z.array(fact).min(2).max(4), tone: z.enum(["dark", "soft"]).optional() }).strict(),
   z.object({ type: z.literal("steps"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ title: text, description: text.optional() }).strict()).min(2).max(8), action: link.optional() }).strict(),
   z.object({ type: z.literal("schedule"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), layout: z.enum(["list", "tiles", "week"]).optional(), dates: z.array(z.enum(["gregorian", "ethiopian", "hijri"])).max(3).optional(), items: z.array(z.object({ time: text, title: text, note: text.optional(), at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "at: a time like 05:25 or 18:10").optional(), day: text.optional() }).strict()).min(1).max(40), footnote: text.optional() }).strict(),
@@ -154,6 +167,15 @@ export const siteSchema = z
     // The basket's orders are kept under this id (src/components/Order.tsx): a form can't take it.
     if (formIds.includes("web-order")) ctx.addIssue({ code: "custom", message: 'Form id "web-order" is reserved for orders from the basket', path: ["pages"] });
     if (new Set(formIds).size !== formIds.length) ctx.addIssue({ code: "custom", message: "Form ids must be unique across the site", path: ["pages"] });
+    // Each card page has its own address: unique, and never the same as a page's.
+    const details = site.pages.flatMap((p) => p.sections.flatMap((sec) => (sec.type === "cards" ? sec.items.flatMap((it) => (it.detail ? [{ page: p.path, slug: it.detail.slug, layout: sec.layout }] : [])) : [])));
+    const slugs = details.map((d) => d.slug);
+    if (new Set(slugs).size !== slugs.length) ctx.addIssue({ code: "custom", message: "Card detail slugs must be unique across the site", path: ["pages"] });
+    for (const d of details) {
+      const at = d.page === "/" ? `/${d.slug}` : `${d.page}/${d.slug}`;
+      if (paths.includes(at)) ctx.addIssue({ code: "custom", message: `Card detail ${at} has the same address as a page`, path: ["pages"] });
+      if (d.layout === "pricing") ctx.addIssue({ code: "custom", message: "Plans (pricing layout) have no detail pages", path: ["pages"] });
+    }
     for (const p of paths) {
       if (site.languages.some((l) => p === `/${l}` || p.startsWith(`/${l}/`))) {
         ctx.addIssue({ code: "custom", message: `Page path ${p} clashes with a language prefix`, path: ["pages"] });
