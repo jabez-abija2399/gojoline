@@ -365,3 +365,32 @@ test("the CV card works in Amharic", async ({ page }) => {
   await expect(page.getByText("ሲቪዎ በመልዕክት ሳጥኑ ውስጥ ገብቷል። ያረጋግጡት፤ ከዚያ ይላኩ።")).toBeVisible();
   await expect(chat(page)).toHaveValue(/^ከሲቪዬ የግል ድረ-ገጼን ሥራልኝ፦/);
 });
+
+test("another look in one tap: no AI, a new version, and Undo brings the old one back", async ({ page }) => {
+  await newSite(page);
+  await chat(page).fill("Selam Coffee");
+  await chat(page).press("Enter");
+  await expect(page.getByText("Saved as version 1").first()).toBeVisible();
+  const left = await page.getByText(/\d+ changes? left/).first().textContent();
+
+  await page.getByRole("button", { name: "Try another look" }).filter({ visible: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Try another look" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Warm/ })).toHaveAttribute("aria-current", "true");
+  await expectNoSeriousA11yIssues(page);
+  await dialog.getByRole("button", { name: /Candlelight/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Your site now has the Candlelight look.").first()).toBeVisible();
+  await expect(page.getByText("Saved as version 2").first()).toBeVisible();
+  // No AI change was used.
+  await expect(page.getByText(/\d+ changes? left/).first()).toHaveText(left!);
+  // The picker now marks the new look; keeping colours says what happened.
+  await page.getByRole("button", { name: "Try another look" }).filter({ visible: true }).click();
+  await expect(dialog.getByRole("button", { name: /Candlelight/ })).toHaveAttribute("aria-current", "true");
+  await dialog.getByLabel("Keep my colours").check();
+  await dialog.getByRole("button", { name: /^Clean/ }).click();
+  await expect(page.getByText(/Your site now has the Clean look\. Your colours (stayed|didn't read well)/).first()).toBeVisible();
+  // Undo goes back a version.
+  await page.getByRole("button", { name: "Undo this change" }).filter({ visible: true }).click();
+  await expect(page.getByText("Brought back version 2").first()).toBeVisible();
+});
