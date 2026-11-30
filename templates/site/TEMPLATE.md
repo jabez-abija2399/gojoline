@@ -398,7 +398,7 @@ Reference as `"src": "/stock/<name>.webp"`. Each photo is served in the size the
 
 ## Theme
 
-`theme.primary` (buttons, links), `theme.accent` (dark bands, footer), `theme.background` (light page background), `theme.text`, `theme.highlight` (optional bright fill, never text), `theme.font` (`modern`, `classic`, `friendly`, `elegant`, `grotesk`, `condensed`, `editorial`), `theme.style` (`warm`, `editorial`, `bold`, `clean`, `luxe`, `swiss`, `bento`; see Design and motion), `theme.radius` (`none`, `small`, `medium`, `large`).
+`theme.primary` (buttons, links), `theme.accent` (dark bands, footer), `theme.background` (light page background), `theme.text`, `theme.highlight` (optional bright fill, never text), `theme.font` (`modern`, `classic`, `friendly`, `elegant`, `grotesk`, `condensed`, `editorial`), `theme.style` (one of the styles in Design and motion; always set it, chosen for the kind of business), `theme.radius` (`none`, `small`, `medium`, `large`).
 
 - `text` on `background` needs 4.5:1 contrast; `primary` on `background` needs 3:1. Button text colour is picked automatically.
 - Pick colours that fit the business (warm browns for coffee, calm teal/blue for clinics, deep green for hotels). Avoid using green, yellow and red together.
