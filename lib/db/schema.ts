@@ -680,3 +680,16 @@ export const socialPosts = pgTable(
   },
   (t) => [index("social_posts_day_idx").on(t.day), index("social_posts_due_idx").on(t.status, t.day)],
 );
+
+/** One-time reminders sent to an owner (e.g. "your site is ready to publish"), so none repeats. */
+export const nudges = pgTable(
+  "nudges",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind] })],
+);

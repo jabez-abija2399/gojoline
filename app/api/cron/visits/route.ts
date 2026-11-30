@@ -4,6 +4,9 @@ import { reportError } from "@/lib/observability/report";
 import { services } from "@/lib/server/services";
 import { rollupDay } from "@/lib/visits/stats";
 import { RETENTION_DAYS } from "@/lib/feedback/types";
+import { getDb } from "@/lib/db/client";
+import { emailSender } from "@/lib/providers/notify/pick";
+import { DbNudgeStore, sendPublishNudges } from "@/lib/nudges/publish";
 
 export const maxDuration = 60;
 
@@ -11,7 +14,8 @@ export const maxDuration = 60;
  * Daily Vercel cron (vercel.json, 00:20 Addis Ababa time): copies yesterday's and the day
  * before's live visit counts into Postgres before Redis lets them expire (3 days). The
  * dashboard also tops up recent days when it reads them, so a missed run loses nothing.
- * A second, separate step clears feedback screenshots older than 90 days (the text stays).
+ * A second, separate step clears feedback screenshots older than 90 days (the text stays). A third
+ * sends owners whose site is built but never published one reminder email (each owner once, ever).
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -20,7 +24,7 @@ export async function GET(request: Request) {
   if (!secret || given.length !== want.length || !timingSafeEqual(given, want)) return new Response(null, { status: 401 });
   const svc = services();
   const now = Date.now();
-  const out: { ok: boolean; sites?: number; screenshotsCleared?: number } = { ok: true };
+  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number } = { ok: true };
   try {
     let sites = 0;
     for (const back of [1, 2]) sites += await rollupDay(svc.visits, addisDay(now - back * 86_400_000));
@@ -34,6 +38,14 @@ export async function GET(request: Request) {
     out.screenshotsCleared = await svc.feedback.purgeScreenshots(new Date(now - RETENTION_DAYS * 86_400_000));
   } catch (e) {
     reportError("feedback screenshot retention failed", e);
+    out.ok = false;
+  }
+  try {
+    const db = getDb(process.env);
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    if (db && appUrl) out.reminders = await sendPublishNudges({ store: new DbNudgeStore(db), email: emailSender(), appUrl }, new Date(now));
+  } catch (e) {
+    reportError("publish reminders failed", e);
     out.ok = false;
   }
   return Response.json(out, { status: out.ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });
