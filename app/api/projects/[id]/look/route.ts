@@ -12,7 +12,7 @@ const body = z.object({ look: z.enum(LOOK_IDS as [LookId, ...LookId[]]), keepCol
 export async function POST(request: Request, ctx: RouteContext<"/api/projects/[id]/look">) {
   const { id } = await ctx.params;
   if (!z.uuid().safeParse(id).success) return json(404, { error: "not_found" });
-  const g = await guardBuilder({ mutating: true, limit: { name: "look", perHour: 60 } });
+  const g = await guardBuilder({ mutating: true, limit: { name: "look", perHour: 30 } });
   if (!g.ok) return g.response;
   if (g.builder.paused) return json(503, { error: "paused" });
   const raw = await readJsonCapped(request, 500);
@@ -30,7 +30,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/projects/[i
 export async function GET(_request: Request, ctx: RouteContext<"/api/projects/[id]/look">) {
   const { id } = await ctx.params;
   if (!z.uuid().safeParse(id).success) return json(404, { error: "not_found" });
-  const g = await guardBuilder({ mutating: false });
+  const g = await guardBuilder({ mutating: false, limit: { name: "look-read", perHour: 240 } });
   if (!g.ok) return g.response;
   const latest = await g.builder.store.latestVersion(g.owner, id);
   if (!latest) return json(404, { error: "not_found" });
@@ -40,5 +40,6 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/projects/[i
   } catch {
     style = undefined;
   }
-  return json(200, { look: style && (LOOK_IDS as string[]).includes(style) ? style : "warm" });
+  // No style set means the default (warm) look; an unknown one marks nothing.
+  return json(200, { look: !style ? "warm" : (LOOK_IDS as string[]).includes(style) ? style : null });
 }

@@ -233,7 +233,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
               <li className="shrink-0">
                 <button type="button" onClick={onLooks} className={`${chip} inline-flex items-center gap-2`}>
                   <Palette aria-hidden="true" className="size-4" />
-                  {t.next.looks.label}
+                  {t.lookTitle}
                 </button>
               </li>
             )}

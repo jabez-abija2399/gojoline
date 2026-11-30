@@ -365,13 +365,14 @@ export async function restoreVersion(deps: BuilderDeps, input: { ownerId: string
  * like any change and saved as a new version, so Undo and Versions work as usual.
  */
 export async function applySiteLook(deps: BuilderDeps, input: { ownerId: string; projectId: string; look: LookId; keepColours: boolean }) {
-  const latest = await deps.store.latestVersion(input.ownerId, input.projectId);
-  if (!latest) return { ok: false as const, error: "no_version" as const };
-  const next = applyLook(latest.files["src/site.json"] ?? "", input.look, input.keepColours);
-  if (!next.ok) return { ok: false as const, error: next.error };
+  // The lock first: a change finishing meanwhile is in the version the look builds on, never lost.
   const token = await deps.lock.acquire(`project:${input.projectId}`, LOCK_TTL_MS);
   if (!token) return { ok: false as const, error: "busy" as const };
   try {
+    const latest = await deps.store.latestVersion(input.ownerId, input.projectId);
+    if (!latest) return { ok: false as const, error: "no_version" as const };
+    const next = applyLook(latest.files["src/site.json"] ?? "", input.look, input.keepColours);
+    if (!next.ok) return { ok: false as const, error: next.error };
     const files = { ...latest.files, "src/site.json": next.siteJson };
     const sandbox = await deps.sandboxes.open(input.projectId, files);
     const build = await sandbox.runBuild();
