@@ -67,49 +67,15 @@
     align-items: center;
     justify-content: space-between;
   }
-  .detail-bar .btn.shrink-0 {
+  .detail-bar .detail-bar-action {
     flex: none;
+    max-width: 58%;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
   }
 
-  /* A touch of each site's character. */
-  [data-style="avant"] .detail-title,
-  [data-style="kinetic"] .detail-title {
-    font-size: clamp(3rem, 10vw, 8.5rem);
-    line-height: 0.92;
-    text-transform: uppercase;
-  }
-  :is([data-style="noir"], [data-style="grand"], [data-style="luxe"], [data-style="editorial"], [data-style="cinematic"], [data-style="monochrome"]) .detail-title {
-    font-weight: 400;
-    letter-spacing: -0.01em;
-  }
-  /* museum: the facts as a wall label beside the work. */
-  [data-style="museum"] .detail-facts {
-    grid-template-columns: 1fr;
-    gap: 0.5rem;
-    border-inline-start: 2px solid var(--site-text);
-    padding-inline-start: 1rem;
-  }
-  [data-style="museum"] .detail-facts > div {
-    flex-direction: row;
-    gap: 0.5rem;
-    border-top: 0;
-    padding-top: 0;
-  }
-  /* brutal: facts and results in hard-edged boxes. */
-  [data-style="brutal"] .detail-facts > div {
-    border: 2px solid var(--site-text);
-    padding: 0.75rem;
-    box-shadow: 4px 4px 0 var(--site-text);
-  }
-  [data-style="brutal"] .detail-results {
-    border-width: 3px;
-    border-color: var(--site-text);
-  }
-  /* swiss, precise, drafting: numbers set like a specification. */
-  :is([data-style="swiss"], [data-style="precise"], [data-style="drafting"]) .detail-facts dt {
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.06em;
-  }
 }
 
 /* Outside the layers, so the photo's shared move (card → page) runs a little slower than the cross-fade. */
@@ -117,5 +83,68 @@
   ::view-transition-group(*) {
     animation-duration: 450ms;
     animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+
+/* Outside the layers, so they win over the page's utility classes. */
+/* A touch of each site's character. */
+[data-style="avant"] .detail-title,
+[data-style="kinetic"] .detail-title {
+  font-size: clamp(2.75rem, 7vw, 6.5rem);
+  line-height: 0.92;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+/* The big title takes the whole width; the facts sit under it. */
+@media (min-width: 1024px) {
+  :is([data-style="avant"], [data-style="kinetic"]) .detail-page header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+:is([data-style="noir"], [data-style="grand"], [data-style="luxe"], [data-style="editorial"], [data-style="cinematic"], [data-style="monochrome"]) .detail-title {
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+/* museum: the facts as a wall label beside the work. */
+[data-style="museum"] .detail-facts {
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+  border-inline-start: 2px solid var(--site-text);
+  padding-inline-start: 1rem;
+}
+[data-style="museum"] .detail-facts > div {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.5rem;
+  border-top-width: 0;
+  padding-top: 0;
+}
+/* brutal: facts and results in hard-edged boxes. */
+[data-style="brutal"] .detail-facts > div {
+  border: 2px solid var(--site-text);
+  padding: 0.75rem;
+  box-shadow: 4px 4px 0 var(--site-text);
+}
+[data-style="brutal"] .detail-facts > div {
+  border-color: var(--site-text);
+}
+[data-style="brutal"] .detail-results {
+  border: 3px solid var(--site-text);
+  padding-inline: 1.25rem;
+  box-shadow: 6px 6px 0 var(--site-text);
+}
+/* noir: the room is dark, so the numbers take the text colour, which always reads on it. */
+[data-style="noir"] .detail-result {
+  color: var(--site-text);
+}
+/* swiss, precise, drafting: numbers set like a specification. */
+:is([data-style="swiss"], [data-style="precise"], [data-style="drafting"]) .detail-facts dt {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+/* The basket button sits above the card page's bar, which can be a little taller than the call bar. */
+@media (max-width: 767px) {
+  .has-detail-bar .order-bar.above-actions {
+    bottom: calc(6rem + env(safe-area-inset-bottom));
   }
 }

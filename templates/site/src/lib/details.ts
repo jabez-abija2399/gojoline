@@ -87,10 +87,11 @@ export const photoTransition = (slug: string) => `detail-${slug}`;
 export const cardAnchor = (slug: string) => `card-${slug}`;
 
 /**
- * Phones: a card page with a price or its own action (book, order) keeps it at the bottom of the
- * screen, in place of the call bar. A link to another website stays a quiet button in the page.
+ * Phones: a card page with something to tap (its own action, or Add to order when the site takes
+ * orders) keeps it at the bottom of the screen, in place of the call bar. A price alone, or a link to
+ * another website, leaves the call bar where it is.
  */
-export function hasDetailBar(ctx: DetailContext): boolean {
+export function hasDetailBar(ctx: DetailContext, ordering: boolean): boolean {
   const action = ctx.item.detail?.link ?? ctx.item.action;
-  return Boolean(ctx.item.price) || Boolean(action && !/^https?:/.test(action.href));
+  return Boolean(ctx.item.price && ordering) || Boolean(action && !/^https?:/.test(action.href));
 }

@@ -67,10 +67,14 @@ describe("detail pages v2", () => {
     expect(three[1]!.detail!.prev?.path).toBe("/work/a");
     expect(detailPages(withWork([card("A", "a"), card("B", "b")]))[0]!.detail!.prev).toBeUndefined();
     const ctx = (item: Partial<CardItem>) => ({ ...three[0]!.detail!, item: { ...card("X", "x"), ...item } });
-    expect(hasDetailBar(ctx({}))).toBe(false);
-    expect(hasDetailBar(ctx({ price: { amountMinor: 350000, currency: "ETB" } }))).toBe(true);
-    expect(hasDetailBar(ctx({ action: { label: { en: "Book" }, href: "/#booking" } }))).toBe(true);
-    expect(hasDetailBar(ctx({ action: { label: { en: "Live site" }, href: "https://example.com" } }))).toBe(false);
+    const price = { amountMinor: 350000, currency: "ETB" };
+    expect(hasDetailBar(ctx({}), true)).toBe(false);
+    // A price is only something to tap when the site takes orders.
+    expect(hasDetailBar(ctx({ price }), true)).toBe(true);
+    expect(hasDetailBar(ctx({ price }), false)).toBe(false);
+    expect(hasDetailBar(ctx({ price, action: { label: { en: "Live site" }, href: "https://example.com" } }), false)).toBe(false);
+    expect(hasDetailBar(ctx({ action: { label: { en: "Book" }, href: "/#booking" } }), false)).toBe(true);
+    expect(hasDetailBar(ctx({ action: { label: { en: "Live site" }, href: "https://example.com" } }), true)).toBe(false);
   });
   it("the schema takes 2 to 4 results and a quote", () => {
     const withDetail = (extra: object) => withWork([{ ...card("A"), detail: { slug: "a", ...extra } }]);

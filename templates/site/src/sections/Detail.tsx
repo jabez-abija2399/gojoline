@@ -5,12 +5,13 @@ import { AddToOrder } from "../components/Order";
 import { useSite } from "../lib/context";
 import { cardAnchor, hasDetailBar, photoTransition, type DetailContext } from "../lib/details";
 import { formatPrice } from "../lib/i18n";
+import { orderingOn } from "../lib/order";
 import type { Image, Lang } from "../lib/types";
 
 /** Only sites with card pages load these words. */
 const WORDS: Record<Lang, { back: string; next: string; prev: string; more: string; photos: string; facts: string; results: string }> = {
-  en: { back: "Back to {name}", next: "Next", prev: "Previous", more: "More", photos: "Photos", facts: "At a glance", results: "Results" },
-  am: { back: "ወደ {name} ይመለሱ", next: "ቀጣይ", prev: "ያለፈው", more: "ተጨማሪ", photos: "ፎቶዎች", facts: "በአጭሩ", results: "ውጤቶች" },
+  en: { back: "Back to {name}", next: "Next", prev: "Previous", more: "More like this", photos: "Photos", facts: "At a glance", results: "Results" },
+  am: { back: "ወደ {name} ይመለሱ", next: "ቀጣይ", prev: "ያለፈው", more: "ተጨማሪ ይመልከቱ", photos: "ፎቶዎች", facts: "በአጭሩ", results: "ውጤቶች" },
 };
 
 /**
@@ -35,8 +36,9 @@ export function galleryTile(i: number, n: number): { className: string; sizes: s
  * title with its facts and main action; then the story, the photos, and the next one.
  */
 export function Detail({ ctx }: { ctx: DetailContext }) {
-  const { text, href, lang } = useSite();
+  const { text, href, lang, site } = useSite();
   const { item, parent, next, prev } = ctx;
+  const ordering = orderingOn(site);
   const detail = item.detail!;
   const words = WORDS[lang];
   const intro = detail.intro ?? item.description;
@@ -147,7 +149,7 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
           {(detail.quote.name || detail.quote.role) && (
             <figcaption className="text-muted">
               {detail.quote.name && <span className="font-semibold text-[var(--site-text)]">{text(detail.quote.name)}</span>}
-              {detail.quote.name && detail.quote.role && " · "}
+              {detail.quote.name && detail.quote.role && <span aria-hidden="true"> · </span>}
               {detail.quote.role && text(detail.quote.role)}
             </figcaption>
           )}
@@ -183,7 +185,7 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
                 <span className="small-label">
                   <span aria-hidden="true">←</span> {words.prev}
                 </span>
-                <span className="font-heading text-2xl leading-tight md:text-3xl">{text(prev.title)}</span>
+                <span className="font-heading text-2xl leading-tight font-bold md:text-3xl">{text(prev.title)}</span>
               </a>
             )}
             <a href={href(next.path)} className={`detail-next group grid items-center gap-6 py-12 md:grid-cols-[minmax(0,1fr)_16rem] md:py-16 ${prev ? "md:ps-10" : ""}`}>
@@ -206,17 +208,16 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
       )}
 
       {/* Phones: the price and the main action stay one thumb away, in place of the call bar. */}
-      {hasDetailBar(ctx) && (
+      {hasDetailBar(ctx, ordering) && (
         <div className="detail-bar sticky-actions">
           {item.price ? (
             <>
               <p className="flex min-w-0 flex-1 flex-col leading-tight">
-                <span className="truncate text-sm text-muted">{text(item.title)}</span>
                 <span className="whitespace-nowrap font-heading text-lg font-bold">{formatPrice(item.price, lang)}</span>
                 {item.priceNote && <span className="truncate text-xs text-muted">{text(item.priceNote)}</span>}
               </p>
               {action && !outside ? (
-                <a href={href(action.href)} className="btn btn-primary shrink-0">
+                <a href={href(action.href)} className="btn btn-primary detail-bar-action">
                   {text(action.label)}
                 </a>
               ) : (
