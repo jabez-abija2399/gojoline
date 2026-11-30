@@ -11,6 +11,7 @@ import { emailSender } from "@/lib/providers/notify/pick";
 import { DbSettingsStore, MemorySettingsStore } from "@/lib/billing/settings";
 import { LLMContentClassifier } from "@/lib/safety/classifier";
 import { HeuristicSizer, LLMRequestSizer } from "@/lib/agent/size";
+import { LLMCvReader, SampleCvReader, type CvReader } from "@/lib/cv/reader";
 import { ContentGuard, checkOwnerText } from "@/lib/safety/guard";
 import { DbReportStore, MemoryReportStore, type ReportStore } from "@/lib/safety/reports";
 import type { ModerationDeps } from "@/lib/safety/takedown";
@@ -240,6 +241,8 @@ interface Services {
   growth: { sources: SignupSourceStore; referrals: Referrals; showcase: ShowcaseStore | null };
   /** Gojoline's own daily social posts (Admin → Posts). */
   posts: PostDeps;
+  /** Reads an owner's CV (PDF) into notes for a personal site; null without an AI key (outside e2e and dev). */
+  cv: CvReader | null;
 }
 
 /** `ownerOf` serves the memory store only (the database joins projects instead). */
@@ -247,6 +250,13 @@ function pickVisits(env: Env, ownerOf: (projectId: string) => Promise<string | n
   const db = getDb(env);
   const redis = isE2E(env) ? null : redisFrom(env);
   return { counter: redis ? new RedisVisitCounter(redis) : new MemoryVisitCounter(), daily: db ? new DbVisitsDailyStore(db) : new MemoryVisitsDailyStore(ownerOf) };
+}
+
+/** Claude Haiku reads CVs when a key is set; e2e and local development use fixed sample notes. */
+function pickCvReader(env: NodeJS.ProcessEnv, usage: UsageLogger): CvReader | null {
+  const key = env.SAYSITE_ANTHROPIC_API_KEY;
+  if (key && !isE2E(env)) return new LLMCvReader(new AnthropicLLMProvider(key), usage, env.CV_MODEL || "claude-haiku-5-5");
+  return isE2E(env) || env.NODE_ENV !== "production" ? new SampleCvReader() : null;
 }
 
 const globalForServices = globalThis as unknown as { gojoServices?: Services; gojoFakeTikTok?: FakeTikTokDirect };
@@ -276,6 +286,7 @@ export function services(): Services {
       checkText: (texts, ctx) => checkOwnerText(texts, null, ctx),
       publicSites: new PublicSiteCache(async () => null),
       posts: null as unknown as PostDeps,
+      cv: pickCvReader(process.env, usage),
       growth: {
         sources,
         referrals: new Referrals(
