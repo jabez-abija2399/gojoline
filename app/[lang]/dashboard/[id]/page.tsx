@@ -105,7 +105,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                 key={x}
                 href={`/${lang}/dashboard/${id}?tab=${x}`}
                 aria-current={x === tab ? "page" : undefined}
-                className="relative -mb-px flex min-h-14 min-w-0 flex-col items-center justify-start gap-1 border-b-2 pt-2 sm:justify-center sm:pt-0 border-transparent px-1 text-center text-sm font-medium leading-tight text-ink-muted transition-colors hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink sm:min-h-12 sm:shrink-0 sm:flex-row sm:gap-2 sm:whitespace-nowrap sm:px-3 lg:min-h-11"
+                className="relative -mb-px flex min-h-14 min-w-0 flex-col items-center justify-start gap-1 border-b-2 pt-2 sm:justify-center sm:pt-0 border-transparent px-0.5 text-center text-xs font-medium sm:text-sm leading-tight text-ink-muted transition-colors hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink sm:min-h-12 sm:shrink-0 sm:flex-row sm:gap-2 sm:whitespace-nowrap sm:px-3 lg:min-h-11"
               >
                 <Icon aria-hidden="true" className="size-4" />
                 {short[x] ? (

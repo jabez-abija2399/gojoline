@@ -27,7 +27,7 @@ test("dashboard: Home first, no Content section, old Content links open Home", a
 
   // No Content section: content changes go through the AI (and use changes). Old links open Home.
   const tabs = page.getByRole("navigation", { name: "Your site's dashboard" });
-  await expect(tabs.getByRole("link")).toHaveText(["Home", "Messages", "Business info", "Settings"].map((n) => new RegExp(n)));
+  await expect(tabs.getByRole("link")).toHaveText(["Home", "Customers", "Messages", "(Business )?[Ii]nfo", "Settings"].map((n) => new RegExp(n)));
   const dashboard = page.url().split("?")[0];
   for (const old of ["content", "lists", "photos"]) {
     await page.goto(`${dashboard}?tab=${old}`);
