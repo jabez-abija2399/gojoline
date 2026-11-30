@@ -686,7 +686,7 @@ export const am: Messages = {
       contact: { label: "ስልኬን እና አድራሻዬን ጨምር", text: "ስልክ ቁጥሬ " },
       colours: { label: "ቀለሞቹን ቀይር", text: "ቀለሞቹን ወደ " },
       prices: { label: "ዋጋዎችን ጨምር", text: "እነዚህን ዋጋዎች ጨምር፦ " },
-      looks: { label: "ሌላ ገጽታ ይሞክሩ", text: "" },
+      looks: { label: "ሌላ ገጽታ ይሞክሩ", text: "ለድረ-ገጼ ሌላ ገጽታ ስጠው፦ " },
       orders: { label: "በቴሌግራም ትዕዛዝ ተቀበል", text: "ደንበኞች ከድረ-ገጼ በቴሌግራም እንዲያዝዙ አድርግ። የቴሌግራም ስሜ @" },
       language: { label: "ሌላ ቋንቋ ጨምር", text: "ድረ-ገጼ ላይ እንግሊዝኛ ጨምር" },
       photos: { label: "ፎቶዎቼን ጨምር" },
