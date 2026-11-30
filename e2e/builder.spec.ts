@@ -366,31 +366,60 @@ test("the CV card works in Amharic", async ({ page }) => {
   await expect(chat(page)).toHaveValue(/^ከሲቪዬ የግል ድረ-ገጼን ሥራልኝ፦/);
 });
 
-test("another look in one tap: no AI, a new version, and Undo brings the old one back", async ({ page }) => {
+test("another look in one tap: no AI, a new version, and Undo brings the old one back", async ({ page }, info) => {
+  const phone = info.project.name === "mobile";
   await newSite(page);
   await chat(page).fill("Selam Coffee");
   await chat(page).press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const left = await page.getByText(/\d+ changes? left/).first().textContent();
+  const toChat = async () => {
+    if (phone) await page.getByRole("tab", { name: "Chat" }).click();
+  };
 
-  await page.getByRole("button", { name: "Try another look" }).filter({ visible: true }).click();
+  const opener = page.getByRole("button", { name: "Try another look" }).filter({ visible: true });
   const dialog = page.getByRole("dialog", { name: "Try another look" });
+  // Escape closes it, and it opens again (the parent always hears the close).
+  await opener.click();
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: /Warm/ })).toHaveAttribute("aria-current", "true");
-  await expectNoSeriousA11yIssues(page);
-  await dialog.getByRole("button", { name: /Candlelight/ }).click();
+  await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Warm", exact: true })).toHaveAttribute("aria-current", "true");
+  await expectNoSeriousA11yIssues(page);
+  await dialog.getByRole("button", { name: "Candlelight", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  // Phones go straight to the site in its new look.
+  if (phone) await expect(page.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+  await toChat();
   await expect(page.getByText("Your site now has the Candlelight look.").first()).toBeVisible();
   await expect(page.getByText("Saved as version 2").first()).toBeVisible();
-  // No AI change was used.
+  // It was free: no AI change was used.
   await expect(page.getByText(/\d+ changes? left/).first()).toHaveText(left!);
-  // The picker now marks the new look; keeping colours says what happened.
+  // The picker marks the new look; keeping colours says what happened.
   await page.getByRole("button", { name: "Try another look" }).filter({ visible: true }).click();
-  await expect(dialog.getByRole("button", { name: /Candlelight/ })).toHaveAttribute("aria-current", "true");
+  await expect(dialog.getByRole("button", { name: "Candlelight", exact: true })).toHaveAttribute("aria-current", "true");
   await dialog.getByLabel("Keep my colours").check();
-  await dialog.getByRole("button", { name: /^Clean/ }).click();
+  await dialog.getByRole("button", { name: "Clean", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await toChat();
   await expect(page.getByText(/Your site now has the Clean look\. Your colours (stayed|didn't read well)/).first()).toBeVisible();
   // Undo goes back a version.
   await page.getByRole("button", { name: "Undo this change" }).filter({ visible: true }).click();
   await expect(page.getByText("Brought back version 2").first()).toBeVisible();
+});
+
+test("another look in Amharic says it in good Amharic", async ({ page }, info) => {
+  await newSite(page, "am");
+  await chat(page).fill("Selam Coffee");
+  await chat(page).press("Enter");
+  await expect(page.getByText(/ስሪት 1/).first()).toBeVisible();
+  await page.getByRole("button", { name: "ሌላ ገጽታ ይሞክሩ" }).filter({ visible: true }).click();
+  const dialog = page.getByRole("dialog", { name: "ሌላ ገጽታ ይሞክሩ" });
+  await expectNoHorizontalScroll(page);
+  await dialog.getByRole("button", { name: "በእጅ የተሠራ", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  if (info.project.name === "mobile") await page.getByRole("tab", { name: "ውይይት" }).click();
+  await expect(page.getByText("ድረ-ገጽዎ አሁን «በእጅ የተሠራ» የሚባለውን ገጽታ ይዟል።").first()).toBeVisible();
 });

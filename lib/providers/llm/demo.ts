@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { costNanoUsd } from "./pricing";
 import { textBlock, toolUseBlock } from "./fake";
 import type { LLMProvider, LLMRequest, LLMResponse } from "./types";
@@ -8,6 +10,16 @@ import type { LLMProvider, LLMRequest, LLMResponse } from "./types";
  * "telegram", asks a question (no change) for "question", and takes 1.5 s for "slowly" (6 s for "take your time"), so UI paths can be tested
  * without spending money.
  */
+/** The format example with the starter's own theme in place of the placeholders. */
+function withStarterLook(example: string): string {
+  try {
+    const starter = JSON.parse(readFileSync(join(process.cwd(), "templates", "site", "src", "site.json"), "utf8")) as { theme: unknown };
+    return JSON.stringify({ ...(JSON.parse(example) as object), theme: starter.theme }, null, 2);
+  } catch {
+    return example;
+  }
+}
+
 export class DemoLLMProvider implements LLMProvider {
   async complete(req: LLMRequest): Promise<LLMResponse> {
     const last = req.messages.at(-1);
@@ -15,7 +27,10 @@ export class DemoLLMProvider implements LLMProvider {
     const isToolResult = Array.isArray(last?.content) && last.content.some((c) => c.type === "tool_result");
     const owner = /<owner_message>\n([\s\S]*?)\n<\/owner_message>/.exec(lastText)?.[1] ?? "";
     // A brand-new site sends the starter only as a format example; the demo writes from it.
-    const current = (/<current_site_json>\n([\s\S]*?)\n<\/current_site_json>/.exec(lastText) ?? /<format_example>\n([\s\S]*?)\n<\/format_example>/.exec(lastText))?.[1] ?? "";
+    const example = /<format_example>\n([\s\S]*?)\n<\/format_example>/.exec(lastText)?.[1];
+    // The example's look is left as placeholders for the agent to choose; the demo, which can't
+    // choose, takes the starter's own valid look, as a real first build always sets one.
+    const current = /<current_site_json>\n([\s\S]*?)\n<\/current_site_json>/.exec(lastText)?.[1] ?? (example ? withStarterLook(example) : "");
     const isNew = lastText.includes("<new_site/>");
 
     let content;

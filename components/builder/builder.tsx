@@ -391,6 +391,9 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
   // The version shown before the newest one: what "Undo this change" goes back to.
   const previous = versions.length > 1 && versions[0]?.number === current ? versions[1]!.number : null;
   const [looksOpen, setLooksOpen] = useState(false);
+  // The latest showTab for callbacks that shouldn't change every render.
+  const showTabRef = useRef(showTab);
+  showTabRef.current = showTab;
   /** A look applied from the picker: a new version like any change, said in the chat. */
   const lookApplied = useCallback(
     (data: { versions: unknown; version: { number: number } }, info: LookApplied) => {
@@ -398,8 +401,10 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       setCurrent(data.version.number);
       setReloadKey((k) => k + 1);
       const colours = info.keepColours ? ` ${info.ownColours ? t.lookOwnColours : t.lookSwapped}` : "";
-      addAssistant(`${t.lookApplied.replace("{name}", info.name)}${colours}`, { versionNumber: data.version.number });
-      setFocusChat((k) => k + 1);
+      addAssistant(`${format(t.lookApplied, { name: info.name })}${colours}`, { versionNumber: data.version.number });
+      // Phones: straight to the site in its new look; on a computer the preview is already beside the chat.
+      if (window.matchMedia("(max-width: 1023px)").matches) showTabRef.current("preview");
+      else setFocusChat((k) => k + 1);
     },
     [t, addAssistant],
   );
