@@ -268,6 +268,8 @@ export const siteSettings = pgTable("site_settings", {
   ownerId: text("owner_id").notNull(),
   business: jsonb("business").$type<Record<string, unknown>>(),
   seo: jsonb("seo").$type<Record<string, unknown>>(),
+  /** "Get customers" steps the owner marked done, e.g. { "done": ["google", "telegram"] }. */
+  growth: jsonb("growth").$type<Record<string, unknown>>(),
   updatedAt: updatedAt(),
 });
 

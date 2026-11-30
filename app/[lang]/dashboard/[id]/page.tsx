@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { ArrowLeft, House, Inbox, Settings, Sparkles, Store } from "lucide-react";
+import { ArrowLeft, House, Inbox, Megaphone, Settings, Sparkles, Store } from "lucide-react";
 import dynamic from "next/dynamic";
 import { HomePanel } from "@/components/dashboard/home-panel";
-import { loadHeader, loadHome } from "@/lib/dashboard/overview";
+import { loadGrow, loadHeader, loadHome } from "@/lib/dashboard/overview";
 import { AppShell } from "@/components/app/app-shell";
 // Each section's client code loads only with its own tab.
 const MessagesPanel = dynamic(() => import("@/components/dashboard/messages-panel").then((m) => m.MessagesPanel));
 const BusinessPanel = dynamic(() => import("@/components/dashboard/business-panel").then((m) => m.BusinessPanel));
 const SettingsPanel = dynamic(() => import("@/components/dashboard/settings-panel").then((m) => m.SettingsPanel));
+const GrowPanel = dynamic(() => import("@/components/dashboard/grow-panel").then((m) => m.GrowPanel));
 import { currentUser } from "@/lib/auth/session";
 import { FREE } from "@/lib/billing/entitlements";
 import { PLAN_FEATURES, PLAN_IDS } from "@/lib/billing/plans";
@@ -24,9 +25,9 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/dashboard/
   return { title: isLocale(lang) ? getMessages(lang).dashboard.metaTitle : undefined, robots: { index: false } };
 }
 
-const TABS = ["home", "messages", "info", "settings"] as const;
+const TABS = ["home", "grow", "messages", "info", "settings"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_ICONS = { home: House, messages: Inbox, info: Store, settings: Settings };
+const TAB_ICONS = { home: House, grow: Megaphone, messages: Inbox, info: Store, settings: Settings };
 /**
  * Links saved earlier still land somewhere sensible. Content (lists and photos) was removed on
  * 2026-11-16: content changes go through the AI, so they use credits; those links open Home.
@@ -49,8 +50,9 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   if (!project) notFound();
   // Only the open section's data is read (every read is scoped to this owner).
   const showcaseStore = services().growth.showcase;
-  const [home, versions, latest, showcaseOn, plan] = await Promise.all([
+  const [home, grow, versions, latest, showcaseOn, plan] = await Promise.all([
     tab === "home" ? loadHome(user.id, id, lang) : null,
+    tab === "grow" ? loadGrow(user.id, id, lang) : null,
     tab === "settings" ? builder.store.listVersions(user.id, id).catch(() => []) : null,
     tab === "settings" ? builder.store.latestVersion(user.id, id).catch(() => null) : null,
     tab === "settings" && showcaseStore ? showcaseStore.optedIn(user.id, id).catch(() => null) : null,
@@ -60,7 +62,9 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   const canDownload = plan.siteDownload;
   const t = getMessages(lang);
   const d = t.dashboard;
-  const labels: Record<Tab, string> = { home: d.tabHome, messages: d.tabMessages, info: d.tabInfo, settings: d.tabSettings };
+  const labels: Record<Tab, string> = { home: d.tabHome, grow: d.tabGrow, messages: d.tabMessages, info: d.tabInfo, settings: d.tabSettings };
+  // Five tabs on a 360 px phone: the longer names get a short form there.
+  const short: Partial<Record<Tab, string>> = { grow: d.tabGrowShort, messages: d.tabMessagesShort, info: d.tabInfoShort };
   const name = project.name || t.builder.untitled;
   const status = { live: d.statusLive, resting: d.statusResting, draft: d.statusDraft, taken_down: d.statusTakenDown }[header.status];
   const bot = services().telegram?.username ?? "gojoline_bot";
@@ -92,7 +96,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             {d.editWithAi}
           </Link>
         </div>
-        <nav id="dashboard-tabs" aria-label={d.title} className="grid grid-cols-4 border-b border-line sm:flex sm:gap-1">
+        <nav id="dashboard-tabs" aria-label={d.title} className="chips-scroll -mx-4 flex overflow-x-auto border-b border-line px-4 sm:mx-0 sm:gap-1 sm:px-0">
           {TABS.map((x) => {
             const Icon = TAB_ICONS[x];
             const count = x === "messages" ? header.counts.waiting : 0;
@@ -101,10 +105,17 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                 key={x}
                 href={`/${lang}/dashboard/${id}?tab=${x}`}
                 aria-current={x === tab ? "page" : undefined}
-                className="relative -mb-px flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 border-b-2 border-transparent px-1 text-center text-sm font-medium leading-tight text-ink-muted transition-colors hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink sm:min-h-12 sm:shrink-0 sm:flex-row sm:gap-2 sm:whitespace-nowrap sm:px-3 lg:min-h-11"
+                className="relative -mb-px flex min-h-14 min-w-[4.75rem] shrink-0 flex-col items-center justify-start gap-1 border-b-2 pt-2 sm:min-w-0 sm:justify-center sm:pt-0 border-transparent px-2 text-center text-xs font-medium whitespace-nowrap sm:text-sm leading-tight text-ink-muted transition-colors hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink sm:min-h-12 sm:shrink-0 sm:flex-row sm:gap-2 sm:whitespace-nowrap sm:px-3 lg:min-h-11"
               >
                 <Icon aria-hidden="true" className="size-4" />
-                <span className="max-w-full">{labels[x]}</span>
+                {short[x] ? (
+                  <>
+                    <span className="max-w-full sm:hidden">{short[x]}</span>
+                    <span className="hidden sm:inline">{labels[x]}</span>
+                  </>
+                ) : (
+                  <span className="max-w-full">{labels[x]}</span>
+                )}
                 {count > 0 && (
                   <span className="absolute end-1 top-1 rounded-full sm:static bg-ink px-1.5 text-xs font-semibold tabular-nums text-white">
                     {count}
@@ -116,6 +127,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
           })}
         </nav>
         {home && <HomePanel o={home} t={d} locale={lang} projectId={id} siteName={name} supportBot={bot} scan={scan} guideLabel={t.guide.dashboardLink} />}
+        {grow && <GrowPanel g={grow} t={d} locale={lang} projectId={id} scan={scan} />}
         {tab === "messages" && (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
             <MessagesPanel t={d} locale={lang} projectId={id} />

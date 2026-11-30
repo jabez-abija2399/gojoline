@@ -15,6 +15,9 @@ export interface SiteSettingsStore {
   get(ownerId: string, projectId: string): Promise<SiteSettings>;
   saveBusiness(ownerId: string, projectId: string, info: BusinessInfo): Promise<void>;
   saveSeo(ownerId: string, projectId: string, seo: SeoSettings): Promise<void>;
+  /** "Get customers" steps the owner marked done (owner-scoped; unknown ids are dropped). */
+  growthDone(ownerId: string, projectId: string): Promise<string[]>;
+  setGrowthDone(ownerId: string, projectId: string, done: string[]): Promise<void>;
   /** For the public Data API: business details only (never anything else). */
   publicBusiness(projectId: string): Promise<BusinessInfo | null>;
 }
@@ -22,9 +25,14 @@ export interface SiteSettingsStore {
 /** Stored JSON is checked again on the way out, so a bad row can never reach a page. */
 const parseBusiness = (v: unknown) => (v ? (businessInfo.safeParse(v).data ?? null) : null);
 const parseSeo = (v: unknown) => (v ? (seoSettings.safeParse(v).data ?? null) : null);
+/** Step ids are short words; anything else in the row is ignored. */
+export const parseGrowth = (v: unknown): string[] => {
+  const done = (v as { done?: unknown } | null)?.done;
+  return Array.isArray(done) ? [...new Set(done.filter((x): x is string => typeof x === "string" && /^[a-z]{2,20}$/.test(x)))].slice(0, 20) : [];
+};
 
 export class MemorySiteSettingsStore implements SiteSettingsStore {
-  private rows = new Map<string, { ownerId: string; business: unknown; seo: unknown }>();
+  private rows = new Map<string, { ownerId: string; business: unknown; seo: unknown; growth?: unknown }>();
   async get(ownerId: string, projectId: string) {
     const r = this.rows.get(projectId);
     return r && r.ownerId === ownerId ? { business: parseBusiness(r.business), seo: parseSeo(r.seo) } : { business: null, seo: null };
@@ -41,6 +49,13 @@ export class MemorySiteSettingsStore implements SiteSettingsStore {
   async saveSeo(ownerId: string, projectId: string, seo: SeoSettings) {
     this.row(ownerId, projectId).seo = structuredClone(seo);
   }
+  async growthDone(ownerId: string, projectId: string) {
+    const r = this.rows.get(projectId);
+    return r && r.ownerId === ownerId ? parseGrowth(r.growth) : [];
+  }
+  async setGrowthDone(ownerId: string, projectId: string, done: string[]) {
+    this.row(ownerId, projectId).growth = { done: parseGrowth({ done }) };
+  }
   async publicBusiness(projectId: string) {
     return parseBusiness(this.rows.get(projectId)?.business);
   }
@@ -52,7 +67,7 @@ export class DbSiteSettingsStore implements SiteSettingsStore {
     const [r] = await this.db.select({ business: siteSettings.business, seo: siteSettings.seo }).from(siteSettings).where(and(eq(siteSettings.projectId, projectId), eq(siteSettings.ownerId, ownerId))).limit(1);
     return { business: parseBusiness(r?.business), seo: parseSeo(r?.seo) };
   }
-  private async upsert(ownerId: string, projectId: string, set: { business?: Record<string, unknown>; seo?: Record<string, unknown> }) {
+  private async upsert(ownerId: string, projectId: string, set: { business?: Record<string, unknown>; seo?: Record<string, unknown>; growth?: Record<string, unknown> }) {
     // The row belongs to the project's owner: an update never changes hands (owner_id must match).
     const rows = await this.db
       .insert(siteSettings)
@@ -66,6 +81,13 @@ export class DbSiteSettingsStore implements SiteSettingsStore {
   }
   async saveSeo(ownerId: string, projectId: string, seo: SeoSettings) {
     await this.upsert(ownerId, projectId, { seo: seo as Record<string, unknown> });
+  }
+  async growthDone(ownerId: string, projectId: string) {
+    const [r] = await this.db.select({ growth: siteSettings.growth }).from(siteSettings).where(and(eq(siteSettings.projectId, projectId), eq(siteSettings.ownerId, ownerId))).limit(1);
+    return parseGrowth(r?.growth);
+  }
+  async setGrowthDone(ownerId: string, projectId: string, done: string[]) {
+    await this.upsert(ownerId, projectId, { growth: { done: parseGrowth({ done }) } });
   }
   async publicBusiness(projectId: string) {
     const [r] = await this.db.select({ business: siteSettings.business }).from(siteSettings).where(eq(siteSettings.projectId, projectId)).limit(1);
