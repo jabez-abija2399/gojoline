@@ -336,3 +336,32 @@ test("on a phone held sideways the account menu can still be reached", async ({ 
   await account.click();
   await expect(page.getByRole("button", { name: "ይውጡ" })).toBeVisible();
 });
+
+test("a personal site starts from a CV: the notes land in the message box, then build", async ({ page }) => {
+  await newSite(page);
+  const upload = page.getByText("Upload my CV (PDF)");
+  await expect(page.getByText("Or start a personal site from your CV")).toBeVisible();
+  // Anything but a PDF is refused, with a way forward.
+  await page.locator('input[type="file"][accept*="pdf"]').setInputFiles({ name: "cv.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(page.getByRole("alert").filter({ hasText: "couldn't be read" })).toBeVisible();
+  await page.locator('input[type="file"][accept*="pdf"]').setInputFiles("e2e/fixtures/cv.pdf");
+  await expect(page.getByText("Your CV is in the message box. Check it, then send.")).toBeVisible();
+  await expect(chat(page)).toHaveValue(/^Make my personal website from my CV:\n\nName: Hana Bekele/);
+  await expect(chat(page)).toBeFocused();
+  await expect(upload).toBeVisible();
+  await expectNoSeriousA11yIssues(page);
+  await chat(page).press("Enter");
+  await expect(page.getByText("Saved as version 1").first()).toBeVisible();
+});
+
+test("the CV card works in Amharic", async ({ page }) => {
+  await newSite(page, "am");
+  await expect(page.getByText("ሲቪዎን ይስቀሉ (PDF)")).toBeVisible();
+  await page.locator('input[type="file"][accept*="pdf"]').setInputFiles({ name: "cv.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(page.getByRole("alert").filter({ hasText: "ፋይሉን ማንበብ አልተቻለም" })).toBeVisible();
+  await expectNoSeriousA11yIssues(page);
+  await expectNoHorizontalScroll(page);
+  await page.locator('input[type="file"][accept*="pdf"]').setInputFiles("e2e/fixtures/cv.pdf");
+  await expect(page.getByText("ሲቪዎ በመልዕክት ሳጥኑ ውስጥ ገብቷል። ያረጋግጡት፤ ከዚያ ይላኩ።")).toBeVisible();
+  await expect(chat(page)).toHaveValue(/^ከሲቪዬ የግል ድረ-ገጼን ሥራልኝ፦/);
+});

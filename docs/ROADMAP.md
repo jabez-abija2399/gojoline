@@ -161,7 +161,7 @@ Each brief becomes its own art direction and starter, so no two look like variat
 ## Customers (2026-11-30)
 - [x] Telegram ordering: Add on priced items, basket, order sent to the owner's Telegram/WhatsApp with everything written; kept in the dashboard; agent turns it on for sellers (evals/ordering.eval.ts); "Take orders on Telegram" suggestion in the builder
 - [x] Get-customers kit: a "Get customers" dashboard tab with a visitor goal and six steps (Google Maps listing guide and check, Telegram share, WhatsApp status picture, ready message in EN/AM, social bio link and square picture, QR code), next step open, done steps folded and saved
-- [ ] Personal website from a CV (PDF or pasted text)
+- [x] Personal website from a CV: upload a PDF on a new site, the notes fill the message box (private details left out), then the first build makes a personal site (evals/cv.eval.ts)
 - [ ] One-tap style switcher (no AI change used)
 - [ ] News / blog posts on sites
 - [ ] AI photos and logo (needs the founder's choice of image service)

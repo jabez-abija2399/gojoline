@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, CheckCircle2, Eye, ImagePlus, Loader2, PartyPopper, Sparkles, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowUp, CheckCircle2, Eye, FileText, ImagePlus, Loader2, PartyPopper, Sparkles, Undo2 } from "lucide-react";
 import { ChatMarkdown } from "@/components/chat/markdown";
 import { format } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n";
@@ -50,6 +50,8 @@ interface Props {
   focusKey: number;
   /** Add a photo straight from the chat box. */
   onAttach: (file: File) => Promise<UploadResult>;
+  /** Reads a CV (PDF) into notes for a personal site; absent where CV reading isn't available. */
+  onCv?: (file: File) => Promise<{ notes: string } | { error: string }>;
   photoErrors: Record<string, string>;
   /** Takes back the newest change (free); absent when there is nothing earlier to go back to. */
   onUndo?: () => Promise<void>;
@@ -68,7 +70,7 @@ const IDEAS = ["cafe", "shop", "clinic", "personal"] as const;
 const NEXT = ["contact", "orders", "colours", "prices", "language"] as const;
 const chip = "min-h-11 shrink-0 whitespace-nowrap rounded-full border border-line bg-white px-3.5 text-sm font-medium lg:min-h-9 text-ink transition-colors hover:border-faint hover:bg-sunken";
 
-export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, draft, onDraft: setDraft, focusKey, onAttach, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend }: Props) {
+export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend }: Props) {
   const [undoing, setUndoing] = useState(false);
   const [attach, setAttach] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
   const listRef = useRef<HTMLDivElement>(null);
@@ -125,7 +127,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={listRef} role="log" tabIndex={0} aria-label={t.tabChat} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4" aria-live="polite" aria-relevant="additions">
+      <div ref={listRef} role="log" tabIndex={0} aria-label={t.tabChat} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4" aria-live={fresh ? "off" : "polite"} aria-relevant="additions">
         {fresh ? (
           <div className="m-auto flex w-full max-w-sm flex-col items-center gap-3 py-4 text-center">
             <Image src="/brand/mark.svg" alt="" width={56} height={56} className="size-12 sm:size-14" />
@@ -144,6 +146,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
                 </li>
               ))}
             </ul>
+            {onCv && <CvCard t={t} onCv={onCv} onNotes={(notes) => fill(`${t.cvIntro}\n\n${notes}`)} />}
           </div>
         ) : (
           <Bubble role="assistant" label={t.assistant} text={paused ?? welcome ?? t.welcome} />
@@ -441,5 +444,45 @@ function Confetti() {
         <span key={i} className={`confetti-piece absolute size-2 rounded-[2px] ${color}`} style={{ "--dx": dx, "--dy": dy, "--rot": rot, animationDelay: `${i * 40}ms` } as React.CSSProperties} />
       ))}
     </span>
+  );
+}
+
+/** A personal site from a CV: the notes it gives land in the message box, to check and send. */
+function CvCard({ t, onCv, onNotes }: { t: Messages["builder"]; onCv: (file: File) => Promise<{ notes: string } | { error: string }>; onNotes: (notes: string) => void }) {
+  const [state, setState] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
+  const errors: Record<string, string> = { too_large: t.cvTooLarge, too_long: t.cvTooLong, not_pdf: t.cvUnreadable, unreadable: t.cvUnreadable, not_cv: t.cvNotCv, rate: t.cvRate, failed: t.cvFailed, unavailable: t.cvFailed };
+  return (
+    <div aria-busy={state.busy} className="mt-1 flex w-full flex-col items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-3">
+      <p className="text-sm font-medium">{t.cvTitle}</p>
+      <label className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-faint hover:bg-sunken has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-link lg:min-h-9 ${state.busy ? "cursor-default opacity-60" : ""}`}>
+        {state.busy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <FileText aria-hidden="true" className="size-4" />}
+        {t.cvButton}
+        <input
+          type="file"
+          accept="application/pdf,.pdf"
+          className="sr-only"
+          disabled={state.busy}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file || state.busy) return;
+            setState({ busy: true });
+            const r = await onCv(file);
+            if ("notes" in r) {
+              setState({ busy: false, note: t.cvReady });
+              onNotes(r.notes);
+            } else setState({ busy: false, error: errors[r.error] ?? t.cvFailed });
+          }}
+        />
+      </label>
+      <p role="status" className="text-sm text-ink-muted empty:hidden">
+        {state.busy ? t.cvReading : (state.note ?? "")}
+      </p>
+      {state.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {state.error}
+        </p>
+      )}
+    </div>
   );
 }

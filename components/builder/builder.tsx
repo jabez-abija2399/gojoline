@@ -44,6 +44,8 @@ const SIDE_TABS = ["preview", "photos", "versions"] as const;
 const TAB_ICONS = { chat: MessageCircle, preview: Eye, photos: Images, versions: History };
 
 interface Props {
+  /** The server can read a CV into notes (an AI key is set): the first screen offers it. */
+  cvReading?: boolean;
   /** Building is paused (no sandbox): the chat says so once; no preview is opened. */
   paused?: boolean;
   noCredits: { text: string; action: string };
@@ -91,7 +93,18 @@ export interface PendingConfirm {
   left: number;
 }
 
-export function Builder({ locale, projectId, t, chrome, photoText, siteName, initialMessages, initialVersions, initialCredits, setup = null, noCredits, nextGrant, upgrade, upgradeText, installText, showcaseText, paused = false }: Props) {
+export function Builder({ locale, projectId, t, chrome, photoText, siteName, initialMessages, initialVersions, initialCredits, setup = null, noCredits, nextGrant, upgrade, upgradeText, installText, showcaseText, paused = false, cvReading = false }: Props) {
+  /** The owner's CV, read on the server into notes for the message box (the file isn't kept). */
+  const readCv = async (file: File): Promise<{ notes: string } | { error: string }> => {
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetch(`/api/projects/${projectId}/cv`, { method: "POST", body }).catch(() => null);
+    if (!res) return { error: "failed" };
+    if (res.status === 429) return { error: "rate" };
+    const data = (await res.json().catch(() => ({}))) as { notes?: unknown; error?: unknown };
+    if (res.ok && typeof data.notes === "string") return { notes: data.notes };
+    return { error: typeof data.error === "string" ? data.error : "failed" };
+  };
   const [credits, setCredits] = useState<number | null>(initialCredits);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -421,6 +434,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       onDraft={setDraft}
       focusKey={focusChat}
       onAttach={photos.upload}
+      onCv={cvReading ? readCv : undefined}
       photoErrors={photoText.photoErrors}
       onUndo={previous !== null && !paused ? undo : undefined}
       credits={{ left: credits, href: `/${locale}/billing` }}

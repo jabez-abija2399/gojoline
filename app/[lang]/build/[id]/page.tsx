@@ -55,6 +55,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     <div data-gojo-theme={theme} className="flex h-dvh flex-col overflow-hidden bg-paper leading-normal text-ink">
       <div className="flex min-h-0 flex-1 flex-col">
         <Builder
+          cvReading={Boolean(services().cv)}
           paused={builder.paused}
           locale={lang}
           projectId={id}
