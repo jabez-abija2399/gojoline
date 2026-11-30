@@ -259,3 +259,42 @@ test("every section in Amharic: no sideways scroll and no serious accessibility 
   await expectNoHorizontalScroll(page);
   await expectNoSeriousA11yIssues(page);
 });
+
+test("get customers: visitor goal, ready message, share links, picture, steps that stay done", async ({ page }, info) => {
+  const projectId = await publishedSite(page, info, "grow");
+  const { siteKey, origin } = await siteCredentials(page, projectId);
+  expect((await page.request.post(`/api/public/sites/${projectId}/visits`, { headers: { Origin: origin, "Content-Type": "text/plain", "User-Agent": PHONE_UA, "X-Real-IP": "10.0.1.1" }, data: JSON.stringify({ path: "/", ref: "https://t.me/", key: siteKey }) })).status()).toBe(204);
+
+  await page.goto(`/en/dashboard/${projectId}`);
+  await page.getByRole("link", { name: "Get customers" }).click();
+  await expect(page.getByRole("heading", { name: "Get your first customers" })).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "10");
+  await expect(page.getByText("0 of 6 steps done")).toBeVisible();
+  await expect(page.getByText("1 this week came from here")).toBeVisible();
+  // The Telegram share link carries the site's address.
+  await expect(page.getByRole("link", { name: /Share on Telegram/ })).toHaveAttribute("href", /^https:\/\/t\.me\/share\/url\?url=https%3A%2F%2Fgrow-/);
+  // The ready message switches language and ends with the link.
+  const message = page.getByRole("textbox", { name: "Message to send" });
+  await expect(message).toHaveValue(/now has its own website.*https:\/\/grow-/);
+  await page.getByRole("button", { name: "አማርኛ" }).click();
+  await expect(message).toHaveValue(/የራሱ ድረ-ገጽ አለው/);
+  // The status picture downloads.
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download status picture" }).click();
+  expect((await download).suggestedFilename()).toMatch(/-story\.png$/);
+  await expectNoSeriousA11yIssues(page);
+  await expectNoHorizontalScroll(page);
+
+  // A step marked done stays done.
+  const google = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Put your business on Google Maps" }) });
+  await google.getByRole("button", { name: "Mark as done" }).click();
+  await expect(page.getByText("1 of 6 steps done")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("1 of 6 steps done")).toBeVisible();
+  await expect(google.getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "true");
+
+  // Amharic.
+  await page.goto(`/am/dashboard/${projectId}?tab=grow`);
+  await expect(page.getByRole("heading", { name: "የመጀመሪያ ደንበኞችዎን ያግኙ" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});

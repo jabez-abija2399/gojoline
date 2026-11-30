@@ -89,3 +89,37 @@ export async function loadHome(ownerId: string, projectId: string, locale: "en" 
 }
 
 export type Home = Awaited<ReturnType<typeof loadHome>>;
+
+/** Everything "Get customers" shows: where the site is, who came from where, and the steps done. */
+export async function loadGrow(ownerId: string, projectId: string, locale: "en" | "am") {
+  const svc = services();
+  const builder = svc.builder!;
+  const [header, latest, visits, done] = await Promise.all([
+    loadHeader(ownerId, projectId),
+    builder.store.latestVersion(ownerId, projectId).catch(() => null),
+    visitStats({ ...svc.visits, owns: async (o, p) => Boolean(await builder.store.getProject(o, p)) }, ownerId, projectId).catch(() => noVisits()),
+    svc.siteSettings.growthDone(ownerId, projectId).catch(() => [] as string[]),
+  ]);
+  let site: { name?: Record<string, string>; tagline?: Record<string, string>; theme?: Record<string, string>; ordering?: { enabled?: boolean } } = {};
+  try {
+    site = JSON.parse(latest?.files["src/site.json"] ?? "{}");
+  } catch {
+    // An unreadable site.json shows plain pictures.
+  }
+  const pick = (v?: Record<string, string>) => v?.[locale] ?? v?.en ?? v?.am ?? "";
+  const hex = (v: unknown, fallback: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
+  return {
+    status: header.status,
+    address: header.address,
+    visitors: visits.perDay.reduce((n, d) => n + d.value, 0),
+    sources: visits.sources,
+    done,
+    name: pick(site.name),
+    tagline: pick(site.tagline),
+    ordering: site.ordering?.enabled === true,
+    /** The site's own colours, for the share pictures. */
+    colours: { primary: hex(site.theme?.primary, "#121212"), background: hex(site.theme?.background, "#FBF9F6"), text: hex(site.theme?.text, "#121212") },
+  };
+}
+
+export type Grow = Awaited<ReturnType<typeof loadGrow>>;
