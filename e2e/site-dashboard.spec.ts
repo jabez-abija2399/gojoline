@@ -260,41 +260,59 @@ test("every section in Amharic: no sideways scroll and no serious accessibility 
   await expectNoSeriousA11yIssues(page);
 });
 
-test("get customers: visitor goal, ready message, share links, picture, steps that stay done", async ({ page }, info) => {
+test("get customers: visitor goal, next step open, ready message, share links, picture, steps that stay done", async ({ page }, info) => {
   const projectId = await publishedSite(page, info, "grow");
   const { siteKey, origin } = await siteCredentials(page, projectId);
   expect((await page.request.post(`/api/public/sites/${projectId}/visits`, { headers: { Origin: origin, "Content-Type": "text/plain", "User-Agent": PHONE_UA, "X-Real-IP": "10.0.1.1" }, data: JSON.stringify({ path: "/", ref: "https://t.me/", key: siteKey }) })).status()).toBe(204);
 
   await page.goto(`/en/dashboard/${projectId}`);
-  await page.getByRole("link", { name: "Get customers" }).click();
+  await page.getByRole("link", { name: /Customers|Get customers/ }).click();
   await expect(page.getByRole("heading", { name: "Get your first customers" })).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "10");
+  await expect(page.getByRole("progressbar", { name: "Visitors goal" })).toHaveAttribute("aria-valuemax", "10");
   await expect(page.getByText("0 of 6 steps done")).toBeVisible();
-  await expect(page.getByText("1 this week came from here")).toBeVisible();
-  // The Telegram share link carries the site's address.
+  // The first step is open and leads with its main action; the others are folded.
+  await expect(page.getByRole("link", { name: /Open Google Business Profile/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Share on Telegram/ })).toBeHidden();
+  // Opening the Telegram step: its share link carries the site's address, and it shows the visit it brought.
+  await page.getByRole("heading", { name: "Share it on Telegram" }).click();
   await expect(page.getByRole("link", { name: /Share on Telegram/ })).toHaveAttribute("href", /^https:\/\/t\.me\/share\/url\?url=https%3A%2F%2Fgrow-/);
+  await expect(page.getByText("1 this week came from here")).toBeVisible();
   // The ready message switches language and ends with the link.
-  const message = page.getByRole("textbox", { name: "Message to send" });
-  await expect(message).toHaveValue(/now has its own website.*https:\/\/grow-/);
+  await page.getByRole("heading", { name: "Send it to your regular customers" }).click();
+  const message = page.locator("#grow-message");
+  await expect(message).toHaveText(/now has its own website.*https:\/\/grow-/);
   await page.getByRole("button", { name: "አማርኛ" }).click();
-  await expect(message).toHaveValue(/የራሱ ድረ-ገጽ አለው/);
+  await expect(message).toHaveText(/የራሱ ድረ-ገጽ አለው/);
   // The status picture downloads.
+  await page.getByRole("heading", { name: "Post it on your WhatsApp status" }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download status picture" }).click();
   expect((await download).suggestedFilename()).toMatch(/-story\.png$/);
+  // Checked from the top: the fixed app bar would otherwise sit over whatever was scrolled to.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoSeriousA11yIssues(page);
   await expectNoHorizontalScroll(page);
 
-  // A step marked done stays done.
+  // A step marked done stays done, folds away, and the next one opens.
   const google = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Put your business on Google Maps" }) });
   await google.getByRole("button", { name: "Mark as done" }).click();
+  await expect(google.getByRole("button", { name: "Mark as done" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("1 of 6 steps done")).toBeVisible();
   await page.reload();
   await expect(page.getByText("1 of 6 steps done")).toBeVisible();
-  await expect(google.getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "true");
+  await expect(google.getByText("Done", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Open Google Business Profile/ })).toBeHidden();
+  await expect(page.getByRole("link", { name: /Share on Telegram/ })).toBeVisible();
+});
 
-  // Amharic.
-  await page.goto(`/am/dashboard/${projectId}?tab=grow`);
-  await expect(page.getByRole("heading", { name: "የመጀመሪያ ደንበኞችዎን ያግኙ" })).toBeVisible();
-  await expectNoHorizontalScroll(page);
+test("dashboard tabs fit a phone in both languages", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "phone width only");
+  const projectId = await publishedSite(page, info, "tabs");
+  for (const lang of ["en", "am"]) {
+    await page.goto(`/${lang}/dashboard/${projectId}?tab=grow`);
+    const overflowing = await page.locator("#dashboard-tabs a").evaluateAll((tabs) => tabs.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent));
+    expect(overflowing, lang).toEqual([]);
+    await expectNoSeriousA11yIssues(page);
+    await expectNoHorizontalScroll(page);
+  }
 });

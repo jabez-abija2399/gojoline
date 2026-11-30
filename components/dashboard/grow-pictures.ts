@@ -1,4 +1,5 @@
 import { encode } from "uqr";
+import { PICTURE, pictureLayout, type PictureKind } from "@/lib/dashboard/picture-layout";
 import { posterName, qrTarget } from "@/lib/dashboard/share";
 import { readableOn } from "@/templates/site/src/lib/color";
 
@@ -14,96 +15,119 @@ export interface PictureInput {
   badge?: string;
 }
 
+const ETHIOPIC = /[ሀ-፿]/;
+
+/** The app's own faces, Ge'ez included, whatever page the owner is on. */
+async function fonts(sample: string): Promise<string> {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string) => css.getPropertyValue(name).trim();
+  const family = [v("--font-inter"), v("--font-ethiopic"), "system-ui", "sans-serif"].filter(Boolean).join(", ");
+  try {
+    await Promise.all([document.fonts?.load(`700 64px ${family}`, sample), document.fonts?.ready]);
+  } catch {
+    // The system font still draws it.
+  }
+  return family;
+}
+
 /** 1080×1920 for WhatsApp and Telegram status, 1080×1080 for Instagram and Facebook posts. */
-export async function downloadPicture(kind: "story" | "square", p: PictureInput): Promise<void> {
-  const W = 1080;
-  const H = kind === "story" ? 1920 : 1080;
+export async function downloadPicture(kind: PictureKind, p: PictureInput): Promise<void> {
+  const P = PICTURE[kind];
+  const { W, H } = P;
   const c = document.createElement("canvas");
   c.width = W;
   c.height = H;
   const g = c.getContext("2d");
   if (!g) throw new Error("no canvas");
-  await document.fonts?.ready;
-  const font = getComputedStyle(document.body).fontFamily;
+  const family = await fonts(`${p.name} ${p.tagline}${ETHIOPIC.test(p.name + p.tagline) ? "" : " ሀ"}`);
   const ink = readableOn(p.colours.primary);
-
-  // The site's colour, with a soft lighter circle for depth.
-  g.fillStyle = p.colours.primary;
-  g.fillRect(0, 0, W, H);
-  g.globalAlpha = 0.12;
-  g.fillStyle = ink;
-  g.beginPath();
-  g.arc(W * 0.9, H * 0.08, W * 0.45, 0, Math.PI * 2);
-  g.fill();
-  g.globalAlpha = 1;
-
   const pad = 96;
-  g.textAlign = "center";
-  g.fillStyle = ink;
-  /** Fits a line to the width, shrinking the type; wraps once into two lines when it must. */
-  const lines = (text: string, weight: number, size: number, y: number, gap: number, maxLines = 2) => {
+  const maxW = W - pad * 2;
+
+  /** Words wrapped to the width at a size, shrinking the size until it fits in `max` lines. */
+  const wrap = (text: string, weight: number, size: number, max: number) => {
     let s = size;
-    const words = text.split(/\s+/);
     for (;;) {
-      g.font = `${weight} ${s}px ${font}`;
+      g.font = `${weight} ${s}px ${family}`;
       const out: string[] = [];
       let cur = "";
-      for (const w of words) {
-        const next = cur ? `${cur} ${w}` : w;
-        if (g.measureText(next).width <= W - pad * 2 || !cur) cur = next;
+      for (const word of text.split(/\s+/).filter(Boolean)) {
+        const next = cur ? `${cur} ${word}` : word;
+        if (!cur || g.measureText(next).width <= maxW) cur = next;
         else {
           out.push(cur);
-          cur = w;
+          cur = word;
         }
       }
-      out.push(cur);
-      if (out.length <= maxLines || s <= 28) {
-        out.slice(0, maxLines).forEach((l, i) => g.fillText(l, W / 2, y + i * s * gap));
-        return y + Math.min(out.length, maxLines) * s * gap;
-      }
+      if (cur) out.push(cur);
+      if (out.length <= max || s <= size * 0.6) return { lines: out.slice(0, max), size: s };
       s -= 4;
     }
   };
 
-  const story = kind === "story";
-  let y = story ? 300 : 170;
-  y = lines(p.name, 700, story ? 112 : 92, y, 1.12);
-  if (p.tagline) y = lines(p.tagline, 500, story ? 52 : 44, y + (story ? 30 : 16), 1.3);
+  // Try the full stack first; when it can't fit with a QR code that still scans, drop the tagline,
+  // then keep the name to one line.
+  const badge = kind === "story" && Boolean(p.badge);
+  let name = wrap(p.name, 700, P.name, 2);
+  let tagline = p.tagline ? wrap(p.tagline, 500, P.tagline, 2) : { lines: [] as string[], size: P.tagline };
+  let layout = pictureLayout(kind, { name: name.lines.length, tagline: tagline.lines.length, badge });
+  if (!layout) {
+    tagline = { lines: [], size: P.tagline };
+    layout = pictureLayout(kind, { name: name.lines.length, tagline: 0, badge });
+  }
+  if (!layout) {
+    name = wrap(p.name, 700, P.name, 1);
+    layout = pictureLayout(kind, { name: 1, tagline: 0, badge: false })!;
+  }
+  const at = layout;
 
-  // The QR code on a white card (it only scans as dark on light).
+  // The site's colour, with a soft circle kept in the top corner, away from the words.
+  g.fillStyle = p.colours.primary;
+  g.fillRect(0, 0, W, H);
+  g.globalAlpha = 0.1;
+  g.fillStyle = ink;
+  g.beginPath();
+  g.arc(W * 1.02, -W * 0.06, W * 0.34, 0, Math.PI * 2);
+  g.fill();
+  g.globalAlpha = 1;
+
+  g.textAlign = "center";
+  g.textBaseline = "top";
+  g.fillStyle = ink;
+  g.font = `700 ${name.size}px ${family}`;
+  name.lines.forEach((l, i) => g.fillText(l, W / 2, at.nameY + i * name.size * 1.12));
+  g.font = `500 ${tagline.size}px ${family}`;
+  tagline.lines.forEach((l, i) => g.fillText(l, W / 2, at.taglineY + i * tagline.size * 1.3));
+
+  // The QR code on a white card: it only scans as dark on light.
   const matrix = encode(qrTarget(p.href), { ecc: "M", border: 2 }).data;
   const n = matrix.length;
-  const box = story ? 620 : 440;
-  const cell = Math.floor(box / n);
+  const cell = Math.floor(at.qr / n);
   const size = cell * n;
-  const cardPad = story ? 48 : 36;
   const x0 = Math.round((W - size) / 2);
-  const y0 = Math.round(story ? Math.max(y + 90, 820) : Math.max(y + 50, 470));
+  const y0 = Math.round(at.cardY + P.cardPad + (at.qr - size) / 2);
   g.fillStyle = "#FFFFFF";
-  roundRect(g, x0 - cardPad, y0 - cardPad, size + cardPad * 2, size + cardPad * 2 + (story ? 120 : 90), 40);
+  roundRect(g, x0 - P.cardPad, at.cardY, size + P.cardPad * 2, at.qr + P.cardPad * 2 + P.scanBand, 40);
   g.fill();
   g.fillStyle = "#121212";
   matrix.forEach((row, yy) => row.forEach((on, xx) => on && g.fillRect(x0 + xx * cell, y0 + yy * cell, cell, cell)));
-  g.font = `600 ${story ? 40 : 32}px ${font}`;
-  g.fillText(fit(g, p.scan, size), W / 2, y0 + size + (story ? 78 : 60));
+  g.font = `600 ${Math.round(P.address * 0.72)}px ${family}`;
+  g.fillText(p.scan, W / 2, at.scanY, size);
 
-  // The address, then "Order on Telegram" when the site takes orders.
-  g.fillStyle = ink;
-  const after = y0 + size + cardPad + (story ? 120 : 90);
   // The address in full: the type shrinks to fit rather than cutting it.
-  let addressSize = story ? 56 : 44;
-  do g.font = `700 ${addressSize}px ${font}`;
-  while (g.measureText(p.text).width > W - pad * 2 && (addressSize -= 2) > 22);
-  g.fillText(fit(g, p.text, W - pad), W / 2, after + (story ? 120 : 80));
-  if (p.badge && story) {
-    g.font = `600 44px ${font}`;
-    const label = p.badge;
-    const w = g.measureText(label).width + 96;
-    g.fillStyle = ink;
-    roundRect(g, (W - w) / 2, after + 200, w, 96, 48);
+  g.fillStyle = ink;
+  let s = P.address;
+  do g.font = `700 ${s}px ${family}`;
+  while (g.measureText(p.text).width > maxW && (s -= 2) > 22);
+  g.fillText(p.text, W / 2, at.addressY, W - 48);
+
+  if (badge && at.badgeY !== null && p.badge) {
+    g.font = `600 44px ${family}`;
+    const w = Math.min(maxW, g.measureText(p.badge).width + 96);
+    roundRect(g, (W - w) / 2, at.badgeY, w, 96, 48);
     g.fill();
     g.fillStyle = p.colours.primary;
-    g.fillText(label, W / 2, after + 262);
+    g.fillText(p.badge, W / 2, at.badgeY + 26, w - 48);
   }
 
   const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
@@ -116,13 +140,6 @@ export async function downloadPicture(kind: "story" | "square", p: PictureInput)
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-function fit(g: CanvasRenderingContext2D, text: string, width: number): string {
-  if (g.measureText(text).width <= width) return text;
-  let t = text;
-  while (t.length > 4 && g.measureText(`${t}…`).width > width) t = t.slice(0, -1);
-  return `${t}…`;
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

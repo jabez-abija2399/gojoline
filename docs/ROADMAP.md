@@ -160,7 +160,7 @@ Each brief becomes its own art direction and starter, so no two look like variat
 
 ## Customers (2026-11-30)
 - [x] Telegram ordering: Add on priced items, basket, order sent to the owner's Telegram/WhatsApp with everything written; kept in the dashboard; agent turns it on for sellers (evals/ordering.eval.ts); "Take orders on Telegram" suggestion in the builder
-- [ ] Get-customers kit: Google Maps listing guide, share images for Telegram/WhatsApp status, ready messages, first-visitors milestones
+- [x] Get-customers kit: a "Get customers" dashboard tab with a visitor goal and six steps (Google Maps listing guide and check, Telegram share, WhatsApp status picture, ready message in EN/AM, social bio link and square picture, QR code), next step open, done steps folded and saved
 - [ ] Personal website from a CV (PDF or pasted text)
 - [ ] One-tap style switcher (no AI change used)
 - [ ] News / blog posts on sites
