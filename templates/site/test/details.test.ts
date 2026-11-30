@@ -34,6 +34,12 @@ describe("card detail pages", () => {
     expect(siteSchema.safeParse(withWork([card("A", "same"), card("B", "same")])).success).toBe(false);
     expect(siteSchema.safeParse(withWork([card("A", "Bad Slug")])).success).toBe(false);
     expect(siteSchema.safeParse(withWork([card("A", "a")], "pricing")).success).toBe(false);
+    expect(siteSchema.safeParse(withWork([card("A", "am")], undefined, "/")).success).toBe(false);
+    expect(siteSchema.safeParse(withWork([card("A", "stock")], undefined, "/")).success).toBe(false);
+    expect(siteSchema.safeParse(withWork(Array.from({ length: 24 }, (_, i) => card(`P${i}`, `p${i}`)))).success).toBe(true);
+    const many = withWork(Array.from({ length: 24 }, (_, i) => card(`P${i}`, `p${i}`)));
+    many.pages.push({ path: "/more", title: { en: "More" }, sections: [{ type: "cards", heading: { en: "More" }, items: Array.from({ length: 24 }, (_, i) => card(`Q${i}`, `q${i}`)) }, { type: "cards", heading: { en: "Even more" }, items: [card("Z", "z")] }] });
+    expect(siteSchema.safeParse(many).success).toBe(false);
     const clash = withWork([card("A", "work")], undefined, "/");
     clash.pages.push({ path: "/work", title: { en: "Work" }, sections: base.pages[0]!.sections });
     expect(siteSchema.safeParse(clash).success).toBe(false);

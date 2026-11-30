@@ -393,13 +393,18 @@ function peopleAndQuotes(site: unknown, work = false): { text: string; samplePho
       const items = (Array.isArray(s.items) ? s.items : []) as Json[];
       // Library photos of other people's paintings and sculptures (art-card-*) are the sample works of
       // the gallery starter: shown on a live site, they would be sold or claimed as the owner's own.
-      const shown = [s.image, ...(Array.isArray(s.images) ? s.images : []), ...items.flatMap((i) => [i.image, ...(Array.isArray(i.photos) ? i.photos : [])])];
+      // A card's own page counts too: its gallery and story photos are shown on the live site.
+      const detailPhotos = (i: Json) => {
+        const d = (i.detail ?? {}) as Json;
+        return [...(Array.isArray(d.photos) ? d.photos : []), ...(Array.isArray(d.blocks) ? (d.blocks as Json[]).map((b) => b.image) : [])];
+      };
+      const shown = [s.image, ...(Array.isArray(s.images) ? s.images : []), ...items.flatMap((i) => [i.image, ...(Array.isArray(i.photos) ? i.photos : []), ...detailPhotos(i)])];
       if (shown.some(isArtwork)) out.push({ text: "art:sample-work", samplePhoto: true });
       if (s.type === "testimonials") for (const i of items) for (const t of texts(i.quote)) out.push({ text: t, samplePhoto: false });
       if (s.type === "quote") for (const t of texts(s.quote)) out.push({ text: t, samplePhoto: Boolean(s.name) && isStock(s.image) });
       // A sample person quoted (an invented artist or founder) must not be credited with the owner's words.
       if (s.type === "quote" && work) for (const t of texts(s.name)) out.push({ text: `quoted:${t}`, samplePhoto: false });
-      if (s.type === "cards" && s.layout === "people") for (const i of items) for (const t of texts(i.title)) out.push({ text: t, samplePhoto: isStock(i.image) });
+      if (s.type === "cards" && s.layout === "people") for (const i of items) for (const t of texts(i.title)) out.push({ text: t, samplePhoto: isStock(i.image) || detailPhotos(i).some(isStock) });
       // A studio's sample clients: keeping them would claim work for businesses it never had.
       else if (s.type === "cards" && work)
         for (const i of items) {

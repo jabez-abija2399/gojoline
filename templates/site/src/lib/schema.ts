@@ -171,9 +171,15 @@ export const siteSchema = z
     const details = site.pages.flatMap((p) => p.sections.flatMap((sec) => (sec.type === "cards" ? sec.items.flatMap((it) => (it.detail ? [{ page: p.path, slug: it.detail.slug, layout: sec.layout }] : [])) : [])));
     const slugs = details.map((d) => d.slug);
     if (new Set(slugs).size !== slugs.length) ctx.addIssue({ code: "custom", message: "Card detail slugs must be unique across the site", path: ["pages"] });
+    // Each page is built in every language: a handful per site, not thousands.
+    if (details.length > 48) ctx.addIssue({ code: "custom", message: "At most 48 cards can have a page of their own", path: ["pages"] });
     for (const d of details) {
       const at = d.page === "/" ? `/${d.slug}` : `${d.page}/${d.slug}`;
       if (paths.includes(at)) ctx.addIssue({ code: "custom", message: `Card detail ${at} has the same address as a page`, path: ["pages"] });
+      // "/am" is the Amharic home; "/stock", "/images"... hold the site's files.
+      if (site.languages.some((l) => at === `/${l}` || at.startsWith(`/${l}/`)) || /^\/(assets|images|stock|fonts)(\/|$)/.test(at)) {
+        ctx.addIssue({ code: "custom", message: `Card detail ${at} clashes with a language or the site's files: choose another slug`, path: ["pages"] });
+      }
       if (d.layout === "pricing") ctx.addIssue({ code: "custom", message: "Plans (pricing layout) have no detail pages", path: ["pages"] });
     }
     for (const p of paths) {

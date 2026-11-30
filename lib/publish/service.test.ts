@@ -346,6 +346,11 @@ describe("publishSite", () => {
     expect(hasExampleDetails(JSON.stringify(owner((items) => items.map((i) => ({ image: i.image, title: { en: "My painting" }, subtitle: { en: "Me" } })))))).toBe(true);
     const artwork = { name: { en: "My Studio" }, business: { phone: "+251 912 345 678" }, pages: [{ path: "/", sections: [{ type: "gallery", heading: { en: "Work" }, images: [{ src: "/stock/art-card-white-ring-sculpture.webp", alt: { en: "x" } }] }] }] };
     expect(hasExampleDetails(JSON.stringify(artwork))).toBe(true);
+    // The same library works hidden in a card's own page (its gallery or a story photo).
+    const art = { src: "/stock/art-card-white-ring-sculpture.webp", alt: { en: "x" } };
+    const inDetail = (detail: object) => ({ name: { en: "My Studio" }, business: { phone: "+251 912 345 678" }, pages: [{ path: "/", sections: [{ type: "cards", heading: { en: "Work" }, items: [{ title: { en: "My piece" }, image: { src: "/images/mine.webp", alt: { en: "x" } }, detail: { slug: "mine", ...detail } }] }] }] });
+    expect(hasExampleDetails(JSON.stringify(inDetail({ photos: [art] })))).toBe(true);
+    expect(hasExampleDetails(JSON.stringify(inDetail({ blocks: [{ body: { en: "Made by hand" }, image: art }] })))).toBe(true);
     // The sample artist quoted with the owner's own words.
     const quoted = { name: { en: "Addis Art Space" }, business: { phone: "+251 912 345 678" }, pages: [{ path: "/", sections: [{ type: "quote", quote: { en: "Our own words." }, name: { en: "Selam Tadesse" } }] }] };
     expect(hasExampleDetails(JSON.stringify(quoted))).toBe(true);

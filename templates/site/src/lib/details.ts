@@ -18,8 +18,18 @@ export function detailPath(pagePath: string, slug: string): string {
   return pagePath === "/" ? `/${slug}` : `${pagePath}/${slug}`;
 }
 
-/** One page for every card that has a detail, in the order they appear. */
+const built = new WeakMap<Site, BuiltPage[]>();
+
+/** One page for every card that has a detail, in the order they appear (worked out once per site). */
 export function detailPages(site: Site): BuiltPage[] {
+  const known = built.get(site);
+  if (known) return known;
+  const pages = buildDetailPages(site);
+  built.set(site, pages);
+  return pages;
+}
+
+function buildDetailPages(site: Site): BuiltPage[] {
   const out: BuiltPage[] = [];
   for (const page of site.pages) {
     for (const section of page.sections) {
