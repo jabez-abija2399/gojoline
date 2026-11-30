@@ -290,35 +290,6 @@
   .faq-item[open] summary::after {
     content: "\2212";
   }
-  /* News posts: "Read more" opens the full text; the open post takes the whole row, so its
-     neighbours keep their own height. */
-  .post-item:has(details[open]) {
-    grid-column: 1 / -1;
-  }
-  .post-tag {
-    border-radius: calc(var(--site-radius) * 999);
-    background: var(--site-primary-soft);
-    color: var(--site-text);
-    padding: 0.125rem 0.5rem;
-    font-weight: 500;
-  }
-  .post-more {
-    margin-top: auto;
-  }
-  .post-more summary {
-    width: fit-content;
-    cursor: pointer;
-    list-style: none;
-  }
-  .post-more summary::-webkit-details-marker {
-    display: none;
-  }
-  .post-more[open] summary::after {
-    content: "\2191";
-  }
-  .post-more[open] {
-    margin-top: 0;
-  }
   /* Call and message, always one thumb away on a phone. */
   .sticky-actions {
     position: fixed;
@@ -1511,15 +1482,5 @@
   [data-style="kinetic"] .btn {
     font-weight: 800;
     letter-spacing: 0.02em;
-  }
-}
-
-/* Outside the layers, so it beats the card's flex utility: on wider screens the open news post
-   sits beside its picture rather than under a huge one. */
-@media (min-width: 768px) {
-  .post-item:has(details[open]) .post-card:has(picture, img) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
   }
 }

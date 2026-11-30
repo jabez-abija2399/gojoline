@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { SectionHead } from "../components/SectionHead";
 import { useSite } from "../lib/context";
-import { uiText } from "../lib/i18n";
 import { orderLinks } from "../lib/order-message";
-import type { PaySection } from "../lib/types";
+import type { Lang, PaySection } from "../lib/types";
+
+/** Only sites with a pay section load these words (the pay code is left out of other sites). */
+const WORDS = {
+  en: { payTo: "Name:", copyNumber: "Copy number", copiedNumber: "Copied", receiptTelegram: "Send the receipt on Telegram", receiptWhatsapp: "Send the receipt on WhatsApp", receiptMessage: "Hello {name}! I have paid. Here is my receipt:" },
+  am: { payTo: "ስም፦", copyNumber: "ቁጥሩን ይቅዱ", copiedNumber: "ተቀድቷል", receiptTelegram: "ደረሰኙን በቴሌግራም ይላኩ", receiptWhatsapp: "ደረሰኙን በዋትስአፕ ይላኩ", receiptMessage: "ሰላም {name}! ከፍያለሁ። ደረሰኜ ይኸው፦" },
+} satisfies Record<Lang, Record<string, string>>;
+const uiText = (key: keyof (typeof WORDS)["en"], lang: Lang) => WORDS[lang][key];
 
 const BANKS = {
   telebirr: { en: "Telebirr", am: "ቴሌብር" },

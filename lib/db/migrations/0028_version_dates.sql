@@ -1,0 +1,1 @@
+CREATE INDEX "project_versions_created_idx" ON "project_versions" USING btree ("created_at");

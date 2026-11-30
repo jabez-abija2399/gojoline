@@ -12,6 +12,7 @@ import "./styles.css";
 import "./motion.css";
 import "./design.css";
 import "./order.css";
+import "./posts.css";
 import "./grand.css";
 import "./avant.css";
 import "./precise.css";

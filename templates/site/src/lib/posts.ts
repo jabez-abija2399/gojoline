@@ -1,5 +1,8 @@
 import type { Lang, Post } from "./types";
 
+/** Only pages with posts load these words (the posts code is left out of other sites). */
+export const READ_MORE: Record<Lang, string> = { en: "Read more", am: "ሙሉውን ያንብቡ" };
+
 /** Newest first; the same date keeps the written order. */
 export function sortedPosts(items: Post[]): Post[] {
   return items.map((p, i) => ({ p, i })).sort((a, b) => b.p.date.localeCompare(a.p.date) || a.i - b.i).map((x) => x.p);

@@ -42,6 +42,8 @@ export class DbNudgeStore implements NudgeStore {
           eq(user.emailVerified, true),
           sql`${user.email} not like '%@phone.gojoline.invalid'`,
           isNull(nudges.userId),
+          // Only recent versions are read (the last change must be in the window anyway).
+          gt(projectVersions.createdAt, new Date(now.getTime() - UP_TO)),
           // Never published anything (a published owner knows the way).
           notExists(this.db.select({ one: sql`1` }).from(sites).where(eq(sites.ownerId, user.id))),
         ),

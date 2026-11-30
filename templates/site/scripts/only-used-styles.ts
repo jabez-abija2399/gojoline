@@ -79,6 +79,11 @@ export function onlyUsedStyles(): Plugin {
         this.addWatchFile(siteJson);
         return ordering() ? null : ORDER_STUB;
       }
+      // The news posts' styles: imported after design.css (keeps the layer order), empty without posts.
+      if (/\/src\/posts\.css$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return /"type"\s*:\s*"posts"/.test(readSite()) ? null : "";
+      }
       if (/\/src\/order\.css$/.test(id.split("?")[0]!)) {
         this.addWatchFile(siteJson);
         return ordering() ? null : "";
@@ -96,7 +101,7 @@ export function onlyUsedStyles(): Plugin {
     },
     handleHotUpdate({ file, server }) {
       if (file !== siteJson) return;
-      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx)|sections\/(Posts|Pay)\.tsx|order\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
+      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx)|sections\/(Posts|Pay)\.tsx|order\.css|posts\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
     },
   };
 }

@@ -128,7 +128,7 @@ export const projectVersions = pgTable(
     files: jsonb("files").$type<Record<string, string>>().notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("project_versions_number_uq").on(t.projectId, t.number)],
+  (t) => [uniqueIndex("project_versions_number_uq").on(t.projectId, t.number), index("project_versions_created_idx").on(t.createdAt)],
 );
 
 export const aiUsage = pgTable(

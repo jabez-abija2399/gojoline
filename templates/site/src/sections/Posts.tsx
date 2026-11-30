@@ -3,8 +3,7 @@ import { SectionHead } from "../components/SectionHead";
 import { ItemTitle } from "../components/SectionTitle";
 import { useSite } from "../lib/context";
 import { useEffect } from "react";
-import { postDates, postSlugs, sortedPosts } from "../lib/posts";
-import { uiText } from "../lib/i18n";
+import { postDates, postSlugs, READ_MORE, sortedPosts } from "../lib/posts";
 import type { PostsSection } from "../lib/types";
 
 /** News and updates, newest first; each opens to its full text. Each post has a link of its own (#slug). */
@@ -49,7 +48,7 @@ export function Posts({ section }: { section: PostsSection }) {
                     {post.body && (
                       <details className="post-more">
                         <summary className="arrow-link">
-                          {uiText("readMore", lang)}
+                          {READ_MORE[lang]}
                           <span className="sr-only">: {text(post.title)}</span>
                         </summary>
                         <p className="mt-3 whitespace-pre-line">{text(post.body)}</p>

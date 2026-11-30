@@ -31,13 +31,6 @@ export function parsePath(pathname: string, site: Langs): { lang: Lang; path: st
 const ui = {
   en: {
     call: "Call us",
-    readMore: "Read more",
-    payTo: "Name:",
-    copyNumber: "Copy number",
-    copiedNumber: "Copied",
-    receiptTelegram: "Send the receipt on Telegram",
-    receiptWhatsapp: "Send the receipt on WhatsApp",
-    receiptMessage: "Hello {name}! I have paid. Here is my receipt:",
     callShort: "Call",
     telegramShort: "Telegram",
     whatsapp: "WhatsApp",
@@ -90,13 +83,6 @@ const ui = {
     restingBody: "It is closed for now. Please come back soon.",
   },
   am: {
-    readMore: "ሙሉውን ያንብቡ",
-    payTo: "ስም፦",
-    copyNumber: "ቁጥሩን ይቅዱ",
-    copiedNumber: "ተቀድቷል",
-    receiptTelegram: "ደረሰኙን በቴሌግራም ይላኩ",
-    receiptWhatsapp: "ደረሰኙን በዋትስአፕ ይላኩ",
-    receiptMessage: "ሰላም {name}! ከፍያለሁ። ደረሰኜ ይኸው፦",
     call: "ይደውሉልን",
     callShort: "ይደውሉ",
     telegramShort: "ቴሌግራም",
