@@ -5,9 +5,10 @@ import { MarqueeToggle } from "./marquee-toggle";
 const ICONS = { cafe: Coffee, hotel: BedDouble, clinic: Stethoscope, school: GraduationCap, shop: ShoppingBag, worship: Church, mosque: MoonStar, events: PartyPopper, ngo: HeartHandshake, "real-estate": House, tours: Mountain, personal: UserRound, business: Briefcase, salon: Scissors, fashion: Shirt, construction: HardHat, garage: Car, bakery: Cake, studio: Camera, training: BookOpen, pharmacy: Pill, gym: Dumbbell, resort: Gem, agency: PenTool, software: Smartphone, boutique: Tag, architect: Ruler, dining: Flame, folio: Code, estate: KeyRound, voyage: Compass, exhibit: Palette } as const;
 
 /**
- * Every kind of business Gojoline has a template for, drifting by. CSS only: the list is sent once
- * and copied in the browser when it first comes into view, so the loop is seamless; it pauses under a pointer or focus and stands still (wrapped)
- * for people who prefer less motion. Screen readers get the list once.
+ * Every kind of business Gojoline has a template for, drifting by. CSS only: the list is sent
+ * once and copied in the browser when it first comes into view, so the loop is seamless; it
+ * pauses under a pointer or with its button, and stands still (wrapped) for people who prefer
+ * less motion. Screen readers get the list once.
  */
 export function Marquee({ title, names, pause }: { title: string; names: Messages["builder"]["templates"]; /** "Pause the moving list". */ pause: string }) {
   const items = (Object.keys(ICONS) as (keyof typeof ICONS)[]).filter((k) => k in names);

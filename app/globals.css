@@ -337,12 +337,11 @@
   }
 }
 
-/* Business types drifting by; paused under a pointer or keyboard focus. */
+/* Business types drifting by; paused under a pointer or with the pause button. */
 .marquee-wrap[data-running] .marquee-row {
   animation: marquee 48s linear infinite;
 }
 .marquee:hover .marquee-row,
-.marquee:focus-within .marquee-row,
 .marquee-wrap[data-paused] .marquee-row {
   animation-play-state: paused;
 }

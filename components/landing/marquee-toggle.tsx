@@ -17,7 +17,8 @@ export function MarqueeToggle({ label, row }: { label: string; /** The list, dra
     if (!el) return;
     const io = new IntersectionObserver(([e]) => {
       setVisible(!!e?.isIntersecting);
-      if (e?.isIntersecting) setCopied(true);
+      // Less motion: the list stands still and wraps, so no copy is needed.
+      if (e?.isIntersecting && !matchMedia("(prefers-reduced-motion: reduce)").matches) setCopied(true);
     });
     io.observe(el);
     return () => io.disconnect();
