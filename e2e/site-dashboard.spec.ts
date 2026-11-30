@@ -13,8 +13,14 @@ async function publishedSite(page: Page, info: TestInfo, prefix: string): Promis
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const projectId = page.url().split("/").pop()!;
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByLabel("Your site's address")).toHaveValue(/\w/);
-  await page.getByLabel("Your site's address").fill(`${prefix}-${info.project.name}-${Date.now().toString(36)}`);
+  const address = page.getByLabel("Your site's address");
+  await expect(address).toHaveValue(/\w/);
+  // The suggested address can arrive again while typing: type until the field holds exactly ours.
+  const slug = `${prefix}-${info.project.name}-${Date.now().toString(36)}`;
+  await expect(async () => {
+    await address.fill(slug);
+    await expect(address).toHaveValue(slug, { timeout: 1000 });
+  }).toPass();
   await page.getByRole("button", { name: "Publish now" }).click();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
