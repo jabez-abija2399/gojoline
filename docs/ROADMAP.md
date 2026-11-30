@@ -165,7 +165,7 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [x] One-tap looks: "Try another look" picker with real thumbnails of all 22 styles, applied as a new version without AI (Undo brings the old look back), optional "Keep my colours"
 - [x] News posts on sites: a posts section (newest first, own link per post, Ethiopian + Gregorian dates in Amharic), "Post news" in the builder, /news page and home teaser created on first post (evals/news.eval.ts)
 - [ ] AI photos and logo (needs the founder's choice of image service)
-- [ ] Pay-by-transfer block on sites, reminders to publish, .et domain guide
+- [x] Pay-by-transfer block on sites ("How to pay": telebirr and bank accounts with copy, receipt to Telegram/WhatsApp), one reminder email to owners who built but never published, own-address (.et/.com) guide in the Publish window
 
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates

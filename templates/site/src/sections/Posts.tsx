@@ -14,7 +14,12 @@ export function Posts({ section }: { section: PostsSection }) {
   const slugs = postSlugs(posts);
   // A shared link to one post ("#post-...") opens its full text.
   useEffect(() => {
-    const id = decodeURIComponent(location.hash.slice(1));
+    let id = "";
+    try {
+      id = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      return; // a malformed link ("#%E0") must never break the page
+    }
     const target = id.startsWith("post-") ? document.getElementById(id)?.querySelector("details") : null;
     if (target) target.open = true;
   }, []);

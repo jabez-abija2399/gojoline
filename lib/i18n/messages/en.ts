@@ -639,6 +639,15 @@ export const en = {
     domainRecordType: "Type",
     domainRecordName: "Name",
     domainRecordValue: "Value",
+    domainHowTitle: "How to get your own address",
+    domainHowSteps: [
+      "Choose a short name, ideally your business name: selamcoffee.et or selamcoffee.com.",
+      "For a .et address: check the name is free at whois.ethiotelecom.et, then register it on ethio telecom's portal (myportal.ethiotelecom.et). It shows the price; pay the invoice in Birr, by transfer, with the invoice number as the reason.",
+      "For a .com address: buy it from any domain seller that takes your card. It costs about 1,000 to 2,000 Birr a year.",
+      "Type the address above and press Connect address. Add the settings we show in the DNS page where you bought it (for .et, ask ethio telecom if you can't find it). It can take up to a day.",
+      "Renew it every year. The address stays yours, even if you leave Gojoline.",
+    ],
+    domainHowLinks: "Open ethio telecom's portal",
     domainErrors: {
       plan_required: "Your own web address is part of the Starter and Business plans.",
       not_published: "Publish your site first.",

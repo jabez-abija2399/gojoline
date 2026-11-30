@@ -49,6 +49,15 @@ describe("ContentGuard", () => {
     expect(usage.records).toHaveLength(1);
   });
 
+  it("blocks a site that collects money under an airline's name, and shows the AI the labelled pay details", async () => {
+    const pay = (name: string) => ({ "src/site.json": JSON.stringify({ name: { en: name }, pages: [{ path: "/", sections: [{ type: "pay", heading: { en: "How to pay" }, methods: [{ kind: "cbe", account: "1000123456", holder: { en: "Abebe" } }] }] }] }) });
+    const llm = new ScriptedLLMProvider([{ content: [textBlock('{"ok": true}')] }]);
+    const guard = new ContentGuard(new LLMContentClassifier(llm, new MemoryUsageLogger()));
+    expect(await guard.check({ files: [page("Tickets")], source: pay("Ethiopian Airlines Ticket Office"), projectId: "p", ownerId: "u" })).toMatchObject({ ok: false, reasons: ["impersonation"] });
+    expect(await guard.check({ files: [page("Selam")], source: pay("Selam Coffee"), projectId: "p", ownerId: "u" })).toEqual({ ok: true });
+    expect(JSON.stringify(llm.requests.at(-1))).toContain("PAYMENT ACCOUNTS where visitors of the site");
+  });
+
   it("fails closed when the AI answer can't be read", async () => {
     const guard = new ContentGuard(new LLMContentClassifier(new ScriptedLLMProvider([{ content: [textBlock("sure!")] }]), new MemoryUsageLogger()));
     await expect(guard.check({ files: [page("Cafe")], source: {}, projectId: "p", ownerId: "u" })).rejects.toThrow();

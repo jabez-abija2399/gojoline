@@ -13,6 +13,7 @@ import { LLMContentClassifier } from "@/lib/safety/classifier";
 import { HeuristicSizer, LLMRequestSizer } from "@/lib/agent/size";
 import { LLMCvReader, SampleCvReader, type CvReader } from "@/lib/cv/reader";
 import { ContentGuard, checkOwnerText } from "@/lib/safety/guard";
+import { payeeAlert } from "@/lib/safety/payee-alert";
 import { DbReportStore, MemoryReportStore, type ReportStore } from "@/lib/safety/reports";
 import type { ModerationDeps } from "@/lib/safety/takedown";
 import type { SiteAdminStore } from "@/lib/sites/types";
@@ -363,6 +364,11 @@ export function services(): Services {
       };
     }
     svc.telegram = pickTelegram(process.env);
+    if (svc.publish) {
+      // Blocked publishes and payment-account changes go to the audit trail; owners hear about payee changes.
+      svc.publish.audit = (e) => billing.store().audit(e);
+      svc.publish.payeesChanged = payeeAlert({ db, email: emailSender(), telegram: svc.telegram });
+    }
     svc.posts = pickPosts(process.env, svc, db ? new DbPostStore(db) : new MemoryPostStore(), usage);
     if (svc.telegram && svc.builder) svc.notifier = new TelegramNotifier(svc.telegram.store, svc.telegram.client, svc.builder.store);
   }

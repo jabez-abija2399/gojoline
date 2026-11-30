@@ -636,6 +636,15 @@ export const am: Messages = {
     domainRecordType: "ዓይነት",
     domainRecordName: "ስም",
     domainRecordValue: "እሴት",
+    domainHowTitle: "የራስዎን አድራሻ እንዴት ያገኛሉ",
+    domainHowSteps: [
+      "አጭር ስም ይምረጡ፤ ቢቻል የንግድዎ ስም፦ selamcoffee.et ወይም selamcoffee.com።",
+      "ለ.et አድራሻ፦ ስሙ ነጻ መሆኑን በwhois.ethiotelecom.et ያረጋግጡ፤ ከዚያ በኢትዮ ቴሌኮም ፖርታል (myportal.ethiotelecom.et) ያስመዝግቡ። ዋጋውን እዚያ ያያሉ፤ ደረሰኙን በብር፣ በባንክ ዝውውር፣ የደረሰኝ ቁጥሩን በምክንያት ቦታ ጽፈው ይክፈሉ።",
+      "ለ.com አድራሻ፦ ካርድዎን ከሚቀበል ማንኛውም የዶሜይን ሻጭ ይግዙ። በዓመት ከ1,000 እስከ 2,000 ብር ገደማ ያስከፍላል።",
+      "አድራሻውን ከላይ ጽፈው «አድራሻ አገናኝ»ን ይጫኑ። የምናሳይዎትን ማስተካከያዎች በገዙበት ቦታ የDNS ገጽ ላይ ያስገቡ (ለ.et ካላገኙት ኢትዮ ቴሌኮምን ይጠይቁ)። እስከ አንድ ቀን ሊወስድ ይችላል።",
+      "በየዓመቱ ያድሱት። ከGojoline ቢለቁም አድራሻው የእርስዎ ነው።",
+    ],
+    domainHowLinks: "የኢትዮ ቴሌኮም ፖርታልን ይክፈቱ",
     domainErrors: {
       plan_required: "የራስዎ ዶሜይን የስታርተር እና የቢዝነስ ዕቅዶች አካል ነው።",
       not_published: "መጀመሪያ ድረ-ገጽዎን ያትሙ።",
