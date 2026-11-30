@@ -365,7 +365,7 @@
     row-gap: 0.25rem;
     padding-inline-end: 0;
   }
-  .marquee-row[aria-hidden],
+  .marquee-copy,
   .marquee-toggle {
     display: none;
   }
