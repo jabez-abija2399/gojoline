@@ -52,7 +52,10 @@ export class DbNudgeStore implements NudgeStore {
       .limit(limit * 3);
     // One reminder per owner: their most recently worked-on site.
     const seen = new Set<string>();
-    return rows.filter((r) => !seen.has(r.userId) && seen.add(r.userId)).slice(0, limit).map(({ last: _last, ...r }) => r);
+    return rows
+      .filter((r) => !seen.has(r.userId) && seen.add(r.userId))
+      .slice(0, limit)
+      .map((r) => ({ userId: r.userId, email: r.email, name: r.name, projectId: r.projectId, siteName: r.siteName, locale: r.locale }));
   }
 
   async claim(userId: string, kind: "publish") {
