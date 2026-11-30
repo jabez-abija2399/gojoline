@@ -158,6 +158,15 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [x] Guide reconciled with main (2026-11-27): both review-fix sets kept; main's re-recorded Lalibela video with the review edits burned in again (email-only sign-in, the Settings caption says Telegram is on Starter and Business, sample phone 0900 000 000); the Plan steps follow the tabbed Plan page (menu under your name or the changes-left card, Pay, History, Invite); a question on "building paused"
 - [x] Telegram alerts only on paid plans (founder, 2026-11-27): form answers reach the owner's Telegram only when the plan has `telegramNotify` (fails closed); Free owners see the card with “Available on Starter and Business” and Upgrade, can't make a new link (403), and a link made earlier stays (no alerts; they resume after an upgrade without relinking); bot edits refused without `telegramEdits`, also when the check is missing; Home's Telegram step leads to the plans on Free; landing copy says paid plans; unit and e2e tests and the sitemap; unit tests (chapter and time parsing, WebVTT, files) and e2e (en/am at 360 and 1366, contents jump, captions, preload none, entry points, axe, no sideways scroll)
 
+## Customers (2026-11-30)
+- [x] Telegram ordering: Add on priced items, basket, order sent to the owner's Telegram/WhatsApp with everything written; kept in the dashboard; agent turns it on for sellers (evals/ordering.eval.ts); "Take orders on Telegram" suggestion in the builder
+- [ ] Get-customers kit: Google Maps listing guide, share images for Telegram/WhatsApp status, ready messages, first-visitors milestones
+- [ ] Personal website from a CV (PDF or pasted text)
+- [ ] One-tap style switcher (no AI change used)
+- [ ] News / blog posts on sites
+- [ ] AI photos and logo (needs the founder's choice of image service)
+- [ ] Pay-by-transfer block on sites, reminders to publish, .et domain guide
+
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 

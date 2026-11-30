@@ -78,19 +78,20 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      # What loads with the page (index-*.js); chunks loaded later (the basket sheet) are separate.
       - name: JS budget (100 KB gzip)
         run: |
-          size=$(cat dist/assets/*.js | gzip -9 | wc -c)
+          size=$(cat dist/assets/index-*.js | gzip -9 | wc -c)
           echo "site JS gzip: $size bytes"
           test "$size" -le 102400
-      # Styles that bundle extra code (the pointer script, the app drawings) are checked too.
-      - name: JS budget per style that adds code
+      # Styles and features that bundle extra code (the pointer script, the app drawings, ordering) too.
+      - name: JS budget per style or feature that adds code
         run: |
           cp src/site.json /tmp/site.json.bak
-          for preset in agency folio software; do
+          for preset in agency folio software cafe; do
             cp "presets/$preset.json" src/site.json
             npm run build > /dev/null
-            size=$(cat dist/assets/*.js | gzip -9 | wc -c)
+            size=$(cat dist/assets/index-*.js | gzip -9 | wc -c)
             echo "$preset JS gzip: $size bytes"
             test "$size" -le 102400
           done

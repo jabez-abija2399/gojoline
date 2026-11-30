@@ -54,6 +54,8 @@ test("a bigger request asks first, then uses its changes; low and zero changes a
   await expect(chat(page)).toBeFocused();
   await expect(log(page).getByText(/Ask for one part at a time/)).toBeVisible();
   await chat(page).press("Enter");
+  // Wait for the question to be back: a message typed while the request is still being sized is ignored.
+  await expect(page.getByRole("group", { name: /uses 4 of your changes/ })).toBeVisible();
   // A new message while a question waits drops the waiting request from the chat.
   await say(page, "Make the title bigger");
   await expect(page.getByRole("group", { name: /uses 4 of your changes/ })).toHaveCount(0);

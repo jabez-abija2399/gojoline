@@ -6,5 +6,6 @@ import { onlyUsedStyles } from "./scripts/only-used-styles";
 export default defineConfig({
   plugins: [onlyUsedStyles(), react(), tailwindcss()],
   server: { port: 5173, strictPort: true, allowedHosts: true },
-  build: { target: "es2020", cssMinify: true },
+  // No modulepreload helper: the only lazy chunk (the basket sheet) has no CSS or shared deps to preload.
+  build: { target: "es2020", cssMinify: true, modulePreload: false },
 });
