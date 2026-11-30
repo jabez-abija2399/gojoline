@@ -172,6 +172,7 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 
 ## Follow-ups
+- Detail pages, next (design review 2026-11-30): a look per style (museum wall labels for facts, avant oversized titles); for rooms and products photos first with a sticky "Book" / "Add to order" bar on phones and facts as icon rows; a results band (2-3 numbers the owner gave) and an optional client quote for case studies; previous as well as next.
 - Customer sites' LCP on phones (performance review 2026-11-30): café 2.37 s en / 2.60 s am against 2.0 s. The 100 KB module script shares the slow link with the hero photo; loading it after first paint (from `scripts/prerender.mjs`) measured 1.73 s en / 2.10 s am. Trade-off: menus and the basket answer only after it loads. Amharic also needs a tighter Ethiopic font subset.
 - News edits write each post twice (the /news page and the home teaser): let the home `posts` section show /news items instead, then record `evals/news.eval.ts` cost in `evals/RESULTS.md`.
 - Builder page first-load JS: 204.7 KB of the 200 KiB budget (204,800 B) since 2026-11-30, only 143 B to spare. Parts not on screen at first load on demand (looks picker, Publish dialog extras, build timeline and placeholder with an idle preload, template setup, language choice, CV card, ready card, menu switches). Anything new on the builder's first screen needs room made first.

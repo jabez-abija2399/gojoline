@@ -85,7 +85,7 @@
   text-decoration: none;
 }
 [data-style="monochrome"] .nav-link:hover,
-[data-style="monochrome"] .nav-link[aria-current="page"] {
+[data-style="monochrome"] .nav-link[aria-current] {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 6px;

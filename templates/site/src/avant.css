@@ -142,7 +142,7 @@
   background: var(--site-text);
   color: var(--site-background);
 }
-[data-style="avant"] .nav-link[aria-current="page"] {
+[data-style="avant"] .nav-link[aria-current] {
   text-decoration-thickness: 3px;
 }
 /* Buttons: square, a hard shadow that collapses when pressed; they lean towards the pointer. */

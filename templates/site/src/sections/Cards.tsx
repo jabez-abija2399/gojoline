@@ -8,7 +8,7 @@ import { AddToOrder } from "../components/Order";
 import { formatPrice, uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import type { CardItem, CardsSection } from "../lib/types";
-import { DETAIL_MORE, detailPath, photoTransition } from "../lib/details";
+import { DETAIL_MORE, cardAnchor, detailPath, photoTransition } from "../lib/details";
 
 /** Cards with pictures: rooms, properties, tours, products, people, projects. */
 export function Cards({ section }: { section: CardsSection }) {
@@ -61,7 +61,7 @@ export function Cards({ section }: { section: CardsSection }) {
             {items.map((item, i) => {
               const row = (
                 <>
-                  <span className="index-thumb">
+                  <span className="index-thumb" style={item.detail ? { viewTransitionName: photoTransition(item.detail.slug) } : undefined}>
                     <Picture image={item.image} sizes="120px" className="aspect-square size-full rounded-site" />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-baseline md:gap-6">
@@ -78,7 +78,7 @@ export function Cards({ section }: { section: CardsSection }) {
                 </>
               );
               return (
-                <li key={section.items.indexOf(item)} className="index-row reveal" style={{ "--i": 0 } as React.CSSProperties}>
+                <li key={section.items.indexOf(item)} id={item.detail ? cardAnchor(item.detail.slug) : undefined} className="index-row reveal" style={{ "--i": 0 } as React.CSSProperties}>
                   {item.detail || item.action ? (
                     <a href={item.detail ? href(detailPath(page.path, item.detail.slug)) : href(item.action!.href)} className="index-inner">
                       {row}
@@ -94,7 +94,7 @@ export function Cards({ section }: { section: CardsSection }) {
           // Cards that pile up as the page scrolls: each one pins a little lower than the last.
           <ul className="stack flex flex-col gap-6">
             {items.map((item, i) => (
-              <li key={section.items.indexOf(item)} style={{ "--i": i } as React.CSSProperties} className="stack-card card grid overflow-hidden md:grid-cols-[1.1fr_1fr]">
+              <li key={section.items.indexOf(item)} id={item.detail ? cardAnchor(item.detail.slug) : undefined} style={{ "--i": i } as React.CSSProperties} className="stack-card card grid overflow-hidden md:grid-cols-[1.1fr_1fr]">
                 <div className="relative">
                   <PhotoLink item={item} className="size-full">
                     <Picture image={item.image} sizes="(min-width: 768px) 50vw, 160px" className="aspect-[16/10] size-full md:aspect-auto md:min-h-[24rem]" />
@@ -110,7 +110,7 @@ export function Cards({ section }: { section: CardsSection }) {
         ) : layout === "feature" ? (
           <ul className="feature-list flex flex-col gap-12 md:gap-20">
             {items.map((item, i) => (
-              <li key={section.items.indexOf(item)} className="feature-row reveal grid items-center gap-6 md:grid-cols-2 md:gap-14">
+              <li key={section.items.indexOf(item)} id={item.detail ? cardAnchor(item.detail.slug) : undefined} className="feature-row reveal grid items-center gap-6 md:grid-cols-2 md:gap-14">
                 <div className={`feature-photo zoom wipe relative rounded-site ${arch} ${i % 2 === 1 ? "md:order-last" : ""}`}>
                   <PhotoLink item={item}>
                     <Picture image={item.image} sizes={avant ? "(min-width: 768px) 92vw, 225px" : estate || voyage ? "(min-width: 1024px) 50vw, (min-width: 768px) 92vw, 160px" : "(min-width: 768px) 50vw, 160px"} className="aspect-[4/3] w-full rounded-site" />
@@ -128,7 +128,9 @@ export function Cards({ section }: { section: CardsSection }) {
             {items.map((item, i) => {
               const inner = (
                 <>
-                  <Picture image={item.image} sizes="(min-width: 640px) 20rem, 160px" className="absolute inset-0 size-full" />
+                  <span className="absolute inset-0" style={item.detail ? { viewTransitionName: photoTransition(item.detail.slug) } : undefined}>
+                    <Picture image={item.image} sizes="(min-width: 640px) 20rem, 160px" className="size-full" />
+                  </span>
                   {item.image?.src && <span aria-hidden="true" className="card-shade absolute inset-0" />}
                   <Badge item={item} />
                   <span className={`absolute inset-x-0 bottom-0 flex flex-col gap-1 p-5 ${item.image?.src ? "text-white" : ""}`}>
@@ -140,9 +142,9 @@ export function Cards({ section }: { section: CardsSection }) {
               );
               const cls = `zoom relative isolate block h-[26rem] w-[72vw] flex-none snap-start overflow-hidden rounded-site sm:w-80 ${arch}`;
               return (
-                <li key={section.items.indexOf(item)} className="flex-none">
+                <li key={section.items.indexOf(item)} id={item.detail ? cardAnchor(item.detail.slug) : undefined} className="flex-none">
                   {item.detail || item.action ? (
-                    <a href={item.detail ? href(detailPath(page.path, item.detail.slug)) : href(item.action!.href)} className={cls} style={item.detail ? { viewTransitionName: photoTransition(item.detail.slug) } : undefined}>
+                    <a href={item.detail ? href(detailPath(page.path, item.detail.slug)) : href(item.action!.href)} className={cls}>
                       {inner}
                       <span className="sr-only">{item.detail ? DETAIL_MORE[lang] : text(item.action!.label)}</span>
                     </a>
@@ -159,7 +161,7 @@ export function Cards({ section }: { section: CardsSection }) {
             {items.map((item, i) => {
               const featured = Boolean(item.badge);
               return (
-                <li key={section.items.indexOf(item)} style={{ "--i": i } as React.CSSProperties} className={`tier card reveal flex flex-col gap-4 p-6 md:p-8 ${featured ? "tier-featured on-dark bg-accent text-on-accent" : ""}`}>
+                <li key={section.items.indexOf(item)} id={item.detail ? cardAnchor(item.detail.slug) : undefined} style={{ "--i": i } as React.CSSProperties} className={`tier card reveal flex flex-col gap-4 p-6 md:p-8 ${featured ? "tier-featured on-dark bg-accent text-on-accent" : ""}`}>
                   <div className="flex flex-col gap-1">
                     <ItemTitle className="text-2xl leading-tight">{text(item.title)}</ItemTitle>
                     {item.subtitle && <p className="text-muted">{text(item.subtitle)}</p>}
@@ -197,7 +199,7 @@ export function Cards({ section }: { section: CardsSection }) {
         ) : layout === "people" ? (
           <ul className={`grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 ${n >= 4 ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
             {items.map((item, i) => (
-              <li key={section.items.indexOf(item)} style={{ "--i": i % 4 } as React.CSSProperties} className="reveal flex flex-col gap-3">
+              <li key={section.items.indexOf(item)} id={item.detail ? cardAnchor(item.detail.slug) : undefined} style={{ "--i": i % 4 } as React.CSSProperties} className="reveal flex flex-col gap-3">
                 <div className={`zoom rounded-site ${arch}`}>
                   <PhotoLink item={item}>
                     <Picture image={item.image?.src ? item.image : { art: "portrait", alt: item.title }} sizes="(min-width: 768px) 25vw, 120px" className="aspect-[4/5] w-full rounded-site" />
@@ -214,8 +216,8 @@ export function Cards({ section }: { section: CardsSection }) {
         ) : (
           <ul className={`card-grid dim-others grid gap-6 sm:grid-cols-2 ${n === 2 || n === 4 ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}>
             {items.map((item, i) => (
-              <li key={section.items.indexOf(item)} style={{ "--i": i % 3 } as React.CSSProperties} className="card pcard reveal lift flex flex-col overflow-hidden">
-                <div className="zoom relative">
+              <li key={section.items.indexOf(item)} id={item.detail ? cardAnchor(item.detail.slug) : undefined} style={{ "--i": i % 3 } as React.CSSProperties} className="card pcard reveal lift flex flex-col overflow-hidden">
+                <div className="zoom relative" style={item.detail && item.photos?.length ? { viewTransitionName: photoTransition(item.detail.slug) } : undefined}>
                   {item.photos && item.photos.length > 0 && item.image ? (
                     <CardPhotos title={text(item.title)} photos={[item.image, ...item.photos]} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 160px" />
                   ) : (
@@ -288,7 +290,7 @@ function Body({ item, at, large = false, quiet = false }: { item: CardItem; /** 
           {detail ? (
             <a href={detail.href} className={large && !quiet ? "btn btn-primary" : "arrow-link"}>
               {DETAIL_MORE[lang]}
-              <span className="sr-only">: {text(item.title)}</span>
+              <span className="sr-only"> {text(item.title)}</span>
             </a>
           ) : item.action && (
             <a href={href(item.action.href)} className={large && !quiet ? "btn btn-primary" : "arrow-link"}>

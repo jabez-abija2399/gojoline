@@ -45,3 +45,17 @@ describe("card detail pages", () => {
     expect(siteSchema.safeParse(clash).success).toBe(false);
   });
 });
+
+describe("detail gallery", () => {
+  it("fills every row: threes ending in pairs on wide screens, twos with a wide first on phones", async () => {
+    const { galleryTile } = await import("../src/sections/Detail");
+    for (let n = 1; n <= 12; n++) {
+      const tiles = Array.from({ length: n }, (_, i) => galleryTile(i, n).className);
+      const md = tiles.map((c) => Number(/md:col-span-(\d)/.exec(c)![1]));
+      expect(md.reduce((a, b) => a + b, 0) % 6, `n=${n} wide`).toBe(0);
+      const phone = tiles.map((c) => (/(^| )col-span-2/.test(c) ? 2 : 1));
+      expect(phone.reduce((a, b) => a + b, 0) % 2, `n=${n} phone`).toBe(0);
+    }
+    expect(Array.from({ length: 7 }, (_, i) => /md:col-span-(\d)/.exec(galleryTile(i, 7).className)![1]).join("")).toBe("2223333");
+  });
+});

@@ -75,3 +75,6 @@ export const DETAIL_MORE: Record<Lang, string> = { en: "See details", am: "á‹áˆ
 
 /** A name for the photo's shared move from the card to its page (view transitions); unique per slug. */
 export const photoTransition = (slug: string) => `detail-${slug}`;
+
+/** The card's own spot in its list ("Back to Work" returns there). */
+export const cardAnchor = (slug: string) => `card-${slug}`;
