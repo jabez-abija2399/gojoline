@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -8,8 +9,11 @@ import { ChatMarkdown } from "@/components/chat/markdown";
 import { format } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n";
 import { BuildTimeline, type Timeline } from "./build-timeline";
-import { LanguageChoice, type SiteLanguages } from "./language-choice";
+import type { SiteLanguages } from "./language-choice";
 import { PHOTO_TYPES, type UploadResult } from "./use-photos";
+
+// Only a brand-new site asks for its languages.
+const LanguageChoice = dynamic(() => import("./language-choice").then((m) => m.LanguageChoice));
 
 export interface UiMessage {
   id: string;

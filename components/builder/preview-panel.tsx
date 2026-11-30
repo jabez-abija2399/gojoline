@@ -1,14 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { memo, useCallback, useEffect, useState } from "react";
 import { ExternalLink, Globe, Lock, Monitor, RotateCw, Smartphone } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import { BuildPlaceholder } from "./build-placeholder";
-import { TemplateSetup } from "./template-setup";
 import type { Timeline } from "./build-timeline";
 import type { PreviewView } from "./preview-view";
 import { announcedStep } from "./timeline-label";
+
+// Only the first visit to a site started from a template shows it.
+const TemplateSetup = dynamic(() => import("./template-setup").then((m) => m.TemplateSetup));
 
 export type Device = "phone" | "desktop";
 
