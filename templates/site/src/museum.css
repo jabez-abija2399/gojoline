@@ -89,7 +89,7 @@
   border: 0;
   background: none;
 }
-[data-style="museum"] .nav-link[aria-current="page"] {
+[data-style="museum"] .nav-link[aria-current] {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.35em;

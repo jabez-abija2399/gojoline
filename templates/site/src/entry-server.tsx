@@ -1,11 +1,12 @@
 import { renderToString } from "react-dom/server";
-import { App, findPage } from "./App";
+import { App } from "./App";
 import { localePath, parsePath, t } from "./lib/i18n";
 import { headingFontFile, styleString, themeVariables } from "./lib/theme";
-import type { Lang, Page, Site } from "./lib/types";
+import type { Lang, Site } from "./lib/types";
 import { publishMeta, seoMeta } from "./lib/meta";
 import { withBase } from "./lib/base";
 import { site } from "./site";
+import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
 
 export interface RenderedPage {
   url: string;
@@ -21,12 +22,12 @@ function escapeHtml(s: string): string {
 
 /** Every URL the site serves: each page in each language. */
 export function routes(): string[] {
-  return site.pages.flatMap((p) => site.languages.map((l) => localePath(p.path, l, site)));
+  return allPages(site).flatMap((p) => site.languages.map((l) => localePath(p.path, l, site)));
 }
 
 export function render(url: string): RenderedPage | null {
   const { lang, path } = parsePath(url, site);
-  const page = findPage(site, path);
+  const page = findBuiltPage(site, path);
   if (!page) return null;
   const html = renderToString(<App site={site} page={page} lang={lang} />);
   const seo = seoMeta();
@@ -85,8 +86,11 @@ export function render(url: string): RenderedPage | null {
 const OG_LOCALE: Record<Lang, string> = { en: "en_US", am: "am_ET" };
 
 /** A photo for link previews: the owner's choice, else the first hero photo of this page or the home page. */
-export function shareImage(page: Page, lang: Lang, chosen?: string): { src: string; alt: string } | null {
+export function shareImage(page: BuiltPage, lang: Lang, chosen?: string): { src: string; alt: string } | null {
   if (chosen) return { src: chosen, alt: "" };
+  // A card's page shares its own photo: the project, the room, the product.
+  const own = page.detail?.item.image;
+  if (own?.src && /^\/(images|stock)\/[\w.-]+$/.test(own.src)) return { src: own.src, alt: t(own.alt, lang, site) };
   const home = site.pages.find((p) => p.path === "/");
   for (const p of [page, home]) {
     const hero = p?.sections.find((s) => s.type === "hero");
@@ -118,15 +122,29 @@ function jsonLd(lang: Lang, base: string | undefined): string {
  * and the home page its opening hero (the header shows its main button on every page).
  */
 export function pageData(path: string, lang?: Lang): Site {
+  // A card's own page travels whole (with its card), since its source section isn't sent.
+  const card = site.pages.some((p) => p.path === path) ? undefined : allPages(site).find((p) => p.path === path);
   const data: Site = {
     ...site,
-    pages: site.pages.map((p) => {
-      if (p.path === path) return p;
-      const hero = p.path === "/" && p.sections[0]?.type === "hero" ? [p.sections[0]] : [];
-      return { path: p.path, title: p.title, nav: p.nav, sections: hero };
-    }),
+    pages: [
+      ...site.pages.map((p) => {
+        if (p.path === path) return withSlugsOnly(p);
+        const hero = p.path === "/" && p.sections[0]?.type === "hero" ? [p.sections[0]] : [];
+        return { path: p.path, title: p.title, nav: p.nav, sections: hero };
+      }),
+      ...(card ? [card] : []),
+    ],
   };
   return lang ? (onlyLanguage(data, lang) as Site) : data;
+}
+
+/** A list page needs only each card's slug to link to its page: the stories stay on their own pages. */
+function withSlugsOnly(page: Site["pages"][number]): Site["pages"][number] {
+  if (!page.sections.some((s) => s.type === "cards" && s.items.some((it) => it.detail))) return page;
+  return {
+    ...page,
+    sections: page.sections.map((s) => (s.type === "cards" ? { ...s, items: s.items.map((it) => (it.detail ? { ...it, detail: { slug: it.detail.slug } } : it)) } : s)),
+  };
 }
 
 /** Keeps one language of every text ({ en, am } → { am }): a page only shows its own language. */

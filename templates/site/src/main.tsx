@@ -6,13 +6,15 @@ import { bakedLive, countVisit, fetchLive, liveChange, mergeLive } from "./lib/l
 import { publishMeta } from "./lib/meta";
 import type { Text } from "./lib/types";
 import { styleString, themeVariables } from "./lib/theme";
-import type { Lang, Page, Site } from "./lib/types";
+import type { Lang, Site } from "./lib/types";
+import type { BuiltPage } from "./lib/details";
 import "./styles.css";
 // Locked (not owner-editable): motion and depth shared by every site, old and new.
 import "./motion.css";
 import "./design.css";
 import "./order.css";
 import "./posts.css";
+import "./detail.css";
 import "./grand.css";
 import "./avant.css";
 import "./precise.css";
@@ -31,7 +33,7 @@ const container = document.getElementById("root")!;
  * usually nothing changes; new details re-render, and banner lines that arrived late slide in
  * over the page (no layout shift). The resting page is the host's job where it can (Cloudflare).
  */
-function Live({ site, page, lang }: { site: Site; page: Page; lang: Lang }) {
+function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang }) {
   const [shown, setShown] = useState(site);
   const [late, setLate] = useState<Text[]>([]);
   const [offline, setOffline] = useState(false);
@@ -71,9 +73,9 @@ function Live({ site, page, lang }: { site: Site; page: Page; lang: Lang }) {
   );
 }
 
-function start(site: Site, prerendered: boolean) {
+function start(site: Site, prerendered: boolean, find: (site: Site, path: string) => BuiltPage | undefined = findPage) {
   const { lang, path } = parsePath(window.location.pathname, site);
-  const page = findPage(site, path) ?? site.pages[0]!;
+  const page = find(site, path) ?? site.pages[0]!;
   const app = (
     <StrictMode>
       <Live site={site} page={page} lang={lang} />
@@ -98,5 +100,6 @@ if (container.firstElementChild && data) {
 } else if (import.meta.env.DEV) {
   // Live preview (the dev server only): the whole site. Published builds leave this chunk out,
   // since every published page is prerendered with its own content.
-  void import("./site").then(({ site }) => start(site, false));
+  // Cards' own pages are built from the whole site here, as the published build does.
+  void Promise.all([import("./site"), import("./lib/details")]).then(([{ site }, { findBuiltPage }]) => start(site, false, findBuiltPage));
 }

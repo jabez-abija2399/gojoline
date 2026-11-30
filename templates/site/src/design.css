@@ -466,7 +466,7 @@
   .nav-link:hover {
     background: var(--site-primary-soft);
   }
-  .nav-link[aria-current="page"] {
+  .nav-link[aria-current] {
     text-decoration: underline;
     text-decoration-color: var(--site-primary);
     text-decoration-thickness: 2px;
@@ -479,7 +479,7 @@
   .header-overlay .nav-desktop .nav-link:hover {
     background: rgb(255 255 255 / 0.18);
   }
-  .header-overlay .nav-desktop .nav-link[aria-current="page"] {
+  .header-overlay .nav-desktop .nav-link[aria-current] {
     color: #fff;
     text-decoration: underline;
     text-underline-offset: 6px;
@@ -524,6 +524,18 @@
     color: var(--site-text);
     padding: 0.125rem 0.625rem;
   }
+  /* A card title that opens the card's own page. */
+  .card-title-link {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    transition: text-decoration-color 200ms;
+  }
+  .card-title-link:hover {
+    text-decoration-color: var(--site-primary);
+  }
   .arrow-link {
     display: inline-flex;
     min-height: 2.875rem;
@@ -537,6 +549,8 @@
   }
   .arrow-link::after {
     content: "\2192";
+    /* Not read out: the link's words say where it goes. */
+    content: "\2192" / "";
   }
   @media (prefers-reduced-motion: no-preference) {
     .arrow-link::after {

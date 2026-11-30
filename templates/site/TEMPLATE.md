@@ -34,7 +34,7 @@ Every Gojoline site is this Vite + React + Tailwind project. **Every change is a
 | --- | --- | --- |
 | `hero` | Top of a page | `variant` (`split`, `centered`, `banner`, `immersive`, `portrait`, `poster`, `bento`), `eyebrow`, `heading`, `subheading`, `image`, `primaryAction`, `secondaryAction`, `facts[]` (up to 4 `value` + `label`, only facts the owner gave; numbers count up), `stamp` (a few words on a turning circle), `frame` (immersive: the photo opens out from a rounded frame), `hours` (split: `false` hides the opening hours beside the picture) |
 | `about` | Story, mission, a feature with a picture | `eyebrow`, `heading`, `body` (blank line = new paragraph), `image`, `imageSide` (`start`, `end`), `imageShape` (`arch`), `points[]` (a ticked list), `highlights[]` (`value`, `label`), `action` |
-| `cards` | Anything shown as picture cards: rooms, properties, tours, products, dishes, team, projects, programmes | `layout` (`grid`, `feature`, `scroll`, `people`, `stack`, `index`, `pricing`), `imageShape` (`arch`), `filters`, `items[]` (`image`, `title`, `subtitle`, `description`, `price`, `priceNote`, `badge`, `meta[]`, `action`), `action`, `tone` (`dark`: on a dark band) |
+| `cards` | Anything shown as picture cards: rooms, properties, tours, products, dishes, team, projects, programmes | `layout` (`grid`, `feature`, `scroll`, `people`, `stack`, `index`, `pricing`), `imageShape` (`arch`), `filters`, `items[]` (`image`, `title`, `subtitle`, `description`, `price`, `priceNote`, `badge`, `meta[]`, `action`, `detail`: a page of its own, see "Detail pages"), `action`, `tone` (`dark`: on a dark band) |
 | `menu` | Food, drinks, price lists | `categories[]` with `items[]` (`name`, `description`, `price`, `unit` (what the price is for: "per quintal", "per m²", "per day"), `tag`, `image` for a few signature items), `layout` (`list` cards with dotted leaders for food; `table`: one price table with units and tags in columns, for materials, parts and services), `tone` (`dark`) |
 | `services` | What you offer, without pictures: treatments, amenities, departments, reasons to choose you | `variant` (`bento` cards, `list` compact rows, `numbered` 01 02 03), `image` (with `list` or `numbered`: a photo that stays beside the list as it scrolls), `items[]` (`title`, `description`, `price`, `icon`) |
 | `stats` | A band of 2 to 4 big numbers (years, guests, students, homes sold). Only numbers the owner gave | `items[]` (`value`, `label`), `tone` (`dark`, `soft`), `heading` |
@@ -142,6 +142,27 @@ For a person, use first-person, warm copy; `highlights` and `facts` only with fa
 - `delivery: true` when they deliver; leave it out for pickup only.
 - Not for rooms, plans, tours, classes, appointments, services quoted on request, or medicines (a pharmacy never sells medicines from the site).
 - With ordering on, don't add a separate `order` form for the same items, and say "Order on Telegram" in the hero rather than "Call to order". When the owner asks to stop online orders, set `enabled: false`.
+
+## Detail pages
+
+A card can open a page of its own with `detail`: a project's case study, a room, a property, a tour, a product with more to tell. The card then links to it, its photo grows into the page's large photo, and the page ends with the next one. The address is the card's page and the slug (`/work/sefer-architects`); it gets its own title for Google and its photo when shared on Telegram.
+
+```json
+"detail": {
+  "slug": "sefer-architects",
+  "intro": { "en": "A two-language site that puts the buildings first." },
+  "facts": [{ "label": { "en": "Client" }, "value": { "en": "Sefer Architects" } }, { "label": { "en": "Year" }, "value": { "en": "2026" } }],
+  "blocks": [{ "heading": { "en": "The brief" }, "body": { "en": "..." } }, { "heading": { "en": "What I did" }, "body": { "en": "..." }, "image": { "src": "/images/sefer-2.webp", "alt": { "en": "..." } } }, { "heading": { "en": "The result" }, "body": { "en": "..." } }],
+  "photos": [{ "src": "/images/sefer-3.webp", "alt": { "en": "..." } }],
+  "link": { "label": { "en": "Visit the live site" }, "href": "https://..." }
+}
+```
+
+- Add `detail` when the owner gives more about an item than fits on a card: the story of a project (the brief, what they did, the result), a room's features and photos, a property's rooms and size, a tour's days. Ask for that story and those photos when a portfolio, hotel, estate or tour site has none. Never invent facts, numbers, clients or results to fill a page.
+- Put `detail` on the cards of the page that lists everything (`/work`, `/rooms`, `/listings`); a home page showing a few of the same items links each one there with `action.href` (`/work/sefer-architects`), so the story is written once.
+- Slugs: lowercase English words joined by hyphens, unique on the site, never the same as a page's address, a language (`am`) or `stock`, `images`, `fonts`, `assets`. At most 48 detail pages per site. Plans (`pricing`) have no detail pages.
+- `facts`: 2 to 6 short label/value pairs (Client, Year, Role, Size, Location, Duration). `blocks`: 1 to 6 parts, each a heading and a short paragraph or two; a photo where the owner has one. `photos`: the rest of their photos of it. `link`: the main action (live site, "Book this room", "Order on Telegram"); otherwise the card's `action` is used.
+- When the owner asks to add a project, room or product with its story, add the card with its `detail` in one change.
 
 ## News posts
 
