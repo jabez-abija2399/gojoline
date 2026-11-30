@@ -422,3 +422,19 @@
 [data-style="museum"] .gallery-mosaic :is(li, img) {
   border-radius: 0;
 }
+
+/* News posts: text flush with the picture and the heading; a hairline above posts without a picture. */
+[data-style="museum"] .post-card > div:last-child {
+  padding-inline: 0;
+}
+[data-style="museum"] .post-card:not(:has(picture, img)) {
+  border-top: 1px solid var(--site-line);
+}
+[data-style="museum"] .post-tag {
+  border-radius: 0;
+}
+@media (min-width: 768px) {
+  [data-style="museum"] .post-item:has(details[open]) .post-card {
+    column-gap: 2.5rem;
+  }
+}

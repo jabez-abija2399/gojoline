@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postDates, postSlug, sortedPosts } from "../src/lib/posts";
+import { ethiopianDate, postDates, postSlug, postSlugs, sortedPosts } from "../src/lib/posts";
 import { siteSchema } from "../src/lib/schema";
 import { site } from "../src/site";
 
@@ -18,9 +18,23 @@ describe("posts", () => {
 
   it("shows the date as people read it, with the Ethiopian date on Amharic pages", () => {
     expect(postDates("2026-11-30", "en")).toEqual(["30 November 2026"]);
-    const am = postDates("2026-11-30", "am");
-    expect(am.length).toBeGreaterThanOrEqual(1);
-    expect(am.join(" ")).toMatch(/2019|2026/);
+    expect(postDates("2026-11-30", "am")).toEqual(["ኅዳር 21 ቀን 2019 ዓ.ም.", "ኖቬምበር 30, 2026"]);
+    expect(postDates("not a date", "en")).toEqual(["not a date"]);
+  });
+
+  it("converts to the Ethiopian calendar exactly (new year, Genna, Pagume, leap years)", () => {
+    expect(ethiopianDate(2026, 9, 11)).toEqual({ year: 2019, month: 1, day: 1 });
+    expect(ethiopianDate(2026, 12, 28)).toEqual({ year: 2019, month: 4, day: 19 });
+    expect(ethiopianDate(2027, 1, 7)).toEqual({ year: 2019, month: 4, day: 29 });
+    expect(ethiopianDate(2027, 9, 11)).toEqual({ year: 2019, month: 13, day: 6 });
+    expect(ethiopianDate(2027, 9, 12)).toEqual({ year: 2020, month: 1, day: 1 });
+    expect(ethiopianDate(2024, 9, 10)).toEqual({ year: 2016, month: 13, day: 5 });
+    expect(ethiopianDate(2024, 9, 11)).toEqual({ year: 2017, month: 1, day: 1 });
+  });
+
+  it("keeps every post's link unique, Amharic-only titles included", () => {
+    const am = (date: string) => ({ title: { am: "ዜና" }, date, summary: { am: "s" } });
+    expect(postSlugs([am("2026-11-30"), am("2026-11-30"), post("2026-11-30", "A"), post("2026-11-30", "A")])).toEqual(["post-2026-11-30", "post-2026-11-30-2", "post-2026-11-30-a", "post-2026-11-30-a-2"]);
   });
 
   it("the schema takes a posts section and refuses a bad date", () => {
