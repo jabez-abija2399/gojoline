@@ -4,6 +4,7 @@ import { CardPhotos } from "../components/CardPhotos";
 import { Rail } from "../components/Rail";
 import { SectionHead } from "../components/SectionHead";
 import { ItemTitle } from "../components/SectionTitle";
+import { AddToOrder } from "../components/Order";
 import { formatPrice, uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import type { CardItem, CardsSection } from "../lib/types";
@@ -272,6 +273,7 @@ function Body({ item, large = false, quiet = false }: { item: CardItem; large?: 
       {(item.price || item.action) && (
         <div className={`flex flex-wrap items-center justify-between gap-3 ${large ? "mt-3" : "mt-auto border-t border-line pt-3"}`}>
           <PriceLine item={item} />
+          {item.price && <AddToOrder name={item.title} price={item.price} />}
           {item.action && (
             <a href={href(item.action.href)} className={large && !quiet ? "btn btn-primary" : "arrow-link"}>
               {text(item.action.label)}

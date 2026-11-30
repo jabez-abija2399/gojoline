@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { formFieldSchema, formSectionSchema, siteSchema } from "@/templates/site/src/lib/schema";
 import { PRESET_IDS, presetSiteJson } from "@/lib/template/presets";
-import { checkSubmission, extractForms, scanForms } from "./forms";
+import { checkSubmission, extractForms, ORDER_FORM, scanForms } from "./forms";
 
 const starter = readFileSync("templates/site/src/site.json", "utf8");
 
@@ -85,5 +85,20 @@ describe("checkSubmission", () => {
     expect(checkSubmission(f, { size: "ትንሽ", email: "a@b.co" }).ok).toBe(true);
     expect(checkSubmission(f, { size: "Huge" })).toEqual({ ok: false, field: "size" });
     expect(checkSubmission(f, { email: "nope" })).toEqual({ ok: false, field: "email" });
+  });
+});
+
+describe("orders from the basket", () => {
+  const base = { pages: [{ path: "/", sections: [] }] };
+  it("registers the Orders form only when ordering is on", () => {
+    expect(scanForms(JSON.stringify({ ...base, ordering: { enabled: true } })).forms.map((f) => f.id)).toEqual(["web-order"]);
+    expect(scanForms(JSON.stringify({ ...base, ordering: { enabled: false } })).forms).toEqual([]);
+    expect(scanForms(JSON.stringify(base)).forms).toEqual([]);
+  });
+
+  it("accepts what the basket sends", () => {
+    const check = checkSubmission(ORDER_FORM, { items: "2 × Macchiato\n1 × Breakfast", total: "240 Birr", method: "delivery, telegram", name: "Abebe", address: "Bole", note: "" });
+    expect(check.ok).toBe(true);
+    expect(checkSubmission(ORDER_FORM, { total: "240 Birr" }).ok).toBe(false);
   });
 });

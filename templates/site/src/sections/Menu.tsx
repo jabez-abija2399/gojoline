@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AddToOrder } from "../components/Order";
 import { Picture } from "../components/Picture";
 import { SectionHead } from "../components/SectionHead";
 import { ItemTitle } from "../components/SectionTitle";
@@ -33,9 +34,10 @@ export function Menu({ section }: { section: MenuSection }) {
               <ItemTitle className="border-b border-line pb-3 text-2xl">{text(cat.name)}</ItemTitle>
               <ul className="mt-2 flex flex-col">
                 {cat.items.map((item, ii) => (
-                  <li key={ii} className="flex items-center gap-4 py-3">
+                  <li key={ii} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                     {item.image?.src && <Picture image={item.image} sizes="80px" className="size-16 flex-none rounded-site min-[400px]:size-20" />}
-                    <div className="min-w-0 flex-1">
+                    {/* At least 12rem for the words: on a phone the Add button moves under them. */}
+                    <div className="min-w-0 flex-1 basis-48">
                       <div className="flex flex-wrap items-end gap-x-3">
                         <p className="min-w-0 font-semibold [overflow-wrap:anywhere]">
                           {text(item.name)}
@@ -53,6 +55,7 @@ export function Menu({ section }: { section: MenuSection }) {
                       </div>
                       {item.description && <p className="max-w-[48ch] whitespace-pre-line text-muted">{text(item.description)}</p>}
                     </div>
+                    {item.price && <AddToOrder name={item.name} price={item.price} className="ms-auto self-center" />}
                   </li>
                 ))}
               </ul>
@@ -97,7 +100,10 @@ function PriceTable({ section, dark }: { section: MenuSection; dark: boolean }) 
                     {item.tag && <span className="price-tag">{text(item.tag)}</span>}
                   </th>
                   <td className="price-unit py-3 pe-3 text-sm">{item.unit ? text(item.unit) : ""}</td>
-                  <td className="price-value py-3 text-end font-heading text-lg font-bold whitespace-nowrap">{item.price ? formatPrice(item.price, lang) : ""}</td>
+                  <td className="price-value py-3 text-end font-heading text-lg font-bold whitespace-nowrap">
+                    {item.price ? formatPrice(item.price, lang) : ""}
+                    {item.price && <AddToOrder name={item.name} price={item.price} className="ms-auto mt-1 flex w-fit font-body text-base" />}
+                  </td>
                 </tr>
               ))}
             </tbody>

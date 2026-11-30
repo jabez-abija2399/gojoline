@@ -134,6 +134,15 @@ Owners can also change the phone, Telegram, WhatsApp, address, opening hours and
 
 For a person, use first-person, warm copy; `highlights` and `facts` only with facts they gave; no prices unless they gave them; leave out `business.hours`.
 
+## Ordering on Telegram
+
+`ordering: { "enabled": true, "delivery": true }` turns the site into a simple shop: every priced `menu` item and `cards` item gets an "Add" button, a pill at the bottom shows the basket and its total, and the visitor sends the order to the owner's Telegram (or WhatsApp) with every item, the total, pickup or delivery and their note already written. Orders also appear in the owner's dashboard. Nothing to build: no form section, no buttons in content.
+
+- Turn it on for cafés, restaurants, bakeries, juice bars, shops, boutiques, butchers and anyone selling items with prices, once `business.telegram` or `business.whatsapp` is set (the schema refuses it otherwise). Ask for their Telegram if they want orders and haven't given it.
+- `delivery: true` when they deliver; leave it out for pickup only.
+- Not for rooms, plans, tours, classes, appointments, services quoted on request, or medicines (a pharmacy never sells medicines from the site).
+- With ordering on, don't add a separate `order` form for the same items, and say "Order on Telegram" in the hero rather than "Call to order". When the owner asks to stop online orders, set `enabled: false`.
+
 ## Design and motion
 
 Sections already animate (gentle reveal on scroll, lift and tilt on cards, a soft glow behind the hero, cross-fades between pages) and respect "reduce motion". Headings use a real display font chosen by `theme.font`: `classic` (Fraunces, a warm serif: cafés, shops, worship), `elegant` (Cormorant Garamond, a fine light serif: hotels, weddings, fashion, salons), `modern` (Outfit, clean: clinics, real estate, companies), `grotesk` (Bricolage Grotesque, strong and characterful: personal sites, tours, causes, agencies), `friendly` (Nunito, rounded: schools, children, community), `condensed` (Archivo, tall, narrow and heavy: building materials, garages, gyms; Amharic headings get a matching narrow Ge'ez), `editorial` (Newsreader, a light magazine serif: weddings, photographers, studios).

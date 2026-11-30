@@ -12,6 +12,24 @@ export const formDef = formSectionSchema;
 
 export type FormDef = z.infer<typeof formDef>;
 
+/** Must match ORDER_FORM_ID in the site template (src/components/Order.tsx). */
+export const ORDER_FORM: FormDef = formDef.parse({
+  type: "form",
+  id: "web-order",
+  kind: "order",
+  heading: { en: "Orders", am: "ትዕዛዞች" },
+  submitLabel: { en: "Send order", am: "ትዕዛዝ ላክ" },
+  successMessage: { en: "Order received.", am: "ትዕዛዙ ደርሷል።" },
+  fields: [
+    { name: "items", label: { en: "Items", am: "ዕቃዎች" }, type: "textarea", required: true },
+    { name: "total", label: { en: "Total", am: "ጠቅላላ" }, type: "text", required: true },
+    { name: "method", label: { en: "Pickup or delivery", am: "መውሰድ ወይስ ማድረስ" }, type: "text" },
+    { name: "name", label: { en: "Name", am: "ስም" }, type: "text" },
+    { name: "address", label: { en: "Deliver to", am: "የሚደርስበት ቦታ" }, type: "textarea" },
+    { name: "note", label: { en: "Note", am: "ማስታወሻ" }, type: "textarea" },
+  ],
+});
+
 export interface FormScan {
   forms: FormDef[];
   /** Form sections that can't be registered (id, or "?" when it has none): publishing stops. */
@@ -40,6 +58,9 @@ export function scanForms(siteJson: string): FormScan {
       else forms.push(parsed.data);
     }
   }
+  // Orders from the basket are kept like form answers, under a form of their own.
+  const ordering = (site as { ordering?: { enabled?: unknown } })?.ordering;
+  if (ordering?.enabled === true && !forms.some((f) => f.id === ORDER_FORM.id)) forms.push(ORDER_FORM);
   return { forms, invalid };
 }
 

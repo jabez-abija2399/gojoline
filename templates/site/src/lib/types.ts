@@ -536,6 +536,12 @@ export interface Business {
   social?: { facebook?: string; instagram?: string; tiktok?: string };
 }
 
+export interface Ordering {
+  enabled: boolean;
+  /** Offer delivery as well as pickup (the visitor writes where to). */
+  delivery?: boolean;
+}
+
 export interface Site {
   name: Text;
   tagline?: Text;
@@ -545,6 +551,14 @@ export interface Site {
   languages: Lang[];
   theme: Theme;
   business: Business;
+  /**
+   * Visitors order from the site: every priced menu item and card gets an "Add" button, a basket
+   * bar shows the total, and the order opens the owner's Telegram (or WhatsApp) with the message
+   * already written. Turn on for cafés, restaurants, bakeries, shops and anyone who sells items
+   * with prices, when `business.telegram` or `business.whatsapp` is set. Not for rooms, plans,
+   * tours, appointments or medicines.
+   */
+  ordering?: Ordering;
   pages: Page[];
   /** Filled in by Gojoline at publish time. Do not edit. */
   meta?: { url?: string; siteId?: string; dataApiUrl?: string; reportUrl?: string; badge?: boolean };

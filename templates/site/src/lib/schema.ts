@@ -125,6 +125,7 @@ export const siteSchema = z
         social: z.object({ facebook: socialUrl(["facebook.com", "fb.com"]).optional(), instagram: socialUrl(["instagram.com"]).optional(), tiktok: socialUrl(["tiktok.com"]).optional() }).strict().optional(),
       })
       .strict(),
+    ordering: z.object({ enabled: z.boolean(), delivery: z.boolean().optional() }).strict().optional(),
     pages: z
       .array(
         z.object({
@@ -144,6 +145,9 @@ export const siteSchema = z
     const paths = site.pages.map((p) => p.path);
     if (!paths.includes("/")) ctx.addIssue({ code: "custom", message: 'There must be a home page with path "/"', path: ["pages"] });
     if (new Set(paths).size !== paths.length) ctx.addIssue({ code: "custom", message: "Page paths must be unique", path: ["pages"] });
+    if (site.ordering?.enabled && !site.business.telegram && !site.business.whatsapp) {
+      ctx.addIssue({ code: "custom", message: "ordering needs business.telegram or business.whatsapp to send orders to", path: ["ordering"] });
+    }
     const formIds = site.pages.flatMap((p) => p.sections.flatMap((s) => (s.type === "form" ? [s.id] : [])));
     if (new Set(formIds).size !== formIds.length) ctx.addIssue({ code: "custom", message: "Form ids must be unique across the site", path: ["pages"] });
     for (const p of paths) {

@@ -1,0 +1,236 @@
+/*
+ * Ordering (locked): the Add buttons beside prices, the basket pill at the bottom and the basket
+ * sheet. Built from the theme's own colours and radius so it belongs to every style.
+ */
+@layer components {
+  .order-add {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 44px;
+    min-width: 44px;
+    border: 1.5px solid var(--site-primary);
+    border-radius: 999px;
+    padding: 0 0.9rem;
+    color: var(--site-primary);
+    font-weight: 600;
+    line-height: 1;
+    transition:
+      background-color 160ms,
+      color 160ms;
+  }
+  .order-add:hover {
+    background: var(--site-primary);
+    color: var(--site-on-primary);
+  }
+  .on-dark .order-add {
+    border-color: currentColor;
+    color: inherit;
+  }
+
+  .order-stepper {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    border: 1.5px solid var(--site-primary);
+    border-radius: 999px;
+    background: var(--site-primary-soft);
+    color: var(--site-text);
+    font-weight: 700;
+  }
+  .order-stepper button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 41px;
+    border-radius: 999px;
+    color: var(--site-primary);
+  }
+  .order-stepper button:hover {
+    background: color-mix(in oklab, var(--site-primary) 14%, transparent);
+  }
+  .order-stepper > span {
+    min-width: 1.5ch;
+    text-align: center;
+  }
+  .on-dark .order-stepper {
+    border-color: currentColor;
+    background: transparent;
+    color: inherit;
+  }
+  .on-dark .order-stepper button {
+    color: inherit;
+  }
+
+  /* The basket pill: above the call bar on phones, bottom centre on computers. */
+  .order-bar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    z-index: 35;
+    display: flex;
+    justify-content: center;
+    padding-inline: 0.75rem;
+    pointer-events: none;
+  }
+  .order-bar.above-actions {
+    bottom: calc(4.6rem + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 768px), (max-height: 480px) {
+    .order-bar.above-actions {
+      bottom: calc(1.25rem + env(safe-area-inset-bottom));
+    }
+  }
+  .order-bar-button {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: min(100%, 26rem);
+    min-height: 56px;
+    border-radius: 999px;
+    background: var(--site-primary);
+    color: var(--site-on-primary);
+    padding: 0.5rem 1.25rem 0.5rem 0.5rem;
+    font-weight: 700;
+    box-shadow:
+      0 12px 32px -12px color-mix(in oklab, var(--site-text) 55%, transparent),
+      0 2px 6px color-mix(in oklab, var(--site-text) 18%, transparent);
+  }
+  .order-bar-count {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    background: var(--site-on-primary);
+    color: var(--site-primary);
+    padding-inline: 0.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The basket: a sheet from the bottom on phones, a card in the middle on computers. */
+  .order-sheet {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    margin: auto auto 0;
+    border: 0;
+    border-radius: calc(var(--site-radius) + 0.75rem) calc(var(--site-radius) + 0.75rem) 0 0;
+    background: var(--site-background);
+    color: var(--site-text);
+    padding: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .order-sheet::backdrop {
+    background: color-mix(in oklab, var(--site-text) 45%, transparent);
+  }
+  @media (min-width: 640px) {
+    .order-sheet {
+      max-width: 30rem;
+      margin: auto;
+      border-radius: calc(var(--site-radius) + 0.75rem);
+    }
+  }
+  .order-sheet-body {
+    display: grid;
+    gap: 1.25rem;
+    padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+  }
+  .order-icon-button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+  }
+  .order-icon-button:hover {
+    background: var(--site-primary-soft);
+  }
+  .order-lines {
+    display: grid;
+  }
+  .order-lines li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--site-line);
+    padding-block: 0.6rem;
+  }
+  .order-total {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-family: var(--site-font-heading);
+    font-size: 1.375rem;
+    font-weight: 700;
+  }
+  .order-choice {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    border: 1px solid var(--site-line);
+    border-radius: 999px;
+    padding: 0.25rem;
+  }
+  .order-choice label {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    border-radius: 999px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .order-choice input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .order-choice label:has(input:checked) {
+    background: var(--site-primary);
+    color: var(--site-on-primary);
+  }
+  .order-choice label:has(input:focus-visible) {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 2px;
+  }
+  .order-field {
+    display: grid;
+    gap: 0.35rem;
+    font-weight: 600;
+  }
+  .order-field input,
+  .order-field textarea {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--site-line);
+    border-radius: var(--site-radius);
+    background: var(--site-surface);
+    padding: 0.6rem 0.8rem;
+    font-weight: 400;
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .order-bar-button {
+    animation: order-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .order-sheet[open] {
+    animation: order-sheet-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes order-in {
+  from {
+    transform: translateY(120%);
+  }
+}
+@keyframes order-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
