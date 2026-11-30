@@ -248,6 +248,10 @@ export interface CardDetail {
   facts?: { label: Text; value: Text }[];
   /** The story in 1 to 6 parts: "The brief", "What we did", "The result"; each may have a photo. */
   blocks?: { heading?: Text; body: Text; image?: Image }[];
+  /** 2 to 4 results in big numbers, only ones the owner gave: { value: "2×", label: "enquiries in two months" }. */
+  results?: { value: Text; label: Text }[];
+  /** What the client said about it, in their words (never invented). */
+  quote?: { text: Text; name?: Text; role?: Text };
   /** More photos (up to 12), shown as a gallery that opens large. */
   photos?: Image[];
   /** The main action on the page ("Visit the live site", "Book this room"); defaults to the card's action. */

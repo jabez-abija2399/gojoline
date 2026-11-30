@@ -55,6 +55,8 @@ const cardDetail = z
     intro: text.optional(),
     facts: z.array(z.object({ label: text, value: text }).strict()).max(6).optional(),
     blocks: z.array(z.object({ heading: text.optional(), body: text, image: image.optional() }).strict()).min(1).max(6).optional(),
+    results: z.array(z.object({ value: text, label: text }).strict()).min(2).max(4).optional(),
+    quote: z.object({ text, name: text.optional(), role: text.optional() }).strict().optional(),
     photos: z.array(image).max(12).optional(),
     link: link.optional(),
   })
