@@ -1,4 +1,5 @@
 import "server-only";
+import { applyLook, type LookId } from "@/lib/template/looks";
 import { reportError } from "@/lib/observability/report";
 import { randomUUID } from "node:crypto";
 import { keywordCheck } from "@/lib/safety/keywords";
@@ -354,6 +355,32 @@ export async function restoreVersion(deps: BuilderDeps, input: { ownerId: string
     const project = await deps.store.getProject(input.ownerId, input.projectId);
     if (project) refreshCardSoon(deps, input.ownerId, project);
     return restored;
+  } finally {
+    await deps.lock.release(`project:${input.projectId}`, token);
+  }
+}
+
+/**
+ * A new look in one tap (no AI, no changes used): the latest version with another theme, built
+ * like any change and saved as a new version, so Undo and Versions work as usual.
+ */
+export async function applySiteLook(deps: BuilderDeps, input: { ownerId: string; projectId: string; look: LookId; keepColours: boolean }) {
+  // The lock first: a change finishing meanwhile is in the version the look builds on, never lost.
+  const token = await deps.lock.acquire(`project:${input.projectId}`, LOCK_TTL_MS);
+  if (!token) return { ok: false as const, error: "busy" as const };
+  try {
+    const latest = await deps.store.latestVersion(input.ownerId, input.projectId);
+    if (!latest) return { ok: false as const, error: "no_version" as const };
+    const next = applyLook(latest.files["src/site.json"] ?? "", input.look, input.keepColours);
+    if (!next.ok) return { ok: false as const, error: next.error };
+    const files = { ...latest.files, "src/site.json": next.siteJson };
+    const sandbox = await deps.sandboxes.open(input.projectId, files);
+    const build = await sandbox.runBuild();
+    if (!build.ok) return { ok: false as const, error: "build_failed" as const };
+    const version = await deps.store.addVersion(input.ownerId, { projectId: input.projectId, summary: `look:${input.look}`, files: await sandbox.snapshotFiles() });
+    const project = await deps.store.getProject(input.ownerId, input.projectId);
+    if (project) refreshCardSoon(deps, input.ownerId, project);
+    return { ok: true as const, version, ownColours: next.ownColours };
   } finally {
     await deps.lock.release(`project:${input.projectId}`, token);
   }

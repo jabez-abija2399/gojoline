@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, CheckCircle2, Eye, FileText, ImagePlus, Loader2, PartyPopper, Sparkles, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowUp, CheckCircle2, Eye, FileText, ImagePlus, Palette, Loader2, PartyPopper, Sparkles, Undo2 } from "lucide-react";
 import { ChatMarkdown } from "@/components/chat/markdown";
 import { format } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n";
@@ -44,6 +44,8 @@ interface Props {
   onSeeSite: () => void;
   /** Open the Photos view. */
   onPhotos: () => void;
+  /** Open the look picker (another style in one tap, no AI). */
+  onLooks?: () => void;
   draft: string;
   onDraft: (text: string) => void;
   /** Changes when something else filled the message box and it should take focus. */
@@ -70,7 +72,7 @@ const IDEAS = ["cafe", "shop", "clinic", "personal"] as const;
 const NEXT = ["contact", "orders", "colours", "prices", "language"] as const;
 const chip = "min-h-11 shrink-0 whitespace-nowrap rounded-full border border-line bg-white px-3.5 text-sm font-medium lg:min-h-9 text-ink transition-colors hover:border-faint hover:bg-sunken";
 
-export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend }: Props) {
+export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend }: Props) {
   const [undoing, setUndoing] = useState(false);
   const [attach, setAttach] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
   const listRef = useRef<HTMLDivElement>(null);
@@ -227,6 +229,14 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
                 </button>
               </li>
             ))}
+            {onLooks && (
+              <li className="shrink-0">
+                <button type="button" onClick={onLooks} className={`${chip} inline-flex items-center gap-2`}>
+                  <Palette aria-hidden="true" className="size-4" />
+                  {t.lookTitle}
+                </button>
+              </li>
+            )}
             <li className="shrink-0">
               <button type="button" onClick={onPhotos} className={`${chip} inline-flex items-center gap-2`}>
                 <ImagePlus aria-hidden="true" className="size-4" />

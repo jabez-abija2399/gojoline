@@ -29,6 +29,7 @@ function usageNote(t: Messages["builder"], charged: number, left: number, firstB
   return format(charged === 1 ? t.usedOne : t.usedMany, { n: charged, left });
 }
 import type { UiVersion } from "./versions-panel";
+import { LooksDialog, type LookApplied } from "./looks-dialog";
 import { replyText } from "./reply-text";
 
 // Opened now and then, not on every visit: their code loads the first time they are shown.
@@ -389,6 +390,25 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
 
   // The version shown before the newest one: what "Undo this change" goes back to.
   const previous = versions.length > 1 && versions[0]?.number === current ? versions[1]!.number : null;
+  const [looksOpen, setLooksOpen] = useState(false);
+  // The latest showTab for callbacks that shouldn't change every render.
+  const showTabRef = useRef(showTab);
+  showTabRef.current = showTab;
+  /** A look applied from the picker: a new version like any change, said in the chat. */
+  const lookApplied = useCallback(
+    (data: { versions: unknown; version: { number: number } }, info: LookApplied) => {
+      setVersions((data.versions as UiVersion[]).map((v) => ({ ...v, createdAt: String(v.createdAt) })));
+      setCurrent(data.version.number);
+      setReloadKey((k) => k + 1);
+      const colours = info.keepColours ? ` ${info.ownColours ? t.lookOwnColours : t.lookSwapped}` : "";
+      addAssistant(`${format(t.lookApplied, { name: info.name })}${colours}`, { versionNumber: data.version.number });
+      // Phones: straight to the site in its new look; on a computer the preview is already beside the chat.
+      if (window.matchMedia("(max-width: 1023px)").matches) showTabRef.current("preview");
+      else setFocusChat((k) => k + 1);
+    },
+    [t, addAssistant],
+  );
+
   const undo = useCallback(async () => {
     if (previous === null) return;
     if (!(await restore(previous).catch(() => false))) addAssistant(t.versionRestoreFailed, { tone: "error" });
@@ -430,6 +450,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       celebrate={celebrate && !liveUrl}
       onSeeSite={() => showTab("preview")}
       onPhotos={() => showSide("photos")}
+      onLooks={paused ? undefined : () => setLooksOpen(true)}
       draft={draft}
       onDraft={setDraft}
       focusKey={focusChat}
@@ -492,6 +513,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       >
         {({ status, button }) => <TopBar locale={locale} projectId={projectId} text={chrome} siteName={name} status={status} publish={button} />}
       </PublishBar>
+      <LooksDialog t={t} locale={locale} projectId={projectId} open={looksOpen} onClose={() => setLooksOpen(false)} onApplied={lookApplied} />
       <main id="main" className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <h1 className="sr-only">{name || t.untitled}</h1>
         <TabList
