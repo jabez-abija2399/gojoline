@@ -1,3 +1,4 @@
+import { reportError } from "@/lib/observability/report";
 import type { LLMProvider } from "@/lib/providers/llm/types";
 import type { UsageLogger } from "@/lib/providers/llm/usage-log";
 
@@ -9,11 +10,31 @@ export interface CvReader {
   read(pdf: Buffer, ctx: { userId: string; projectId: string }): Promise<CvResult>;
 }
 
-export type CvResult = { ok: true; notes: string } | { ok: false; reason: "unreadable" | "not_cv" | "failed" };
+export type CvResult = { ok: true; notes: string } | { ok: false; reason: "unreadable" | "not_cv" | "too_long" | "failed" };
 
 /** The notes fill the chat box (4000 characters) with room for the opening line. */
 export const MAX_NOTES = 3600;
-export const MAX_PDF_BYTES = 5 * 1024 * 1024;
+/** CVs are small: 2 MB and 8 pages keep every read to a fraction of a cent (pages are read as text and image). */
+export const MAX_PDF_BYTES = 2 * 1024 * 1024;
+export const MAX_PDF_PAGES = 8;
+
+/** Pages a PDF says it has (`/Type /Page` objects, not `/Pages`); compressed ones may hide, the size cap still holds. */
+export function pdfPages(bytes: Uint8Array): number {
+  return Buffer.from(bytes).toString("latin1").match(/\/Type\s*\/Page(?![s\w])/g)?.length ?? 0;
+}
+
+/** Links a CV's notes may keep: the person's own profiles. Any other web address is dropped. */
+const OWN_LINK_HOSTS = ["linkedin.com", "github.com", "gitlab.com", "t.me", "behance.net", "dribbble.com", "medium.com", "youtube.com", "instagram.com", "tiktok.com", "facebook.com"];
+
+export function keepOwnLinks(notes: string): string {
+  return notes.replace(/(?<![@\w.])(?:https?:\/\/)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s)]*)?/gi, (match, host: string) => {
+    const h = host.toLowerCase();
+    if (!/[./]/.test(match) || /^\d+(\.\d+)*$/.test(h)) return match;
+    // A bare word with a dot and no path ("Node.js", "Next.js") is not a link.
+    if (!/^https?:/i.test(match) && !match.includes("/") && !/\.(com|org|net|et|io|dev|me|app|info|co)$/i.test(h)) return match;
+    return OWN_LINK_HOSTS.some((o) => h === o || h.endsWith(`.${o}`)) ? match : "";
+  });
+}
 
 /** A real PDF starts with "%PDF-". */
 export function looksLikePdf(bytes: Uint8Array): boolean {
@@ -37,6 +58,7 @@ export class LLMCvReader implements CvReader {
 
   async read(pdf: Buffer, ctx: { userId: string; projectId: string }): Promise<CvResult> {
     if (!looksLikePdf(pdf)) return { ok: false, reason: "unreadable" };
+    if (pdfPages(pdf) > MAX_PDF_PAGES) return { ok: false, reason: "too_long" };
     try {
       const res = await this.llm.complete({
         model: this.model,
@@ -62,8 +84,10 @@ export class LLMCvReader implements CvReader {
       const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
       if (!text) return { ok: false, reason: "unreadable" };
       if (/^NOT_A_CV\b/.test(text)) return { ok: false, reason: "not_cv" };
-      return { ok: true, notes: text.slice(0, MAX_NOTES) };
-    } catch {
+      return { ok: true, notes: keepOwnLinks(text).slice(0, MAX_NOTES) };
+    } catch (error) {
+      // Never the document itself: only that reading failed (an outage, a wrong model, abuse).
+      reportError("cv read failed", error instanceof Error ? new Error(error.name) : new Error("unknown"), { projectId: ctx.projectId });
       return { ok: false, reason: "failed" };
     }
   }

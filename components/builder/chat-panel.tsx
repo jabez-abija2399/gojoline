@@ -127,7 +127,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={listRef} role="log" tabIndex={0} aria-label={t.tabChat} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4" aria-live="polite" aria-relevant="additions">
+      <div ref={listRef} role="log" tabIndex={0} aria-label={t.tabChat} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4" aria-live={fresh ? "off" : "polite"} aria-relevant="additions">
         {fresh ? (
           <div className="m-auto flex w-full max-w-sm flex-col items-center gap-3 py-4 text-center">
             <Image src="/brand/mark.svg" alt="" width={56} height={56} className="size-12 sm:size-14" />
@@ -450,18 +450,18 @@ function Confetti() {
 /** A personal site from a CV: the notes it gives land in the message box, to check and send. */
 function CvCard({ t, onCv, onNotes }: { t: Messages["builder"]; onCv: (file: File) => Promise<{ notes: string } | { error: string }>; onNotes: (notes: string) => void }) {
   const [state, setState] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
-  const errors: Record<string, string> = { too_large: t.cvTooLarge, not_pdf: t.cvUnreadable, unreadable: t.cvUnreadable, not_cv: t.cvNotCv, rate: t.cvRate, failed: t.cvFailed, unavailable: t.cvFailed };
+  const errors: Record<string, string> = { too_large: t.cvTooLarge, too_long: t.cvTooLong, not_pdf: t.cvUnreadable, unreadable: t.cvUnreadable, not_cv: t.cvNotCv, rate: t.cvRate, failed: t.cvFailed, unavailable: t.cvFailed };
   return (
-    <div className="mt-3 flex w-full flex-col items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-4">
+    <div aria-busy={state.busy} className="mt-1 flex w-full flex-col items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-3">
       <p className="text-sm font-medium">{t.cvTitle}</p>
-      <label className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-faint hover:bg-sunken has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-link lg:min-h-9 ${state.busy ? "opacity-60" : ""}`}>
+      <label className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-faint hover:bg-sunken has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-link lg:min-h-9 ${state.busy ? "cursor-default opacity-60" : ""}`}>
         {state.busy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <FileText aria-hidden="true" className="size-4" />}
-        {state.busy ? t.cvReading : t.cvButton}
+        {t.cvButton}
         <input
           type="file"
           accept="application/pdf,.pdf"
           className="sr-only"
-          aria-disabled={state.busy}
+          disabled={state.busy}
           onChange={async (e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
@@ -475,11 +475,11 @@ function CvCard({ t, onCv, onNotes }: { t: Messages["builder"]; onCv: (file: Fil
           }}
         />
       </label>
-      <p role="status" className="text-sm text-ink-muted">
+      <p role="status" className="text-sm text-ink-muted empty:hidden">
         {state.busy ? t.cvReading : (state.note ?? "")}
       </p>
       {state.error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-destructive">
           {state.error}
         </p>
       )}

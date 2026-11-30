@@ -32,3 +32,28 @@ describe("LLMCvReader", () => {
     expect(await new LLMCvReader(llm, new MemoryUsageLogger()).read(pdf, ctx)).toEqual({ ok: false, reason: "not_cv" });
   });
 });
+
+describe("CV limits and links", () => {
+  it("counts pages, not the page tree", async () => {
+    const { pdfPages } = await import("./reader");
+    expect(pdfPages(Buffer.from("%PDF-1.4 << /Type /Pages /Count 2 >> << /Type /Page >> << /Type/Page >>"))).toBe(2);
+  });
+
+  it("refuses a long PDF before calling the model", async () => {
+    const llm = new FakeLLMProvider([]);
+    const many = Buffer.from(`%PDF-1.4 ${"<< /Type /Page >> ".repeat(9)}`);
+    expect(await new LLMCvReader(llm, new MemoryUsageLogger()).read(many, ctx)).toEqual({ ok: false, reason: "too_long" });
+    expect(llm.requests).toHaveLength(0);
+  });
+
+  it("keeps the person's own profiles and drops other links", async () => {
+    const { keepOwnLinks } = await import("./reader");
+    const out = keepOwnLinks("Contact: abebe@example.com, github.com/abebe, https://www.linkedin.com/in/abebe\nSee http://evil.example/x and win.com\nSkills: Node.js, Next.js");
+    expect(out).toContain("abebe@example.com");
+    expect(out).toContain("github.com/abebe");
+    expect(out).toContain("https://www.linkedin.com/in/abebe");
+    expect(out).not.toContain("evil.example");
+    expect(out).not.toContain("win.com");
+    expect(out).toContain("Node.js, Next.js");
+  });
+});

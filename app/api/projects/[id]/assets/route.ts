@@ -18,7 +18,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/projects/[i
   if (!r.ok) return r.response;
   const assets = services().builder?.assets;
   if (!assets) return json(503, { error: "unavailable" });
-  const length = Number(request.headers.get("content-length") ?? 0);
+  // A length is required, so a chunked body can't be buffered before its size is known.
+  const length = Number(request.headers.get("content-length") ?? NaN);
+  if (!Number.isFinite(length)) return json(411, { error: "length_required" });
   if (length > MAX_UPLOAD_BYTES + 100_000) return json(413, { error: "too_large" });
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
