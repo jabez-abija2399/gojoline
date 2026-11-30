@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth/session";
 import { looksSignedIn } from "@/lib/auth/signed-in";
@@ -87,33 +88,50 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
             saved: b.versionSaved.replace("{n}", "1"),
           }}
         />
-        <Proof t={t.landing} locale={lang} cafeName={{ en: cafe.en?.name ?? "", am: cafe.am?.name ?? "" }} />
-        <Marquee title={t.landing.marquee.title} names={t.builder.templates} pause={t.landing.marquee.pause} />
-        <Steps t={t.landing} prompt={t.landing.demo.prompts.cafe} buildTitle={b.tlTitle} buildSteps={[b.tlUnderstand, b.tlWriting, b.tlChecking, b.tlReady]} bot={bot} site={{ name: stageSites[0]?.name ?? "", shot: stageSites[0]?.shot ?? { src: "", width: 1, height: 1 } }} address={exampleAddress} languages={`${b.langEn} · ${b.langAm}`} />
-        <Watch t={t.landing.watch} g={t.guide.video} locale={lang} />
-        <Features
-          title={f.title}
-          eyebrow={t.landing.eyebrows.features}
-          items={(["language", "forms", "edits", "birr", "domain", "safe"] as const).map((key) => ({ key, title: f[key].title, body: f[key].body }))}
-          m={{
-            sample,
-            langNames: f.language.names,
-            noteTitle: t.landing.telegram.title,
-            noteBody: t.landing.telegram.body,
-            bot,
-            ask: b.next.prices.label,
-            saved: b.versionSaved.replace("{n}", "2"),
-            plan: t.billing.plans.starter,
-            price: `${new Intl.NumberFormat("en-US").format(prices.starter_month / 100)} ${t.landing.pricing.birr} ${t.landing.pricing.perMonth}`,
-            address: exampleAddress,
-            checking: b.tlChecking,
-            ready: b.tlReady,
-          }}
-        />
-        <Faq t={t.landing.faq} eyebrow={t.landing.eyebrows.faq} />
-        <FinalCta t={t.landing.final} locale={lang} eyebrow={t.landing.eyebrows.final} templates={t.landing.nav.templates} />
+        {/* Each section below the first screen hydrates on its own: short tasks, not one long one. */}
+        <Suspense>
+          <Proof t={t.landing} locale={lang} cafeName={{ en: cafe.en?.name ?? "", am: cafe.am?.name ?? "" }} />
+        </Suspense>
+        <Suspense>
+          <Marquee title={t.landing.marquee.title} names={t.builder.templates} pause={t.landing.marquee.pause} />
+        </Suspense>
+        <Suspense>
+          <Steps t={t.landing} prompt={t.landing.demo.prompts.cafe} buildTitle={b.tlTitle} buildSteps={[b.tlUnderstand, b.tlWriting, b.tlChecking, b.tlReady]} bot={bot} site={{ name: stageSites[0]?.name ?? "", shot: stageSites[0]?.shot ?? { src: "", width: 1, height: 1 } }} address={exampleAddress} languages={`${b.langEn} · ${b.langAm}`} />
+        </Suspense>
+        <Suspense>
+          <Watch t={t.landing.watch} g={t.guide.video} locale={lang} />
+        </Suspense>
+        <Suspense>
+          <Features
+            title={f.title}
+            eyebrow={t.landing.eyebrows.features}
+            items={(["language", "forms", "edits", "birr", "domain", "safe"] as const).map((key) => ({ key, title: f[key].title, body: f[key].body }))}
+            m={{
+              sample,
+              langNames: f.language.names,
+              noteTitle: t.landing.telegram.title,
+              noteBody: t.landing.telegram.body,
+              bot,
+              ask: b.next.prices.label,
+              saved: b.versionSaved.replace("{n}", "2"),
+              plan: t.billing.plans.starter,
+              price: `${new Intl.NumberFormat("en-US").format(prices.starter_month / 100)} ${t.landing.pricing.birr} ${t.landing.pricing.perMonth}`,
+              address: exampleAddress,
+              checking: b.tlChecking,
+              ready: b.tlReady,
+            }}
+          />
+        </Suspense>
+        <Suspense>
+          <Faq t={t.landing.faq} eyebrow={t.landing.eyebrows.faq} />
+        </Suspense>
+        <Suspense>
+          <FinalCta t={t.landing.final} locale={lang} eyebrow={t.landing.eyebrows.final} templates={t.landing.nav.templates} />
+        </Suspense>
       </main>
-      <SiteFooter locale={lang} t={t} />
+      <Suspense>
+        <SiteFooter locale={lang} t={t} />
+      </Suspense>
     </>
   );
 }
