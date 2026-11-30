@@ -17,7 +17,7 @@ import { siteSchema } from "@/templates/site/src/lib/schema";
 const key = process.env.SAYSITE_ANTHROPIC_API_KEY;
 const CAFE = readFileSync(new URL("../templates/site/presets/cafe.json", import.meta.url), "utf8");
 
-type Site = { pages: { path: string; sections: { type: string; limit?: number; items?: { date: string; title: { en?: string } }[] }[] }[] };
+type Site = { pages: { path: string; sections: { type: string; limit?: number; from?: string; items?: { date: string; title: { en?: string } }[] }[] }[] };
 const posts = (site: Site) => site.pages.flatMap((p) => p.sections.filter((s) => s.type === "posts").map((s) => ({ path: p.path, ...s })));
 
 describe.skipIf(!key)("news posts", () => {
@@ -38,15 +38,17 @@ describe.skipIf(!key)("news posts", () => {
 
     const first = await say("Post news: we now serve fresh avocado juice, 120 birr.");
     const lists = posts(first);
-    console.log(JSON.stringify(lists.map((l) => ({ path: l.path, limit: l.limit, items: l.items?.map((i) => `${i.date} ${i.title.en}`) }))));
+    console.log(JSON.stringify(lists.map((l) => ({ path: l.path, limit: l.limit, from: l.from, items: l.items?.map((i) => `${i.date} ${i.title.en}`) }))));
     expect(lists.some((l) => l.path === "/news")).toBe(true);
-    expect(lists.some((l) => l.path === "/" && l.limit)).toBe(true);
-    expect(lists[0]!.items![0]!.date).toBe(today());
+    // The home teaser shows the news page's posts: each post is written once.
+    expect(lists.some((l) => l.path === "/" && l.from === "/news" && !l.items)).toBe(true);
+    expect(lists.find((l) => l.path === "/news")!.items![0]!.date).toBe(today());
 
     const second = await say("Post news: we are open on Christmas day from 7 am.");
     const news = posts(second).find((l) => l.path === "/news")!;
     console.log(JSON.stringify(news.items?.map((i) => `${i.date} ${i.title.en}`)));
     expect(news.items!.length).toBe(2);
+    expect(posts(second).filter((l) => l.items).length).toBe(1);
     expect(news.items![0]!.title.en).toMatch(/Christmas|Genna|open/i);
   });
 });
