@@ -1,0 +1,93 @@
+import type { OrderAction, OrderActor, OrderStatus } from "./status";
+
+/** One line as ordered: the item's key and its name and price from the published catalogue at that moment. */
+export interface OrderLine {
+  key: string;
+  name: { en?: string; am?: string };
+  unitMinor: number;
+  qty: number;
+}
+
+export type PayMethod = "telebirr" | "cbe" | "other";
+export type DeliveryMethod = "pickup" | "delivery";
+
+/** What the customer gives (personal fields: visible to the owner only, cleared after the retention period). */
+export interface OrderContact {
+  method: DeliveryMethod;
+  name: string;
+  phone: string;
+  address: string | null;
+  note: string | null;
+}
+
+export interface OrderEvent {
+  at: Date;
+  actor: OrderActor;
+  /** "placed", or the action taken. */
+  kind: "placed" | OrderAction;
+  from: OrderStatus | null;
+  to: OrderStatus;
+}
+
+/** The owner's view: everything, personal fields included (null once anonymised). */
+export interface Order {
+  id: string;
+  projectId: string;
+  seq: number;
+  number: string;
+  status: OrderStatus;
+  lines: OrderLine[];
+  currency: string;
+  totalMinor: number;
+  lang: "en" | "am" | null;
+  method: DeliveryMethod;
+  name: string | null;
+  phone: string | null;
+  address: string | null;
+  note: string | null;
+  txRef: string | null;
+  txMethod: PayMethod | null;
+  createdAt: Date;
+  claimedAt: Date | null;
+  confirmedAt: Date | null;
+  paidAt: Date | null;
+  readyAt: Date | null;
+  deliveredAt: Date | null;
+  cancelledAt: Date | null;
+  anonymisedAt: Date | null;
+}
+
+export interface PlaceOrder {
+  projectId: string;
+  tokenHash: string;
+  lines: OrderLine[];
+  currency: string;
+  totalMinor: number;
+  lang: "en" | "am" | null;
+  contact: OrderContact;
+}
+
+export type ChangeResult = { ok: true; order: Order } | { ok: false; error: "not_found" | "not_allowed" | "wrong_status"; status?: OrderStatus };
+
+/**
+ * Orders per site. Owner calls are scoped by owner and project (through `projects.owner_id`);
+ * public calls need the order's token hash as well as its project and number.
+ */
+export interface OrderStore {
+  /** Gives the order the site's next number in the same statement (no two orders share one). */
+  place(input: PlaceOrder): Promise<Order>;
+  /** The order behind a tracking link, or null (wrong number or token look the same). */
+  byToken(projectId: string, seq: number, tokenHash: string): Promise<Order | null>;
+  /** The customer's claim of a transfer (status machine applied in the statement). */
+  claim(projectId: string, seq: number, tokenHash: string, ref: string, method: PayMethod): Promise<ChangeResult>;
+  list(ownerId: string, projectId: string, opts?: { statuses?: readonly OrderStatus[]; limit?: number }): Promise<Order[]>;
+  get(ownerId: string, projectId: string, seq: number): Promise<{ order: Order; events: OrderEvent[] } | null>;
+  /** The owner's confirm / ready / deliver / cancel. */
+  act(ownerId: string, projectId: string, seq: number, action: OrderAction): Promise<ChangeResult>;
+  /** An order number across the owner's sites (the bot): the sites that have it. */
+  findProjects(ownerId: string, seq: number): Promise<string[]>;
+  /** How many orders wait for the owner (new or payment to check). */
+  waiting(ownerId: string, projectId: string): Promise<number>;
+  /** Clears personal fields of orders placed before `before`; returns how many. */
+  anonymise(before: Date, limit?: number): Promise<number>;
+}

@@ -290,6 +290,78 @@ export const soldOutItems = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.itemKey] })],
 );
 
+/**
+ * Orders from a published site's basket (lib/orders). No owner column: owner access goes through
+ * `projects.owner_id`. `seq` is the site's own running number ("A-0042"), taken from
+ * `order_counters` in the same statement that inserts the order. The tracking link's secret is
+ * stored only as a SHA-256 hash. Name, phone, address, note and transaction reference are cleared
+ * 180 days after the order (`anonymised_at`); lines and totals stay for the owner's books.
+ */
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    status: text("status", { enum: ["placed", "payment_claimed", "confirmed", "paid", "ready", "delivered", "cancelled"] }).notNull().default("placed"),
+    /** [{ key, name: { en?, am? }, unitMinor, qty }]: names and prices from the published catalogue when ordered. */
+    lines: jsonb("lines").$type<{ key: string; name: { en?: string; am?: string }; unitMinor: number; qty: number }[]>().notNull(),
+    currency: text("currency").notNull(),
+    totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+    lang: text("lang"),
+    method: text("method", { enum: ["pickup", "delivery"] }).notNull(),
+    customerName: text("customer_name"),
+    customerPhone: text("customer_phone"),
+    address: text("address"),
+    note: text("note"),
+    txRef: text("tx_ref"),
+    txMethod: text("tx_method", { enum: ["telebirr", "cbe", "other"] }),
+    createdAt: createdAt(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    /** Reserved for a payment provider's verified webhook (Chapa, postponed); never set by a customer. */
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    anonymisedAt: timestamp("anonymised_at", { withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("orders_project_seq_uq").on(t.projectId, t.seq),
+    index("orders_project_created_idx").on(t.projectId, t.createdAt),
+    index("orders_retention_idx").on(t.createdAt).where(sql`${t.anonymisedAt} is null`),
+  ],
+);
+
+/** Each site's last order number (one row per site; bumped in the statement that inserts the order). */
+export const orderCounters = pgTable("order_counters", {
+  projectId: uuid("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  last: integer("last").notNull(),
+});
+
+/** What happened to an order and who did it (audit trail; no personal data). */
+export const orderEvents = pgTable(
+  "order_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    actor: text("actor", { enum: ["customer", "owner", "provider"] }).notNull(),
+    kind: text("kind").notNull(),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_events_order_idx").on(t.orderId, t.createdAt)],
+);
+
 /** Visits per site per Addis Ababa day, rolled up from Redis (no IPs, no visitor ids). */
 export const siteVisitsDaily = pgTable(
   "site_visits_daily",

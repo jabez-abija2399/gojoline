@@ -23,6 +23,17 @@ export interface OrderDetails {
 export const MAX_QTY = 99;
 export const MAX_LINES = 40;
 
+/**
+ * Locked: the order tracking page of a site that takes orders ("/track-order", "/am/track-order").
+ * The order number and its secret travel in the link's #fragment, which browsers never send to the
+ * host (so they stay out of its logs): "#n=A-0042&t=<secret>".
+ */
+export const TRACK_PATH = "/track-order";
+
+export function trackFragment(number: string, token: string): string {
+  return `#n=${encodeURIComponent(number)}&t=${encodeURIComponent(token)}`;
+}
+
 export type OrderAction =
   | { type: "add"; line: Omit<OrderLine, "qty"> }
   | { type: "set"; key: string; qty: number }

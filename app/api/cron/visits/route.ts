@@ -7,6 +7,7 @@ import { RETENTION_DAYS } from "@/lib/feedback/types";
 import { getDb } from "@/lib/db/client";
 import { emailSender } from "@/lib/providers/notify/pick";
 import { DbNudgeStore, sendPublishNudges } from "@/lib/nudges/publish";
+import { anonymiseOldOrders } from "@/lib/orders/retention";
 
 export const maxDuration = 60;
 
@@ -16,6 +17,7 @@ export const maxDuration = 60;
  * dashboard also tops up recent days when it reads them, so a missed run loses nothing.
  * A second, separate step clears feedback screenshots older than 90 days (the text stays). A third
  * sends owners whose site is built but never published one reminder email (each owner once, ever).
+ * A fourth clears customers' personal details from orders older than 180 days.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -24,7 +26,7 @@ export async function GET(request: Request) {
   if (!secret || given.length !== want.length || !timingSafeEqual(given, want)) return new Response(null, { status: 401 });
   const svc = services();
   const now = Date.now();
-  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number } = { ok: true };
+  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number } = { ok: true };
   try {
     let sites = 0;
     for (const back of [1, 2]) sites += await rollupDay(svc.visits, addisDay(now - back * 86_400_000));
@@ -46,6 +48,12 @@ export async function GET(request: Request) {
     if (db && appUrl) out.reminders = await sendPublishNudges({ store: new DbNudgeStore(db), email: emailSender(), appUrl }, new Date(now));
   } catch (e) {
     reportError("publish reminders failed", e);
+    out.ok = false;
+  }
+  try {
+    out.ordersAnonymised = await anonymiseOldOrders(svc.orders, now);
+  } catch (e) {
+    reportError("order retention failed", e);
     out.ok = false;
   }
   return Response.json(out, { status: out.ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });
