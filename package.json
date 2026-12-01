@@ -17,7 +17,8 @@
     "brand:sync": "node scripts/sync-brand.mjs",
     "evals": "vitest run --config vitest.evals.config.mts --silent=false",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "registry:build": "shadcn build -o public/registry"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
