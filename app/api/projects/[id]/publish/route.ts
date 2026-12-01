@@ -77,6 +77,7 @@ function answer(id: string, outcome: PublishOutcome): { status: number; body: Re
   }
   if (outcome.issues) console.warn("publish blocked by scan", id, outcome.issues.map((i) => `${i.rule}:${i.file}`).join(","));
   // Review markup: the owner is told the page and section it is in (no other scan detail).
-  const at = outcome.error === "review_markup" ? outcome.issues?.[0] : undefined;
+  // Two sections sharing an anchor: the page and the name.
+  const at = outcome.error === "review_markup" ? outcome.issues?.[0] : outcome.where;
   return { status: outcome.error === "not_found" ? 404 : outcome.error === "failed" ? 502 : 409, body: { error: outcome.error, ...(at ? { where: { page: at.page ?? "/", ...(at.section ? { section: at.section.slice(0, 60) } : {}) } } : {}) } };
 }

@@ -96,6 +96,13 @@ describe("publishing a site with customer reviews", () => {
     expect(!r.ok && r.issues?.map((i) => [i.rule, i.page])).toEqual([["review-markup", "/more"]]);
   });
 
+  it("refuses two sections with the same anchor before building, saying the page and the name (not a build failure)", async () => {
+    const id = await site([{ ...testimonials, id: "reviews" }, reviewsSection]);
+    const r = await publishSite(deps, alice, id, "selam");
+    expect(r).toMatchObject({ ok: false, error: "anchors", where: { page: "/", section: "reviews" } });
+    expect(envs).toHaveLength(0);
+  });
+
   it("bakes approved reviews, and the average counts the ratings of hidden reviews too (not deleted or waiting ones)", async () => {
     const id = await site([reviewsSection]);
     for (const [t, rating] of [["One", 5], ["Two", 5], ["Three", 5], ["Four", 1]] as const) await review(id, t, true, rating);
@@ -150,8 +157,19 @@ describe("review markup check (fails closed)", () => {
       `<meta property="rating" content="5">`,
       `<span property="og:title">x</span>`,
       `<div title="a>b" itemprop="review">x</div>`,
+      // Comments that end at once ("<!-->", "<!--->"): what follows is markup.
+      `<!--><div itemprop="review">x</div>`,
+      `<!---><div itemprop="review">x</div>`,
+      // Inside svg and math, title and style are ordinary elements: their contents are markup.
+      `<svg><title><script type=application/ld+json>{"@type":"Review"}</script></title></svg>`,
+      `<svg><style><div itemprop="review">x</div></style></svg>`,
+      `<math><style><span itemprop="review">x</span></style></math>`,
     ];
     for (const html of cases) expect(issues(doc("", html)).length, html).toBeGreaterThan(0);
+  });
+
+  it("outside svg, a title's or style's text is never markup", () => {
+    expect(issues(`<!doctype html><html><head><title>itemprop="review" <div itemprop=review></title><style>.a{content:"<div itemprop=review>"}</style></head><body><svg><title>Logo</title></svg><p>after</p></body></html>`)).toEqual([]);
   });
 
   it("says which page and section the markup is in", () => {

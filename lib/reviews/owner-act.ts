@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MAX_REPLY } from "@/templates/site/src/lib/reviews";
 import { ownerReviewJson } from "./owner";
 import { MARKUP_WORDS } from "./words";
-import type { TakeOffResult } from "./republish";
+import type { TakeOffStart } from "./republish";
 import { REVIEW_ACTIONS } from "./status";
 import type { ReviewStore } from "./types";
 
@@ -17,7 +17,7 @@ export interface OwnerActDeps {
   /** The content checks owners' own words get (keywords, then the AI check when configured). */
   checkText: (texts: string[], ctx: { userId: string; projectId: string }) => Promise<{ ok: boolean }>;
   /** Publishes the live version again (no AI) so a review taken off is gone from the site now (lib/reviews/republish.ts). */
-  takeOff?: (ownerId: string, projectId: string) => Promise<TakeOffResult>;
+  takeOff?: (ownerId: string, projectId: string) => Promise<TakeOffStart>;
   /** The audit trail: every delete is recorded (deleting is for abuse; hiding is the usual way). */
   audit?: (e: { actorId: string; action: string; targetType: string; targetId: string; data?: Record<string, unknown> }) => Promise<void>;
 }
@@ -45,6 +45,8 @@ export async function ownerAct(deps: OwnerActDeps, ownerId: string, projectId: s
   const r = await deps.store.act(ownerId, projectId, seq, action);
   if (!r.ok) return { status: r.error === "not_found" ? 404 : 409, body: { error: r.error, status: r.status ?? null } };
   if (action === "delete") await deps.audit?.({ actorId: ownerId, action: "review.deleted", targetType: "project", targetId: projectId, data: { number: current.number, rating: current.rating, was: current.status } }).catch(() => undefined);
-  const site = current.status === "approved" && action !== "approve" && deps.takeOff ? await deps.takeOff(ownerId, projectId) : undefined;
-  return { status: 200, body: { review: ownerReviewJson(r.review), ...(site ? { site } : {}) } };
+  // An approved review hidden or deleted leaves the live site: the answer says it is on its way (or why not).
+  const off = current.status === "approved" && action !== "approve" && deps.takeOff ? await deps.takeOff(ownerId, projectId) : undefined;
+  const site = off ? { site: off.state, ...(off.since !== undefined ? { since: off.since } : {}), ...(off.where ? { where: off.where } : {}) } : {};
+  return { status: 200, body: { review: ownerReviewJson(r.review), ...site } };
 }

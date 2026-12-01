@@ -632,6 +632,7 @@ export const en = {
       review_pending: "Your special section is waiting for a quick check by Gojoline, usually within a day. Your changes are saved; press Publish again once it's approved.",
       review_rejected: "Gojoline couldn't approve your special section. Ask in the chat to change it or to use a standard section instead, then publish again.",
       review_markup: "Your site has hidden data that tells search engines about reviews or ratings ({where}). Gojoline doesn't publish that, because you choose which reviews show. Ask in the chat to remove it, then publish again.",
+      anchors: "Two sections on the page {page} are both called “{section}”. Ask in the chat to rename one of them, then publish again.",
       whereSection: "the “{section}” section on the page {page}",
       wherePage: "on the page {page}",
       disk_full: "Publishing is paused for a short while on our side (our server needs more room). Your changes are saved and we have been told. Please try again later today.",

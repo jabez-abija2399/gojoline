@@ -7,7 +7,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { format } from "@/lib/i18n/format";
 import { phoneLinks } from "@/lib/dashboard/phone";
 import type { OwnerReviewJson, OwnerReviewList } from "@/lib/reviews/owner";
-import type { TakeOffResult } from "@/lib/reviews/republish";
+import type { TakeOffState } from "@/lib/reviews/republish";
 import { postDates } from "@/templates/site/src/lib/posts";
 import { MAX_REPLY } from "@/templates/site/src/lib/reviews";
 import { Confirm } from "./dialog";
@@ -25,6 +25,9 @@ const chip = "inline-flex min-h-11 shrink-0 items-center rounded-full border px-
 const button = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold aria-disabled:opacity-60";
 const outline = `${button} border border-line bg-white font-medium text-ink hover:bg-sunken`;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** Watching a take-off: how often, and how long before saying it isn't done yet. */
+const POLL_MS = 4000;
+const WATCH_MS = 4 * 60_000;
 
 /**
  * Reviews customers wrote on the live site, waiting ones first: each with its stars, words, name
@@ -106,10 +109,30 @@ export function ReviewsPanel({ t, tp, errors, locale, projectId, initial, live }
     }, 60);
   }
 
-  async function send(number: string, body: { action: Action } | { reply: string }): Promise<{ ok: true; review: OwnerReviewJson; site?: TakeOffResult } | { ok: false; error: string }> {
+  type Sent = { ok: true; review: OwnerReviewJson; site?: TakeOffState; since?: string | null; where?: { page: string; section: string } } | { ok: false; error: string };
+  async function send(number: string, body: { action: Action } | { reply: string }): Promise<Sent> {
     const res = await fetch(`/api/projects/${projectId}/reviews/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-    const data = res ? ((await res.json().catch(() => ({}))) as { review?: OwnerReviewJson; error?: string; site?: TakeOffResult }) : {};
-    return res?.ok && data.review ? { ok: true, review: data.review, site: data.site } : { ok: false, error: data.error ?? "failed" };
+    const data = res ? ((await res.json().catch(() => ({}))) as { review?: OwnerReviewJson; error?: string; site?: TakeOffState; since?: string | null; where?: { page: string; section: string } }) : {};
+    return res?.ok && data.review ? { ok: true, review: data.review, site: data.site, since: data.since, where: data.where } : { ok: false, error: data.error ?? "failed" };
+  }
+
+  /**
+   * The live site is being published again without the review (in the background): watch its
+   * publish time until it is newer than before, then say it's gone; after a few minutes, say it
+   * isn't yet and offer Publish now.
+   */
+  async function watchTakeOff(number: string, since: string | null) {
+    for (let i = 0; i < WATCH_MS / POLL_MS; i++) {
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      const info = await fetch(`/api/projects/${projectId}/publish`)
+        .then((r) => (r.ok ? (r.json() as Promise<{ publishedAt?: string | null }>) : null))
+        .catch(() => null);
+      if (info?.publishedAt && (!since || info.publishedAt > since)) {
+        setNote((n) => (n?.number === number ? { number, text: format(t.removed, { number }) } : n));
+        return;
+      }
+    }
+    setNote((n) => (n?.number === number ? { number, text: format(t.removeFailed, { number }), alert: true, publish: true } : n));
   }
 
   // A deleted review stays as a short line with its note until the list is loaded again.
@@ -117,17 +140,21 @@ export function ReviewsPanel({ t, tp, errors, locale, projectId, initial, live }
 
   async function act(number: string, action: Action) {
     if (busy) return;
-    const before = list.find((x) => x.number === number);
-    // An approved review hidden or deleted leaves the live site now: say so while it happens.
     setBusy(number);
-    setNote(live && before?.status === "approved" && action !== "approve" ?{ number, text: format(t.removing[action], { number }), progress: true } : null);
+    setNote(null);
     const r = await send(number, { action });
     setBusy(null);
     setDeleting(null);
     if (r.ok) {
       replace(r.review);
-      const text = r.site === "done" ? format(t.removed, { number }) : r.site === "failed" ? format(t.removeFailed, { number }) : format(t.saved[action], { number });
-      setNote({ number, text, alert: r.site === "failed", publish: (action === "approve" && live) || r.site === "failed" });
+      // An approved review hidden or deleted leaves the live site: on its way now (watched), or why not.
+      const off = action === "approve" ? undefined : r.site;
+      if ((off === "removing" || off === "queued") && action !== "approve") {
+        setNote({ number, text: format(t.removing[action], { number }), progress: true });
+        void watchTakeOff(number, r.since ?? null);
+      } else if (off === "limited" || off === "unverified" || off === "anchors") {
+        setNote({ number, text: format(t.takeOffRefused[off], { number, page: r.where?.page ?? "/", section: r.where?.section ?? "" }), alert: true, publish: off !== "anchors" });
+      } else setNote({ number, text: format(t.saved[action], { number }), publish: action === "approve" && live });
     } else {
       setNote({ number, text: r.error === "content" ? t.content : r.error === "wrong_status" ? t.changed : t.failed, alert: true });
       if (r.error === "wrong_status") setAttempt((a) => a + 1);

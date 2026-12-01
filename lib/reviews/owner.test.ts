@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryReviewStore } from "./memory-store";
 import { firstReviewPage, ownerReviewList, PAGE_SIZE } from "./owner";
 import { ownerAct } from "./owner-act";
+import type { TakeOffStart } from "./republish";
 
 let store: MemoryReviewStore;
 let clean: boolean;
@@ -87,9 +88,9 @@ describe("the owner's reviews", () => {
 describe("taking an approved review off the live site", () => {
   let takeOffs: string[];
   let audits: { action: string; data?: Record<string, unknown> }[];
-  const withTakeOff = (result: "done" | "failed" | "not_live" = "done") => ({
+  const withTakeOff = (start: TakeOffStart = { state: "removing", since: "2026-12-01T09:00:00.000Z" }) => ({
     ...deps(),
-    takeOff: async (ownerId: string, projectId: string) => (takeOffs.push(`${ownerId}:${projectId}`), result),
+    takeOff: async (ownerId: string, projectId: string) => (takeOffs.push(`${ownerId}:${projectId}`), start),
     audit: async (e: { action: string; data?: Record<string, unknown> }) => void audits.push(e),
   });
   beforeEach(() => {
@@ -97,15 +98,15 @@ describe("taking an approved review off the live site", () => {
     audits = [];
   });
 
-  it("hiding or deleting an approved review publishes the live version again without it, and says how it went", async () => {
+  it("hiding or deleting an approved review starts taking it off the live site, and says so (or why not)", async () => {
     await send();
     await send();
     await store.act("alice", "p1", 1, "approve");
     await store.act("alice", "p1", 2, "approve");
     const hidden = await ownerAct(withTakeOff(), "alice", "p1", 1, { action: "hide" });
-    expect(hidden.body.site).toBe("done");
-    const deleted = await ownerAct(withTakeOff("failed"), "alice", "p1", 2, { action: "delete" });
-    expect(deleted.body.site).toBe("failed");
+    expect(hidden.body).toMatchObject({ site: "removing", since: "2026-12-01T09:00:00.000Z" });
+    const deleted = await ownerAct(withTakeOff({ state: "anchors", where: { page: "/menu", section: "reviews" } }), "alice", "p1", 2, { action: "delete" });
+    expect(deleted.body).toMatchObject({ site: "anchors", where: { page: "/menu", section: "reviews" } });
     expect(takeOffs).toEqual(["alice:p1", "alice:p1"]);
   });
 

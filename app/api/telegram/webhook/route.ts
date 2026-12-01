@@ -44,7 +44,7 @@ export async function POST(request: Request) {
           orders: svc.orders,
           bookings: svc.bookings,
           // Already after the answer: the take-off publish runs within this work.
-          reviews: { store: svc.reviews, checkText: svc.checkText, takeOff: reviewTakeOff({ keepAlive: false }) },
+          reviews: { store: svc.reviews, checkText: svc.checkText, takeOff: reviewTakeOff({ inRequest: false }) },
         },
         update,
       );

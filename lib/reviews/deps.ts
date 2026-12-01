@@ -6,30 +6,34 @@ import { TelegramReviewNotifier } from "@/lib/telegram/reviews";
 import { reviewAlerts } from "./alerts";
 import { republishLive } from "@/lib/publish/service";
 import type { PublicReviewDeps } from "./public";
-import { takeOffSite, type TakeOffResult } from "./republish";
+import { requestTakeOff, type TakeOffDeps, type TakeOffStart } from "./republish";
+import { isUserVerified } from "@/lib/auth/verified";
 
 /**
- * Takes an approved review off the live site now (lib/reviews/republish.ts), or undefined while
- * publishing is unavailable. `keepAlive`: in a request, the work finishes even if the owner leaves
- * (next/server after); the Telegram webhook already runs after its answer.
+ * Starts taking an approved review off the live site (lib/reviews/republish.ts), or undefined while
+ * publishing is unavailable. The publish runs after the answer: in a request through next/server
+ * `after` (`inRequest`); the Telegram webhook already runs after its answer, so there it starts at once.
  */
-export function reviewTakeOff(opts: { keepAlive: boolean }): ((ownerId: string, projectId: string) => Promise<TakeOffResult>) | undefined {
+export function reviewTakeOff(opts: { inRequest: boolean }): ((ownerId: string, projectId: string) => Promise<TakeOffStart>) | undefined {
   const svc = services();
   const publish = svc.publish;
   if (!publish) return undefined;
-  return (ownerId, projectId) => {
-    const run = takeOffSite(
-      {
-        isLive: async (o, p) => (await publish.sites.getByProject(o, p))?.status === "published",
-        republishLive: (o, p) => republishLive(publish, o, p),
-        published: (id) => svc.publicSites.invalidate(id),
-      },
-      ownerId,
-      projectId,
-    );
-    if (opts.keepAlive) after(run.then(() => undefined, () => undefined));
-    return run;
+  const deps: TakeOffDeps = {
+    isVerified: isUserVerified,
+    live: async (o, p) => {
+      const site = await publish.sites.getByProject(o, p);
+      if (site?.status !== "published" || site.publishedVersion == null) return null;
+      const version = await publish.store.getVersion(o, p, site.publishedVersion);
+      return { publishedAt: site.publishedAt ? new Date(site.publishedAt).toISOString() : null, siteJson: version?.files["src/site.json"] };
+    },
+    republishLive: (o, p) => republishLive(publish, o, p),
+    lock: publish.lock,
+    limiter: svc.rateLimiter,
+    schedule: (task) => (opts.inRequest ? after(task) : void task()),
+    report: (message, context) => reportError(message, new Error(message), Object.fromEntries(Object.entries(context).map(([k, v]) => [k, typeof v === "number" ? v : String(v)]))),
+    published: (id) => svc.publicSites.invalidate(id),
   };
+  return (ownerId, projectId) => requestTakeOff(deps, ownerId, projectId);
 }
 
 /** The public review route's dependencies, from the app's services; null while publishing is unavailable. */

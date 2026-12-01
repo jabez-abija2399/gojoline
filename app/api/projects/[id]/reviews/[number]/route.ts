@@ -24,6 +24,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/projects/[i
   const seq = parseReviewNumber(number);
   if (!seq) return json(400, { error: "invalid" });
   const svc = services();
-  const result = await ownerAct({ store: svc.reviews, checkText: svc.checkText, takeOff: reviewTakeOff({ keepAlive: true }), audit: svc.publish?.audit }, r.user.id, id, seq, raw.value);
+  const result = await ownerAct({ store: svc.reviews, checkText: svc.checkText, takeOff: reviewTakeOff({ inRequest: true }), audit: svc.publish?.audit }, r.user.id, id, seq, raw.value);
   return json(result.status, result.body);
 }

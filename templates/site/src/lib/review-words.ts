@@ -17,7 +17,7 @@ export const REVIEW_WORDS = {
     all: "Show all {n} reviews",
     loading: "Loading…",
     trust: "Reviews are from customers; {business} chooses which ones show here.",
-    averageNote: "The average counts every rating customers gave, including reviews not shown.",
+    averageNote: "The average counts the ratings of approved and hidden reviews.",
   },
   am: {
     write: "ግምገማ ይጻፉ",
@@ -30,7 +30,7 @@ export const REVIEW_WORDS = {
     all: "ሁሉንም {n} ግምገማዎች አሳይ",
     loading: "በመጫን ላይ…",
     trust: "ግምገማዎቹ ከደንበኞች የመጡ ናቸው፤ እዚህ የሚታዩትን {business} ይመርጣል።",
-    averageNote: "አማካዩ ደንበኞች የሰጡትን ደረጃ ሁሉ ይቆጥራል፤ ያልታዩ ግምገማዎችንም ጨምሮ።",
+    averageNote: "አማካዩ የጸደቁና የተደበቁ ግምገማዎችን ደረጃዎች ይቆጥራል።",
   },
 } satisfies Record<Lang, Record<string, string>>;
 

@@ -47,6 +47,8 @@ const RAW_TEXT = new Set(["script", "style", "textarea", "title", "xmp", "plaint
 export function htmlTags(html: string): HtmlTag[] {
   const out: HtmlTag[] = [];
   const sections: string[] = [];
+  // How deep inside svg or math (foreign content) the reader is.
+  let foreign = 0;
   const n = html.length;
   const space = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
   let i = 0;
@@ -55,8 +57,14 @@ export function htmlTags(html: string): HtmlTag[] {
     if (lt === -1) break;
     i = lt + 1;
     if (html.startsWith("!--", i)) {
-      const end = html.indexOf("-->", i + 3);
-      i = end === -1 ? n : end + 3;
+      // "<!-->" and "<!--->" end at once; otherwise at the first "-->" (or "--!>").
+      if (html.startsWith(">", i + 3)) i += 4;
+      else if (html.startsWith("->", i + 3)) i += 5;
+      else {
+        const ends = [html.indexOf("-->", i + 3), html.indexOf("--!>", i + 3)].filter((x) => x !== -1);
+        const end = ends.length ? Math.min(...ends) : -1;
+        i = end === -1 ? n : end + (html.startsWith("--!>", end) ? 4 : 3);
+      }
       continue;
     }
     const c = html[i];
@@ -99,14 +107,18 @@ export function htmlTags(html: string): HtmlTag[] {
       }
       attrs.push([attr, decodeEntities(value)]);
     }
+    const selfClosing = html[j - 1] === "/";
     i = j + 1;
     if (closing) {
       if (name === "section") sections.pop();
+      if ((name === "svg" || name === "math") && foreign > 0) foreign--;
       continue;
     }
     const tag: HtmlTag = { name, attrs, index: lt, ...(sections.length ? { section: sections[sections.length - 1] } : {}) };
     if (name === "section") sections.push(attrs.find(([a]) => a === "id")?.[1] ?? "");
-    if (RAW_TEXT.has(name)) {
+    if ((name === "svg" || name === "math") && !selfClosing) foreign++;
+    // Inside svg and math, title and style hold markup like any element (only script stays text).
+    if (RAW_TEXT.has(name) && (foreign === 0 || name === "script")) {
       const end = html.toLowerCase().indexOf(`</${name}`, i);
       tag.text = html.slice(i, end === -1 ? n : end);
       i = end === -1 ? n : end;

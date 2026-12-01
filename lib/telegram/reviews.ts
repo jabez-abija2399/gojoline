@@ -2,7 +2,7 @@ import type { PublicSite } from "@/lib/cloud/types";
 import type { ProjectStore } from "@/lib/projects/types";
 import type { RateLimiter } from "@/lib/rate-limit";
 import { formatReviewNumber, parseReviewNumber } from "@/lib/reviews/status";
-import type { TakeOffResult } from "@/lib/reviews/republish";
+import type { TakeOffStart } from "@/lib/reviews/republish";
 import type { Review, ReviewStore } from "@/lib/reviews/types";
 import { initials } from "@/templates/site/src/lib/reviews";
 import { escapeHtml, type TelegramClient } from "./client";
@@ -67,7 +67,7 @@ export async function reviewCommand(
     limiter: RateLimiter;
     checkText: (texts: string[], ctx: { userId: string; projectId: string }) => Promise<{ ok: boolean }>;
     /** Publishes the live version again without a hidden approved review (lib/reviews/republish.ts). */
-    takeOff?: (ownerId: string, projectId: string) => Promise<TakeOffResult>;
+    takeOff?: (ownerId: string, projectId: string) => Promise<TakeOffStart>;
     /** A second message, sent once it is known (how that publish went). */
     followUp?: (message: Promise<string>) => void;
   },
@@ -106,10 +106,10 @@ export async function reviewCommand(
   if (action === "approve" && !(await deps.checkText([got.name ?? "", got.text ?? "", got.reply ?? ""], { userId: owner.userId, projectId })).ok) return fill(t.content, { number });
   const r = await deps.reviews.act(owner.userId, projectId, seq, action);
   // An approved review hidden: it leaves the live site now (the answer says so; a second message says how it went).
-  if (r.ok && got.status === "approved" && action === "hide" && deps.takeOff && deps.followUp) {
-    const going = deps.takeOff(owner.userId, projectId);
-    deps.followUp(going.then((res) => fill(t.takeOff[res], { number, site: siteName })));
-    return fill(t.hideLive, { number, site: siteName });
+  if (r.ok && got.status === "approved" && action === "hide" && deps.takeOff) {
+    const off = await deps.takeOff(owner.userId, projectId);
+    if (off.done && deps.followUp) deps.followUp(off.done.then((res) => fill(t.takeOff[res], { number, site: siteName })));
+    return fill(t.takeOffStart[off.state], { number, site: siteName, page: off.where?.page ?? "/", section: off.where?.section ?? "" });
   }
   if (r.ok) return fill(t.done[action], { number, site: siteName });
   if (r.error === "not_found") return fill(t.notFound, { number });

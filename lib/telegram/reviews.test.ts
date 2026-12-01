@@ -111,11 +111,28 @@ describe("/reviews and /review", () => {
     await store.act("alice", "p1", 1, "approve");
     const later: Promise<string>[] = [];
     const taken: string[] = [];
-    const d = { ...deps(), takeOff: async (o: string, p: string) => (taken.push(`${o}:${p}`), "done" as const), followUp: (p: Promise<string>) => void later.push(p) };
+    const d = { ...deps(), takeOff: async (o: string, p: string) => (taken.push(`${o}:${p}`), { state: "removing" as const, done: Promise.resolve("done" as const) }), followUp: (p: Promise<string>) => void later.push(p) };
     expect(await reviewCommand(d, owner, sites, "review", "R-1 hide")).toContain("Removing it from your live site now");
     expect(await Promise.all(later)).toEqual(["R-1 is gone from your live site “Selam &lt;Coffee&gt;”."]);
     // A waiting review was never on the site: no publish.
     expect(await reviewCommand(d, owner, sites, "review", "R-2 hide")).toContain("is hidden. If it was on your site");
     expect(taken).toEqual(["alice:p1"]);
+  });
+
+  it("says when the live site can't be updated now, and why (no second message)", async () => {
+    for (const [state, words] of [
+      ["queued", "with the update already on its way"],
+      ["limited", "updated many times this hour"],
+      ["unverified", "confirm your email or phone first"],
+      ["anchors", "two sections on the page /menu are both called “reviews”"],
+    ] as const) {
+      store = new MemoryReviewStore(async (id) => owners.get(id) ?? null);
+      await send("p1");
+      await store.act("alice", "p1", 1, "approve");
+      const later: Promise<string>[] = [];
+      const d = { ...deps(), takeOff: async () => ({ state, where: { page: "/menu", section: "reviews" } }), followUp: (p: Promise<string>) => void later.push(p) };
+      expect(await reviewCommand(d, owner, sites, "review", "R-1 hide"), state).toContain(words);
+      expect(later).toEqual([]);
+    }
   });
 });

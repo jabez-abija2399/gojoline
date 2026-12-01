@@ -26,10 +26,12 @@ const one = (n: number) => n.toFixed(1);
  * is, and if anything else on the page makes React render it afresh, the list comes back the same.
  */
 const prerendered = new Map<string, string>();
-function prerenderedList(id: string, lang: string): string {
+function prerenderedList(sectionId: string, lang: string): string {
   if (typeof document === "undefined") return "";
-  const key = `${lang}:${id}`;
-  if (!prerendered.has(key)) prerendered.set(key, document.getElementById(id)?.innerHTML ?? "");
+  const key = `${lang}:${sectionId}`;
+  // Within this section only (section ids are unique on a page: the site schema checks), never an
+  // element elsewhere that happens to share an id.
+  if (!prerendered.has(key)) prerendered.set(key, document.getElementById(sectionId)?.querySelector(":scope > div > [data-reviews-list]")?.innerHTML ?? "");
   return prerendered.get(key)!;
 }
 
@@ -89,11 +91,11 @@ export function Reviews({ section }: { section: ReviewsSection }) {
   // The prerender has the reviews; a published page's data only says how many (`listed`), and the
   // browser keeps the prerendered list as it is (the preview, without a prerender, renders them).
   const total = shown.items.length || shown.listed || 0;
-  const listId = `${section.id ?? "reviews"}-list`;
+  const sectionId = section.id ?? "reviews";
   const capped = all ? "" : "[&>ul>li:nth-child(n+7)]:hidden";
   let list: ReactNode = null;
-  if (shown.items.length) list = <div ref={wrap} id={listId} className={capped}><ReviewList items={shown.items} w={w} lang={lang} business={business} /></div>;
-  else if (total) list = <div ref={wrap} id={listId} className={capped} dangerouslySetInnerHTML={{ __html: prerenderedList(listId, lang) }} suppressHydrationWarning />;
+  if (shown.items.length) list = <div ref={wrap} data-reviews-list className={capped}><ReviewList items={shown.items} w={w} lang={lang} business={business} /></div>;
+  else if (total) list = <div ref={wrap} data-reviews-list className={capped} dangerouslySetInnerHTML={{ __html: prerenderedList(sectionId, lang) }} suppressHydrationWarning />;
   const writeButton = !open && (
     <button ref={opener} type="button" className="btn btn-outline" onClick={() => setOpen(true)} onPointerEnter={() => void loadForm()}>
       {w.write}

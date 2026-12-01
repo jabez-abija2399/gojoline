@@ -17,7 +17,7 @@ import type { BookingStore } from "@/lib/bookings/types";
 import type { OrderStore } from "@/lib/orders/types";
 import type { AvailabilityDeps } from "@/lib/availability/service";
 import type { PendingEdit, TelegramLink, TelegramStore } from "./store";
-import type { TakeOffResult } from "@/lib/reviews/republish";
+import type { TakeOffStart } from "@/lib/reviews/republish";
 
 /** A bigger edit waits this long for the owner's "yes". */
 const PENDING_TTL_MS = 15 * 60_000;
@@ -46,7 +46,7 @@ export interface BotDeps {
     store: ReviewStore;
     checkText: (texts: string[], ctx: { userId: string; projectId: string }) => Promise<{ ok: boolean }>;
     /** Publishes the live version again so a hidden approved review leaves the site now (lib/reviews/republish.ts). */
-    takeOff?: (ownerId: string, projectId: string) => Promise<TakeOffResult>;
+    takeOff?: (ownerId: string, projectId: string) => Promise<TakeOffStart>;
   };
 }
 

@@ -25,6 +25,12 @@ export const reviewsEn = {
     delete: "Review {number} deleted. Removing it from your live site now…",
   },
   removed: "Review {number} is gone from your live site.",
+  /** Why the live site wasn't updated after hiding or deleting an approved review. */
+  takeOffRefused: {
+    limited: "Review {number} is hidden here, but your live site was updated many times this hour. Press Publish now a little later to take it off.",
+    unverified: "Review {number} is hidden here. To update your live site, confirm your email or phone first, then press Publish now.",
+    anchors: "Review {number} is hidden here, but your live site can't be updated: two sections on the page {page} are both called “{section}”. Ask in the chat to rename one, then publish.",
+  },
   removeFailed: "Review {number} is still on your live site: publishing again didn't work. Press Publish now to try again.",
   showMore: "Show more reviews",
   call: "Call",

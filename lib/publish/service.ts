@@ -32,6 +32,7 @@ import { publishedSiteHeaders, scanBuiltSite, type ScanIssue } from "./scan";
 import { addBadge, badgeIssues } from "@/lib/growth/badge";
 import { makeThumb, publishedCardSource, type ShowcaseStore } from "@/lib/growth/showcase";
 import { reviewMarkupIssues } from "@/lib/reviews/markup";
+import { firstAnchorClash } from "@/templates/site/src/lib/anchors";
 import { usesReviews } from "@/lib/reviews/bake";
 import type { ReviewsShown } from "@/templates/site/src/lib/types";
 
@@ -118,11 +119,13 @@ export type PublishError =
   | "review_rejected"
   /** The built pages tell search engines about reviews or ratings (the issues say the page and section). */
   | "review_markup"
+  /** Two sections on one page share an anchor (`where` says the page and the name). */
+  | "anchors"
   | "failed";
 
 export type PublishOutcome =
   | { ok: true; site: Site }
-  | { ok: false; error: PublishError; issues?: ScanIssue[]; reasons?: string[] };
+  | { ok: false; error: PublishError; issues?: ScanIssue[]; reasons?: string[]; where?: { page: string; section?: string } };
 
 export interface PublishUser {
   id: string;
@@ -167,6 +170,9 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
   // Example details from a template (placeholder phone, [bracketed] text) must not go live.
   if (hasExampleDetails(latest.files["src/site.json"] ?? "")) return { ok: false, error: "unfinished" };
   if (orderingRestricted(latest.files["src/site.json"] ?? "")) return { ok: false, error: "ordering_restricted" };
+  // Two sections with one anchor would fail the build's own check: say which, before any build.
+  const clash = firstAnchorClash(latest.files["src/site.json"]);
+  if (clash) return { ok: false, error: "anchors", where: { page: clash.page, section: clash.id } };
   // A form the Data API can't register would go live unable to take answers: stop before deploying.
   const formScan = scanForms(latest.files["src/site.json"] ?? "");
   if (formScan.invalid.length) {
@@ -211,6 +217,8 @@ export async function republishLive(deps: PublishDeps, ownerId: string, projectI
   if (!version) return { ok: false, error: "no_version" };
   if (hasExampleDetails(version.files["src/site.json"] ?? "")) return { ok: false, error: "unfinished" };
   if (orderingRestricted(version.files["src/site.json"] ?? "")) return { ok: false, error: "ordering_restricted" };
+  const clash = firstAnchorClash(version.files["src/site.json"]);
+  if (clash) return { ok: false, error: "anchors", where: { page: clash.page, section: clash.id } };
   const formScan = scanForms(version.files["src/site.json"] ?? "");
   if (formScan.invalid.length) return { ok: false, error: "form_invalid" };
   const plan = deps.entitlements ? await deps.entitlements(ownerId) : null;

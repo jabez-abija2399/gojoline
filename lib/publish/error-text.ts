@@ -6,9 +6,9 @@ const fillIn = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g,
 /** A refusal's words (builder.publishErrors), with the page and section it is about when the server said. */
 export function publishErrorText(t: Record<string, string>, code: string, where?: PublishWhere): string {
   const text = t[code] ?? t.failed ?? "";
-  if (!text.includes("{where}")) return text;
+  if (!/\{(where|page|section)\}/.test(text)) return text;
   const at = where?.section ? fillIn(t.whereSection ?? "", { section: where.section, page: where.page }) : fillIn(t.wherePage ?? "", { page: where?.page ?? "/" });
-  return fillIn(text, { where: at });
+  return fillIn(text, { where: at, page: where?.page ?? "/", section: where?.section ?? "" });
 }
 
 /** The API's `where`, if it is one. */
