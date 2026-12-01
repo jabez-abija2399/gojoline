@@ -1,5 +1,6 @@
 import ts from "typescript";
 import { customTypeProblems } from "./custom-types.ts";
+import { ARIA_STATES, LONG_NUMBER, MAX_CODE_DIGITS, MAX_SHAPES, NUMBER_ATTRIBUTES, SHAPES, WORDLESS } from "./custom-rules.ts";
 import { ALLOWED_ATTRIBUTES, ALLOWED_TAGS, API_EXPORTS, API_TYPES, CUSTOM_API_MODULE, LETTER_ATTRIBUTES, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS, REACT_TYPES } from "./custom-rules.ts";
 
 export { ALLOWED_TAGS, API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS } from "./custom-rules.ts";
@@ -17,7 +18,7 @@ export { ALLOWED_TAGS, API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, MA
  * - no words in the code: a string with letters may appear only where nobody reads it (class
  *   names, ARIA states, SVG drawing data, the few safe attributes), so every visible word comes
  *   from content, in every language, and passes the content checks;
- * - links only written out (#anchor, /page, tel:, mailto:) or formHref(...); content links only
+ * - links only written out (#anchor, /page) or formHref(...); phone and mail through <BusinessLink>; content links only
  *   through <ContentLink>; no style but stagger(i); class names written out, the site's look only.
  *
  * The page's Content-Security-Policy (no eval, no outside requests or scripts), the prerender's
@@ -55,6 +56,10 @@ const FORBIDDEN_NAMES = new Set([
   "parse", "DisplayNames", "ListFormat", "RelativeTimeFormat", "Segmenter", "PluralRules", "Collator",
   // Text and memory that grow without bound.
   "repeat", "padStart", "padEnd", "assign",
+  // Changing a list, map or set in place (an alias with a wider type could slip a made-up string in).
+  "push", "unshift", "splice", "fill", "copyWithin", "set", "add", "clear",
+  // Text from a pattern or an object's keys.
+  "source", "flags", "stringify",
 ]);
 
 /** Methods that turn values into text: called on the spot only, never taken as values. */
@@ -80,8 +85,8 @@ const LETTER_WORDS = new Set(["en", "am", "ETB", "USD", "string", "number", "boo
 /** Functions whose first argument is a key, not a word anyone reads. */
 const KEY_ARGUMENT = new Set(["useRemembered", "formHref"]);
 
-/** Same-page links, pages of the site (never `//`, which leaves it), phone and mail. */
-const LITERAL_HREF = /^(#[\w-]*|\/(?!\/)[\w\-/]*(#[\w-]*)?|tel:\+?[\d\s-]+|mailto:[\w.+-]+@[\w-]+(\.[\w-]+)+)$/;
+/** Same-page anchors and this site's pages (never `//`). Phone and mail links come only from content or <BusinessLink>. */
+const LITERAL_HREF = /^(#[\w-]*|\/(?!\/)[\w\-/]*(#[\w-]*)?)$/;
 
 /** Class names that would step outside the section's box or the site's look (design.css, styles.css). */
 const BAD_CLASS: [RegExp, string][] = [
@@ -115,6 +120,9 @@ export function checkCustomSource(source: string): CustomProblem[] {
   const imported = new Set<string>();
   /** The functions this file declares by name (ownFunctions). */
   let functionsCache: Map<string, ts.Node> | null = null;
+  /** Lengths of Array.from lists in this file, and simple shapes drawn. */
+  let listTotal = 0;
+  let shapes = 0;
   let defaults = 0;
   for (const statement of file.statements) checkTopLevel(statement);
   if (defaults !== 1) add(null, "Export exactly one component: `export default function Name({ content }: CustomProps<Content>) { ... }`.");
@@ -194,6 +202,17 @@ export function checkCustomSource(source: string): CustomProblem[] {
         return add(node, "Getters and setters aren't allowed.");
       case ts.SyntaxKind.DeleteExpression:
         return add(node, "`delete` isn't allowed.");
+      case ts.SyntaxKind.TypePredicate:
+        return add(node, "Type predicates (x is T, asserts x) aren't allowed.");
+      case ts.SyntaxKind.RegularExpressionLiteral:
+        return add(node, "Regular expressions aren't allowed.");
+      // Type-level programs can keep the type check busy for minutes: plain types only.
+      case ts.SyntaxKind.ConditionalType:
+      case ts.SyntaxKind.MappedType:
+      case ts.SyntaxKind.InferType:
+      case ts.SyntaxKind.TemplateLiteralType:
+      case ts.SyntaxKind.TypeQuery:
+        return add(node, "Write plain types (no conditional, mapped, template or typeof types).");
       // A loop that may never end would hang the build: use .map, .filter or for...of over a list.
       case ts.SyntaxKind.WhileStatement:
       case ts.SyntaxKind.DoStatement:
@@ -247,7 +266,16 @@ export function checkCustomSource(source: string): CustomProblem[] {
       return checkString(node, (node as ts.LiteralLikeNode).text);
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) return checkElement(node);
-    if (ts.isJsxText(node) && hasLetters(node.text)) add(node, `Words in the code ("${node.text.trim().slice(0, 40)}"): every visible word must come from content, as { en, am }.`);
+    if (ts.isJsxText(node)) checkWritten(node, node.text);
+    // Assigning to a property or an index changes an object or list in place: only plain names may be assigned.
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && !ts.isIdentifier(node.left)) add(node, "Only plain names may be assigned (no obj.x = ..., list[i] = ..., or destructuring into them).");
+    if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator) && !ts.isIdentifier(node.operand)) add(node, "Only plain names may be changed with ++ or --.");
+    // Long numbers in the code would show as phone or account numbers: those come from content.
+    if (ts.isNumericLiteral(node) && node.text.replace(/\D/g, "").length > MAX_CODE_DIGITS) add(node, `Numbers longer than ${MAX_CODE_DIGITS} digits can't be written in the code (phones and accounts come from content).`);
+    // Loops inside loops inside loops multiply: at most two levels of iteration.
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+      if (iterationDepth(node) > 2) add(node, "At most two levels of loops (.map inside .map); flatten the data instead.");
+    }
   }
 
   function checkCall(node: ts.CallExpression) {
@@ -272,6 +300,26 @@ export function checkCustomSource(source: string): CustomProblem[] {
     }
   }
 
+  /** Text the code writes itself (JSX text, strings shown or compared): no letters of any kind, few digits. */
+  function checkWritten(node: ts.Node, text: string) {
+    if (!WORDLESS.test(text)) add(node, `Words or letter-like signs in the code ("${text.trim().slice(0, 40)}"): only digits, spaces and . , : ; · – — / ( ) + % # & ' ! ? may be written; every word comes from content.`);
+    else if (LONG_NUMBER.test(text)) add(node, `More than ${MAX_CODE_DIGITS} digits in a row in the code ("${text.trim().slice(0, 40)}"): phone and account numbers come from content or <BusinessLink>.`);
+  }
+
+  /** How many iteration callbacks (map, filter, Array.from, for...of ...) contain this function, itself included. */
+  function iterationDepth(fn: ts.Node): number {
+    let depth = 0;
+    for (let n: ts.Node | undefined = fn; n; n = n.parent) {
+      if ((ts.isArrowFunction(n) || ts.isFunctionExpression(n)) && ts.isCallExpression(n.parent) && n.parent.arguments.includes(n as ts.Expression)) {
+        const callee = n.parent.expression;
+        const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
+        if (["map", "flatMap", "filter", "forEach", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "from", "toSorted", "sort"].includes(name)) depth += 1;
+      }
+      if (ts.isForOfStatement(n)) depth += 1;
+    }
+    return depth;
+  }
+
   /** Array.from({ length: N }, fn): N a number written out, at most MAX_LIST; or Array.from(list) of a list. */
   function checkArrayFrom(node: ts.CallExpression) {
     if (node.arguments.length > 2) add(node, "Array.from takes at most two arguments here.");
@@ -280,6 +328,10 @@ export function checkCustomSource(source: string): CustomProblem[] {
       const length = first.properties.find((pr) => pr.name?.getText(file) === "length");
       const value = length && ts.isPropertyAssignment(length) ? length.initializer : undefined;
       if (!value || !ts.isNumericLiteral(value) || Number(value.text) > MAX_LIST) add(node, `Array.from({ length: n }): write n as a number up to ${MAX_LIST}.`);
+      else {
+        listTotal += Number(value.text);
+        if (listTotal > MAX_LIST) add(node, `All Array.from lengths together may be at most ${MAX_LIST}.`);
+      }
     }
   }
 
@@ -501,15 +553,18 @@ export function checkCustomSource(source: string): CustomProblem[] {
     if (/:\/\/|^\s*\/\//.test(text) || /^\s*(javascript|vbscript|data):/i.test(text)) add(node, "Addresses can't be written in the code; links and pictures come from content.");
     const to = destination(node);
     const attr = to.attr?.name.getText(file);
+    // Class names and the like are never shown, but stay plain ASCII.
+    if ((attr === "className" || (attr && LETTER_ATTRIBUTES.has(attr))) && !/^[\x20-\x7e]*$/.test(text)) add(node, `${attr}: plain ASCII only.`);
     if (attr === "className") {
       for (const [re, why] of BAD_CLASS) if (re.test(text.replace(/(^|\s)aspect-\[\d+\/\d+\]/g, " "))) add(node, `className "${text.slice(0, 40)}": ${why}.`);
       return;
     }
     // Written-out links are checked whole by checkHref.
     if (attr === "href" && to.attr?.initializer && ts.isStringLiteral(to.attr.initializer)) return;
-    if (!hasLetters(text) || LETTER_WORDS.has(text)) return;
+    if (LETTER_WORDS.has(text)) return;
     if (attr && LETTER_ATTRIBUTES.has(attr)) return;
-    if (to.call && ts.isIdentifier(to.call.expression) && KEY_ARGUMENT.has(to.call.expression.text) && imported.has(to.call.expression.text)) return;
+    if (to.call && ts.isIdentifier(to.call.expression) && KEY_ARGUMENT.has(to.call.expression.text) && imported.has(to.call.expression.text) && /^[a-z0-9-]*$/.test(text)) return;
+    if (!hasLetters(text)) return checkWritten(node, text);
     add(node, `Words in the code ("${text.slice(0, 40)}"): every word must come from content, as { en, am } (only class names, ARIA states, drawing data and keys may be written in the code).`);
   }
 
@@ -550,6 +605,11 @@ export function checkCustomSource(source: string): CustomProblem[] {
       const literal = nameAttr && ts.isJsxAttribute(nameAttr) && nameAttr.initializer && ts.isStringLiteral(nameAttr.initializer) && /^[a-z-]+$/.test(nameAttr.initializer.text);
       if (!literal) add(node, '<Icon> needs its name written out: <Icon name="star" />.');
     }
+    if (intrinsic && SHAPES.has(tag)) {
+      shapes += 1;
+      if (shapes === MAX_SHAPES + 1) add(node, `At most ${MAX_SHAPES} shapes (circle, ellipse, rect, line) per section.`);
+      if (iterationDepth(node) > 0) add(node, "Shapes are written out one by one, never made in a loop.");
+    }
     for (const prop of node.attributes.properties) {
       if (ts.isJsxSpreadAttribute(prop)) {
         add(prop, "Spread attributes ({...x}) aren't allowed: write each attribute.");
@@ -567,10 +627,11 @@ export function checkCustomSource(source: string): CustomProblem[] {
         continue;
       }
       if (!intrinsic) continue;
-      if (!ALLOWED_ATTRIBUTES.has(name) && !/^aria-[a-z]+$/.test(name)) {
+      if (!ALLOWED_ATTRIBUTES.has(name) && !ARIA_STATES.has(name) && name !== "aria-label") {
         add(prop, `The ${name} attribute isn't allowed here.`);
         continue;
       }
+      if (NUMBER_ATTRIBUTES.has(name) && value && ts.isStringLiteral(value) && !/^\d+(\.\d+)?%?$/.test(value.text)) add(prop, `${name} takes a number.`);
       if (name === "href") checkHref(prop, tag, value);
       if (name === "style") {
         const ok = value && ts.isCallExpression(value) && ts.isIdentifier(value.expression) && value.expression.text === "stagger" && imported.has("stagger");
@@ -623,7 +684,7 @@ export function checkCustomSource(source: string): CustomProblem[] {
   function checkHref(prop: ts.JsxAttribute, tag: string, value: ts.Expression | ts.JsxElement | ts.JsxSelfClosingElement | ts.JsxFragment | undefined) {
     if (tag !== "a") return add(prop, "href is only for <a>.");
     if (value && ts.isStringLiteral(value)) {
-      if (!LITERAL_HREF.test(value.text)) add(prop, `href="${value.text.slice(0, 40)}": write #anchors, /pages, tel: or mailto: here; other links come from content through <ContentLink>.`);
+      if (!LITERAL_HREF.test(value.text)) add(prop, `href="${value.text.slice(0, 40)}": write #anchors or /pages here; phone and mail through <BusinessLink>, other links from content through <ContentLink>.`);
       return;
     }
     const ok = value && ts.isCallExpression(value) && ts.isIdentifier(value.expression) && value.expression.text === "formHref" && imported.has("formHref");
@@ -636,6 +697,8 @@ export function codeStrings(source: string): string[] {
   const file = ts.createSourceFile("section.tsx", source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
   const out: string[] = [];
   const visit = (node: ts.Node): void => {
+    // Object keys too ({ SEND: 0 } would turn into words through its keys).
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name)) out.push(node.name.text);
     if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || node.kind === ts.SyntaxKind.TemplateHead || ts.isJsxText(node)) {
       const text = (node as ts.LiteralLikeNode).text;
       if (text.trim()) out.push(text);

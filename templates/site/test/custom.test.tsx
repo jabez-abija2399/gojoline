@@ -8,6 +8,8 @@ import { App } from "../src/App";
 import * as api from "../src/custom-api";
 import { checkCustomContent, missingLanguages } from "../src/lib/custom-content";
 import { customIds, loadCustom, registerCustom, type CustomComponent } from "../src/lib/custom";
+import { LONG_NUMBER as GUARD_LONG, WORDLESS as GUARD_WORDLESS } from "../src/lib/custom-guard";
+import { LONG_NUMBER, WORDLESS } from "../scripts/custom-rules";
 import { siteSchema } from "../src/lib/schema";
 import type { CustomSection, Lang, Site } from "../src/lib/types";
 import { sectionRegistry } from "../src/sections/registry";
@@ -50,6 +52,9 @@ describe("custom section checker", () => {
     ["an icon by its written-out name", '  return <Icon className="size-6" name="star" />;', 'import { Icon, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["a content link", "  return <ContentLink link={content.cta} />;", 'import { ContentLink, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["an exported type", "  return null;\n}\nexport type Extra = { a: number };\nfunction unused() {"],
+    ["the business phone and email", '  return <p><BusinessLink kind="phone" /> · <BusinessLink kind="email" className="underline" /></p>;', 'import { BusinessLink, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
+    ["simple shapes with numbers", '  return <svg viewBox="0 0 10 10" aria-hidden="true"><rect x={1} y="2" width="50%" height={3} /><line x1={0} y1={0} x2={10} y2={10} stroke="currentColor" /></svg>;'],
+    ["short numbers and prices in text", "  return <p>3 × 450 · 12:30 – 14:00 (2) → 15%</p>;"],
     ["a small component of its own", "  function Row({ n }: { n: number }) {\n    return <li>{n}</li>;\n  }\n  return <ul><Row n={1} /><Row n={2} /></ul>;"],
     ["as const", "  const xs = [1, 2] as const;\n  return <p>{xs[0]}</p>;"],
   ])("allows %s", (_name, body, imports?: string) => {
@@ -85,7 +90,7 @@ describe("custom section checker", () => {
     ["a setter as the handler (it would get the event)", "  const [v, setV] = useState(0);\n  return <button onClick={setV}>{v}</button>;", "no parameters"],
     ["a ref", "  return <div ref={null} />;", "ref attribute"],
     ["spread attributes", "  const p = {};\n  return <div {...p} />;", "Spread"],
-    ["hard-coded words", "  return <p>Welcome to our shop</p>;", "Words in the code"],
+    ["hard-coded words", "  return <p>Welcome to our shop</p>;", "Words or letter-like signs"],
     ["hard-coded words as a string child", '  return <p>{"Welcome"}</p>;', "Words in the code"],
     ["hard-coded words in a condition", '  return <p>{1 > 0 ? "Open" : "Closed"}</p>;', "Words in the code"],
     ["hard-coded Text objects", '  return <p>{text({ en: "Hello" })}</p>;', "Words in the code"],
@@ -127,6 +132,30 @@ describe("custom section checker", () => {
     ["hiding an API name", "  const formHref = (x: number) => x;\n  return <p>{formHref(1)}</p>;", "imported helper"],
     ["a picture or link object written in code", '  const img = { src: "/1.webp" };\n  return <p>{String(img)}</p>;', 'with "src"'],
     ["globalThis", "  return <p>{String(globalThis)}</p>;", "globalThis"],
+    ["letter-like symbols", "  return <p>ⓅⒶⓎ 🅿🅰🆈 🇵🇦🇾 ⒜ Ⅰ ™</p>;", "letter-like"],
+    ["letter-like symbols in a string", '  const w = "Ⓐ";\n  return <p className={w ? "a" : "b"} />;', "letter-like"],
+    ["a phone number written in text", "  return <p>0911 223 344 5</p>;", "More than 5 digits in a row"],
+    ["a long number literal", "  return <p>{251911223344}</p>;", "longer than 5 digits"],
+    ["a tel: link written in code", '  return <a href="tel:+251911000000">{text(content.title)}</a>;', "href="],
+    ["a mailto: link written in code", '  return <a href="mailto:a@b.co">{text(content.title)}</a>;', "href="],
+    ["a path drawing", '  return <svg><path d="M2 2 V28" /></svg>;', "<path>"],
+    ["a polygon", '  return <svg><polygon points="0,0 1,1" /></svg>;', "<polygon>"],
+    ["SVG text", "  return <svg><text>{text(content.title)}</text></svg>;", "<text>"],
+    ["shapes made in a loop", "  return <svg>{[1, 2].map((i) => <rect key={i} x={i} />)}</svg>;", "never made in a loop"],
+    ["too many shapes", `  return <svg>${"<rect x={1} />".repeat(13)}</svg>;`, "At most 12 shapes"],
+    ["a word-bearing aria attribute", '  return <button type="button" aria-keyshortcuts="1" />;', "aria-keyshortcuts attribute"],
+    ["aria-braillelabel", '  return <button type="button" aria-braillelabel="1" />;', "aria-braillelabel attribute"],
+    ["pushing into a list", "  const xs = [1];\n  xs.push(2);\n  return <p>{xs[0]}</p>;", ".push"],
+    ["setting an index", "  const xs = [1];\n  xs[0] = 2;\n  return <p>{xs[0]}</p>;", "Only plain names may be assigned"],
+    ["setting a property", "  const o = { a: 1 };\n  o.a = 2;\n  return <p>{o.a}</p>;", "Only plain names may be assigned"],
+    ["a regular expression", '  const r = /a/;\n  return <p>{String(r.lastIndex)}</p>;', "Regular expressions"],
+    ["a type predicate", "  function ok(n: number): n is 1 {\n    return n === 1;\n  }\n  return <p>{ok(1) ? 1 : 0}</p>;", "Type predicates"],
+    ["JSON.stringify", "  return <p>{JSON.stringify(1).length}</p>;", "stringify"],
+    ["a pattern's source", "  return <p>{String(0).source}</p>;", ".source"],
+    ["three levels of loops", "  return <p>{[1].map(() => [1].map(() => [1].map(() => 1)))}</p>;", "two levels of loops"],
+    ["Array.from lengths over 1000 together", "  const a = Array.from({ length: 600 }, () => 1);\n  const b = Array.from({ length: 600 }, () => 1);\n  return <p>{a.length + b.length}</p>;", "together"],
+    ["a type-level program", "  type D = `${number}`;\n  const d: D = `1`;\n  return <p>{d.length}</p>;", "plain types"],
+    ["non-ASCII in a class name", '  return <p className="ⓐ" />;', "plain ASCII"],
     ["a component that draws itself", "  function A(): JSX.Element {\n    return <div><A /></div>;\n  }\n  return <A />;", "recursion"],
     ["an undeclared component", "  return <Other />;", "components declared in this file"],
     ["an icon whose name is chosen in code", '  const on = 1 > 0;\n  return <Icon name={on ? "star" : "check"} />;', "<Icon> needs its name written out"],
@@ -229,6 +258,11 @@ describe("custom section checker", () => {
     const over = budgetProblems(dist, { chunk: 3_000, page: 3_000 });
     expect(over).toHaveLength(1);
     expect(over[0]).toMatch(/^\/: its scripts are \d+ bytes/);
+  });
+
+  it("the checker and the page guard allow the same wordless text", () => {
+    expect(GUARD_WORDLESS.source).toBe(WORDLESS.source);
+    expect(GUARD_LONG.source).toBe(LONG_NUMBER.source);
   });
 
   it("names exactly what src/custom-api.ts exports", () => {

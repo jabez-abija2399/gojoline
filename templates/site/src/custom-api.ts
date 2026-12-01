@@ -1,5 +1,7 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import type { CustomSection } from "./lib/types";
+import { createElement, Fragment, useEffect, useState, type CSSProperties, type ReactElement } from "react";
+import { useSite as useSiteContext } from "./lib/context";
+import { formatPrice as priceText } from "./lib/i18n";
+import type { CustomSection, Lang, Price, Text } from "./lib/types";
 
 /**
  * Everything a custom section (src/custom/<id>.tsx) may use besides React's state hooks. Nothing
@@ -8,8 +10,19 @@ import type { CustomSection } from "./lib/types";
  * scripts/custom-check.ts API_EXPORTS and TEMPLATE.md's "Custom sections" in step.
  */
 
-/** The site, page and language, `text(content.x)` for words and `href("/menu")` for links. */
-export { useSite } from "./lib/context";
+/**
+ * The page's language, `text(content.x)` to show content words (drawn by the template: never a
+ * string the code could change) and `label(content.x)` for an aria-label.
+ */
+export function useSite(): { text: (value: Text | undefined) => ReactElement; label: (value: Text | undefined) => string; lang: Lang } {
+  const site = useSiteContext();
+  return { lang: site.lang, text: (value) => createElement(Fragment, null, site.text(value)), label: (value) => site.text(value) };
+}
+
+/** "150 Birr" / "150 ብር" from { amountMinor: 15000, currency: "ETB" }, drawn like text(). */
+export function formatPrice(price: Price, lang: Lang): ReactElement {
+  return createElement(Fragment, null, priceText(price, lang));
+}
 /** A photo (or a drawing in the theme's colours while there is none): `<Picture image={content.photo} />`. */
 export { Picture } from "./components/Picture";
 /** The section's heading at the right level (h1 or h2), and its label, title and opening line. */
@@ -18,8 +31,8 @@ export { SectionHead } from "./components/SectionHead";
 export { Icon } from "./components/Icon";
 /** A link from content: `<ContentLink link={content.cta} className={buttons.primary} />` (its label, or children). */
 export { ContentLink } from "./components/ContentLink";
-/** "150 Birr" / "150 ብር" from { amountMinor: 15000, currency: "ETB" }. */
-export { formatPrice } from "./lib/i18n";
+/** The business's own phone or email as a link (its number or address unless children are given): `<BusinessLink kind="phone" />`. */
+export { BusinessLink } from "./components/BusinessLink";
 export type { Text, Image, Link, Price, Lang, IconName } from "./lib/types";
 
 /** What a custom section's component receives: its own content, in the shape it declares. */

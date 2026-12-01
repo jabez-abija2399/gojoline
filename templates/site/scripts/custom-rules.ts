@@ -22,7 +22,7 @@ export const REACT_IMPORTS = new Set(["useState", "useReducer", "useMemo", "useC
 export const REACT_TYPES = new Set(["ReactNode", "CSSProperties", "FC", "ReactElement"]);
 
 /** What src/custom-api.ts exports (kept equal to it by test/custom.test.tsx). */
-export const API_EXPORTS = new Set(["useSite", "Picture", "SectionTitle", "SectionHead", "ItemTitle", "Icon", "ContentLink", "formatPrice", "formHref", "buttons", "useRemembered", "at", "stagger"]);
+export const API_EXPORTS = new Set(["useSite", "Picture", "SectionTitle", "SectionHead", "ItemTitle", "Icon", "ContentLink", "BusinessLink", "formatPrice", "formHref", "buttons", "useRemembered", "at", "stagger"]);
 export const API_TYPES = new Set(["CustomProps", "Text", "Image", "Link", "Price", "Lang", "IconName"]);
 
 /** Plain HTML and SVG elements custom code may draw. No scripts, frames, forms, inputs, media or raw images (use Picture). */
@@ -32,8 +32,35 @@ export const ALLOWED_TAGS = new Set([
   "figure", "figcaption", "article", "aside", "header", "footer", "nav",
   "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td",
   "details", "summary", "a", "button", "progress", "meter",
-  "svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "defs", "linearGradient", "radialGradient", "stop", "title", "text", "tspan", "clipPath", "mask",
+  // Simple shapes only, never free geometry (paths, polygons, SVG text could draw letters); icons come from <Icon>.
+  "svg", "g", "circle", "ellipse", "rect", "line", "defs", "linearGradient", "radialGradient", "stop", "title", "clipPath", "mask",
 ]);
+
+/** Shapes a section may draw, at most MAX_SHAPES, each written out (never made in a loop). */
+export const SHAPES = new Set(["circle", "ellipse", "rect", "line"]);
+export const MAX_SHAPES = 12;
+/** Shape attributes that take a number (or "50" / "50%"). */
+export const NUMBER_ATTRIBUTES = new Set(["cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "strokeWidth", "opacity", "offset", "stopOpacity", "strokeDasharray"]);
+
+/** ARIA states custom code may set (no words in them); the only worded one is aria-label, from content. */
+export const ARIA_STATES = new Set([
+  "aria-expanded", "aria-hidden", "aria-current", "aria-controls", "aria-live", "aria-pressed", "aria-selected", "aria-checked", "aria-disabled",
+  "aria-haspopup", "aria-labelledby", "aria-describedby", "aria-atomic", "aria-busy", "aria-level", "aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-orientation",
+]);
+
+/**
+ * Text the code may write itself: no letters of any script or style (circled, squared, flags,
+ * numerals like Ⅰ), only digits, spaces, a short list of punctuation, currency signs and arrows.
+ * Kept equal to WORDLESS in src/lib/custom-guard.ts (test/custom.test.tsx).
+ */
+export const WORDLESS = /^[0-9\u1369-\u137C\s.,:;·–—/()+%#&'!?\u1361-\u1368$€£×→←↑↓›‹»«…-]*$/u;
+/** Most digits code-written text may hold: longer runs (phones, accounts) come from content or the business details. */
+export const MAX_CODE_DIGITS = 5;
+/**
+ * A run of 6 or more digits, single spaces, dots or hyphens allowed between them ("0911 223 344").
+ * Kept equal to LONG_NUMBER in src/lib/custom-guard.ts.
+ */
+export const LONG_NUMBER = /[0-9\u1369-\u137C](?:[\s.-]?[0-9\u1369-\u137C]){5,}/u;
 
 /**
  * Attributes custom code may set on plain elements (anything else is refused). Links: `href` on
@@ -43,8 +70,8 @@ export const ALLOWED_ATTRIBUTES = new Set([
   "className", "key", "role", "id", "type", "href", "disabled", "hidden", "tabIndex", "open", "value", "max", "min", "low", "high", "optimum",
   "dateTime", "scope", "colSpan", "rowSpan", "style",
   "viewBox", "xmlns", "fill", "stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin", "strokeDasharray", "fillRule", "clipRule", "clipPath", "mask",
-  "d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "points", "transform", "opacity", "offset",
-  "stopColor", "stopOpacity", "gradientTransform", "gradientUnits", "preserveAspectRatio", "focusable", "textAnchor",
+  "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "opacity", "offset",
+  "stopColor", "stopOpacity", "gradientUnits", "preserveAspectRatio", "focusable",
 ]);
 
 /**
@@ -53,6 +80,6 @@ export const ALLOWED_ATTRIBUTES = new Set([
  */
 export const LETTER_ATTRIBUTES = new Set([
   "className", "key", "role", "type", "aria-hidden", "aria-live", "aria-current", "aria-orientation", "aria-haspopup", "aria-atomic",
-  "viewBox", "xmlns", "fill", "stroke", "strokeLinecap", "strokeLinejoin", "fillRule", "clipRule", "d", "transform", "preserveAspectRatio",
-  "gradientUnits", "stopColor", "textAnchor", "focusable", "name", "at", "sizes", "scope",
+  "viewBox", "xmlns", "fill", "stroke", "strokeLinecap", "strokeLinejoin", "fillRule", "clipRule", "preserveAspectRatio",
+  "gradientUnits", "stopColor", "focusable", "name", "kind", "sizes", "scope", "aria-pressed", "aria-expanded", "aria-checked", "aria-selected", "aria-disabled", "aria-busy",
 ]);

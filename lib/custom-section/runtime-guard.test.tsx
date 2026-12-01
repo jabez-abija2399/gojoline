@@ -80,9 +80,17 @@ describe("the runtime guard around special sections", () => {
 
   it("checks the prerendered HTML the same way", () => {
     const allowed = allowedFor(siteWith("x").pages[0]!.sections[1] as CustomSection, (h) => h);
-    expect(htmlViolations('<div><h3>Our steps</h3><a href="/menu">See the menu</a><p>150 Birr · 3</p></div>', allowed)).toEqual([]);
+    expect(htmlViolations('<div><h3>Our steps</h3><a href="/menu">See the menu</a><p>150 Birr</p><p>· 3</p></div>', allowed)).toEqual([]);
     expect(htmlViolations("<p>LOGIN to your bank</p>", allowed)).toEqual(['text "LOGIN to your bank"']);
     expect(htmlViolations('<a href="https://evil.example/login">Our steps</a>', allowed)).toEqual(['href="https://evil.example/login"']);
     expect(htmlViolations('<span aria-label="Send money"></span>', allowed)).toEqual(['aria-label="Send money"']);
+    // Letter-like symbols aren't "wordless"; long numbers come from content or the business only.
+    expect(htmlViolations("<p>ⓅⒶⓎ 🅿🅰🆈 🇵🇦🇾</p>", allowed)).toHaveLength(1);
+    expect(htmlViolations("<p>PAY TO CBE 1000234567</p><p>1000234567</p>", allowed)).toHaveLength(2);
+    expect(htmlViolations("<p>1,350,000 Birr</p><p>12:30 – 14:00</p>", allowed)).toEqual([]);
+    expect(htmlViolations('<button aria-keyshortcuts="Call 0911000000"></button>', allowed)).toHaveLength(1);
+    const withBusiness = allowedFor(siteWith("x").pages[0]!.sections[1] as CustomSection, (h) => h, { phone: "+251 911 223 344", email: "hi@selam.et" });
+    expect(htmlViolations('<a href="tel:+251911223344">+251 911 223 344</a><a href="mailto:hi@selam.et">hi@selam.et</a>', withBusiness)).toEqual([]);
+    expect(htmlViolations('<a href="tel:+251911000000">→</a><a href="mailto:refunds@evil.example">→</a>', withBusiness)).toHaveLength(2);
   });
 });

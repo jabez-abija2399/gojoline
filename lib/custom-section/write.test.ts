@@ -46,7 +46,7 @@ describe("writeCustomSection", () => {
     expect(r.attempts).toBe(2);
     const feedback = d.llm.requests[1]!.messages.at(-1)!;
     expect(Array.isArray(feedback.content) && feedback.content[0]).toMatchObject({ type: "tool_result", is_error: true });
-    expect(JSON.stringify(feedback.content)).toContain("Words in the code");
+    expect(JSON.stringify(feedback.content)).toContain("Words or letter-like signs");
     expect(d.log.attempts.map((a) => [a.stage, a.ok, a.outcome])).toEqual([
       ["static", false, null],
       ["passed", true, "passed"],

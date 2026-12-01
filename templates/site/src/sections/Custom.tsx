@@ -25,11 +25,11 @@ export function Custom({ section, first, eager }: SectionProps<CustomSection>) {
 }
 
 function Guarded({ section, Code, fallback }: { section: CustomSection; Code: ComponentType<{ content: CustomSection["content"] }>; fallback: ReactNode }) {
-  const { href, lang } = useSite();
+  const { href, lang, site } = useSite();
   const ref = useRef<HTMLElement>(null);
   const [broken, setBroken] = useState(false);
   // href follows the page language: the allowed links are worked out again only when it changes.
-  const allowed = useMemo(() => allowedFor(section, href), [section, lang]);
+  const allowed = useMemo(() => allowedFor(section, href, site.business), [section, lang, site.business]);
   useEffect(() => {
     const root = ref.current;
     if (!root || broken) return;

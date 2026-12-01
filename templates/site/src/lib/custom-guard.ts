@@ -13,16 +13,33 @@ export interface Allowed {
   hrefs: Set<string>;
 }
 
-/** Text with no words: digits, punctuation, symbols, spaces, and a currency name. */
-const NO_WORDS = /^[\p{N}\p{P}\p{S}\s]*(?:(?:Birr|ብር)[\p{N}\p{P}\p{S}\s]*)?$/u;
-/** Links the code may write itself: same page, this site's pages (never "//"), phone, mail. */
-const OWN_HREF = /^(#[\w-]*|\/(?!\/)[\w\-/]*(#[\w-]*)?|tel:\+?[\d\s-]+|mailto:[\w.+-]+@[\w-]+(\.[\w-]+)+)$/;
-const SPOKEN = ["aria-label", "alt", "title", "placeholder", "aria-description", "aria-roledescription", "aria-valuetext"];
+/**
+ * Text with no words, an allowlist: digits, spaces, a short list of punctuation, currency signs
+ * and arrows. Letter-like signs (Ⓐ, 🅰, flags, Ⅰ, ™) are not in it. Equal to WORDLESS in
+ * scripts/custom-rules.ts (test/custom.test.tsx).
+ */
+export const WORDLESS = /^[0-9\u1369-\u137C\s.,:;·–—/()+%#&'!?\u1361-\u1368$€£×→←↑↓›‹»«…-]*$/u;
+/** A price as formatPrice writes it ("1,350 Birr", "1,350 ብር", "$12.50"). */
+const PRICE = /^(?:[\d,]+(?:\.\d+)? (?:Birr|ብር)|\$[\d,]+(?:\.\d+)?)$/;
+/** A run of 6+ digits (phones, accounts) must come from content or the business details. Equal to LONG_NUMBER in scripts/custom-rules.ts. */
+export const LONG_NUMBER = /[0-9\u1369-\u137C](?:[\s.-]?[0-9\u1369-\u137C]){5,}/u;
+/** Links the code may write itself: same page and this site's pages (never "//"). */
+const OWN_HREF = /^(#[\w-]*|\/(?!\/)[\w\-/]*(#[\w-]*)?)$/;
+const SPOKEN = ["aria-label", "alt", "title", "placeholder", "aria-description", "aria-roledescription", "aria-valuetext", "aria-keyshortcuts", "aria-braillelabel", "aria-brailleroledescription", "aria-placeholder"];
 
 /** The words and links a section may show, from its content (links as the site writes them). */
-export function allowedFor(section: Pick<CustomSection, "content">, hrefOf: (href: string) => string): Allowed {
+export function allowedFor(section: Pick<CustomSection, "content">, hrefOf: (href: string) => string, business: { phone?: string; email?: string } = {}): Allowed {
   const texts = new Set<string>();
   const hrefs = new Set<string>();
+  // The business's own phone and email (<BusinessLink>).
+  if (business.phone) {
+    texts.add(business.phone.trim());
+    hrefs.add(`tel:${business.phone.replace(/[^\d+]/g, "")}`);
+  }
+  if (business.email) {
+    texts.add(business.email.trim());
+    hrefs.add(`mailto:${business.email}`);
+  }
   const walk = (v: unknown): void => {
     if (Array.isArray(v)) return v.forEach(walk);
     if (!v || typeof v !== "object") return;
@@ -41,7 +58,7 @@ export function allowedFor(section: Pick<CustomSection, "content">, hrefOf: (hre
 
 export const textAllowed = (text: string, allowed: Allowed) => {
   const t = text.trim();
-  return !t || NO_WORDS.test(t) || allowed.texts.has(t);
+  return !t || allowed.texts.has(t) || PRICE.test(t) || (WORDLESS.test(t) && !LONG_NUMBER.test(t));
 };
 export const hrefAllowed = (href: string, allowed: Allowed) => allowed.hrefs.has(href) || OWN_HREF.test(href);
 
@@ -53,7 +70,7 @@ export function htmlViolations(html: string, allowed: Allowed): string[] {
   const out: string[] = [];
   const clean = html.replace(/<!--[^]*?-->/g, "<>");
   for (const part of clean.split(/<[^>]*>/)) if (!textAllowed(decode(part), allowed)) out.push(`text "${decode(part).trim().slice(0, 60)}"`);
-  for (const m of clean.matchAll(/\s(href|aria-label|alt|title|placeholder|aria-description|aria-roledescription|aria-valuetext)="([^"]*)"/g)) {
+  for (const m of clean.matchAll(/\s(href|aria-label|alt|title|placeholder|aria-description|aria-roledescription|aria-valuetext|aria-keyshortcuts|aria-braillelabel|aria-brailleroledescription|aria-placeholder)="([^"]*)"/g)) {
     const value = decode(m[2]!);
     if (m[1] === "href" ? !hrefAllowed(value, allowed) : !textAllowed(value, allowed)) out.push(`${m[1]}="${value.slice(0, 60)}"`);
   }
@@ -65,7 +82,7 @@ export function domViolations(root: Element, allowed: Allowed): string[] {
   const out: string[] = [];
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!textAllowed(n.nodeValue ?? "", allowed)) out.push(`text "${(n.nodeValue ?? "").trim().slice(0, 60)}"`);
-  for (const el of root.querySelectorAll("[href],[aria-label],[alt],[title],[placeholder],[aria-description],[aria-roledescription],[aria-valuetext]")) {
+  for (const el of root.querySelectorAll(["[href]", ...SPOKEN.map((a) => `[${a}]`)].join(","))) {
     const href = el.getAttribute("href");
     if (href !== null && !hrefAllowed(href, allowed)) out.push(`href="${href.slice(0, 60)}"`);
     for (const a of SPOKEN) {

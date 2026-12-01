@@ -37,8 +37,8 @@ function checkCustomOutput(page: BuiltPage, html: string, lang: Lang) {
     const start = html.indexOf(`data-custom="${section.id}"`);
     if (start === -1) continue;
     const end = html.indexOf("</section>", start);
-    const problems = htmlViolations(html.slice(html.indexOf(">", start) + 1, end === -1 ? undefined : end), allowedFor(section, (h) => siteHref(h, lang, site)));
-    if (problems.length) throw new Error(`src/custom/${section.id}.tsx shows what isn't in its content on ${page.path} (${lang}): ${problems.slice(0, 3).join("; ")}. Show only text(content.x), formatPrice(...) and numbers; links only from content or this site.`);
+    const problems = htmlViolations(html.slice(html.indexOf(">", start) + 1, end === -1 ? undefined : end), allowedFor(section, (h) => siteHref(h, lang, site), site.business));
+    if (problems.length) throw new Error(`src/custom/${section.id}.tsx shows what isn't in its content on ${page.path} (${lang}): ${problems.slice(0, 3).join("; ")}. Show only text(content.x), formatPrice(...) and short numbers; links only from content, <BusinessLink> or this site's pages.`);
   }
 }
 

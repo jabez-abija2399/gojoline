@@ -25,6 +25,7 @@ declare const words: unique symbol;
 declare const linkBrand: unique symbol;
 declare const imageBrand: unique symbol;
 declare const shown: unique symbol;
+declare const spoken: unique symbol;
 /** Words from content: only \`content\` holds these. */
 export type Text = { readonly en?: string; readonly am?: string; readonly [words]: true };
 export type Link = { readonly label: Text; readonly href: string; readonly [linkBrand]: true };
@@ -32,11 +33,17 @@ export type Image = { readonly src?: string; readonly art?: string; readonly alt
 export type Price = { readonly amountMinor: number; readonly currency: "ETB" | "USD" };
 export type Lang = "en" | "am";
 export type IconName = string;
-/** Words that may be shown: only text() and formatPrice make them. */
-export type ContentText = string & { readonly [shown]: true };
+/**
+ * Words that may be shown: an object (never a string, so no list or alias of strings can hold
+ * one) that only text() and formatPrice make, drawn by the template.
+ */
+export type ContentText = { readonly [shown]: true };
+/** Words for an aria-label, from content only (label()). */
+export type ContentLabel = string & { readonly [spoken]: true };
 export interface CustomProps<C> { content: C }
-export function useSite(): { text: (value: Text | undefined) => ContentText; lang: Lang };
+export function useSite(): { text: (value: Text | undefined) => ContentText; label: (value: Text | undefined) => ContentLabel; lang: Lang };
 export function formatPrice(price: Price, lang: Lang): ContentText;
+export function BusinessLink(props: { kind: "phone" | "email"; className?: string; children?: Children }): JSX.Element | null;
 export function formHref(formId: string): string;
 export const buttons: { readonly primary: string; readonly outline: string };
 export function useRemembered<T extends string | number | boolean>(key: string, initial: T): [T extends boolean ? boolean : T extends number ? number : string, (value: T extends boolean ? boolean : T extends number ? number : string) => void];
@@ -51,7 +58,7 @@ export function ContentLink(props: { link: Link | undefined; className?: string;
 `;
 
 const JSX_TYPES = `
-import type { ContentText } from "./custom-api";
+import type { ContentLabel, ContentText } from "./custom-api";
 declare const element: unique symbol;
 export type ContentNode = ContentText | number | boolean | null | undefined | JSX.Element | readonly ContentNode[];
 /**
@@ -60,18 +67,22 @@ export type ContentNode = ContentText | number | boolean | null | undefined | JS
  */
 export type Children = ContentNode | string | readonly Children[];
 type Handler = () => void;
+/** A shape's number: a number, or one written out ("50", "50%"). */
+type Num = number | \`\${number}\` | \`\${number}%\`;
 interface Props {
   children?: Children;
   key?: string | number; className?: string; id?: string; role?: string; type?: "button"; href?: string; style?: { readonly __stagger: number };
   tabIndex?: number; hidden?: boolean; disabled?: boolean; open?: boolean; value?: number; max?: number; min?: number; low?: number; high?: number; optimum?: number;
   dateTime?: string; scope?: "row" | "col"; colSpan?: number; rowSpan?: number;
-  viewBox?: string; xmlns?: string; fill?: string; stroke?: string; strokeWidth?: number | string; strokeLinecap?: string; strokeLinejoin?: string; strokeDasharray?: number | string;
-  fillRule?: string; clipRule?: string; clipPath?: string; mask?: string; d?: string; cx?: number | string; cy?: number | string; r?: number | string; rx?: number | string; ry?: number | string;
-  x?: number | string; y?: number | string; x1?: number | string; y1?: number | string; x2?: number | string; y2?: number | string; width?: number | string; height?: number | string;
-  points?: string; transform?: string; opacity?: number | string; offset?: number | string; stopColor?: string; stopOpacity?: number | string; gradientTransform?: string; gradientUnits?: string;
-  preserveAspectRatio?: string; focusable?: boolean | "true" | "false"; textAnchor?: string;
-  "aria-label"?: ContentText; "aria-description"?: ContentText; "aria-roledescription"?: ContentText; "aria-valuetext"?: ContentText; "aria-placeholder"?: ContentText;
-  [aria: \`aria-\${string}\`]: string | number | boolean | undefined;
+  viewBox?: string; xmlns?: string; fill?: string; stroke?: string; strokeWidth?: Num; strokeLinecap?: string; strokeLinejoin?: string; strokeDasharray?: Num;
+  fillRule?: string; clipRule?: string; clipPath?: string; mask?: string; cx?: Num; cy?: Num; r?: Num; rx?: Num; ry?: Num;
+  x?: Num; y?: Num; x1?: Num; y1?: Num; x2?: Num; y2?: Num; width?: Num; height?: Num;
+  opacity?: Num; offset?: Num; stopColor?: string; stopOpacity?: Num; gradientUnits?: string; preserveAspectRatio?: string; focusable?: boolean | "true" | "false";
+  "aria-label"?: ContentLabel;
+  "aria-expanded"?: boolean; "aria-hidden"?: boolean | "true" | "false"; "aria-current"?: boolean | "page" | "step" | "true" | "false"; "aria-controls"?: string;
+  "aria-live"?: "polite" | "off" | "assertive"; "aria-pressed"?: boolean | "mixed"; "aria-selected"?: boolean; "aria-checked"?: boolean | "mixed"; "aria-disabled"?: boolean;
+  "aria-haspopup"?: boolean | "menu" | "dialog" | "listbox"; "aria-labelledby"?: string; "aria-describedby"?: string; "aria-atomic"?: boolean; "aria-busy"?: boolean;
+  "aria-level"?: number; "aria-valuemin"?: number; "aria-valuemax"?: number; "aria-valuenow"?: number; "aria-orientation"?: "horizontal" | "vertical";
   onClick?: Handler; onDoubleClick?: Handler; onMouseEnter?: Handler; onMouseLeave?: Handler; onPointerEnter?: Handler; onPointerLeave?: Handler;
   onFocus?: Handler; onBlur?: Handler; onKeyDown?: Handler; onKeyUp?: Handler; onToggle?: Handler;
 }
