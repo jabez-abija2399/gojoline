@@ -23,7 +23,8 @@ const dayRanges = z
   .max(4)
   .refine((rs) => [...rs].sort((a, b) => toMin(a.from) - toMin(b.from)).every((r, i, all) => i === 0 || toMin(all[i - 1]!.to) <= toMin(r.from)), { message: "overlap" });
 
-export const STEPS = [5, 10, 15, 20, 30, 45, 60, 90, 120] as const;
+export { STEPS } from "./steps";
+import { STEPS } from "./steps";
 
 export const bookingSettingsSchema = z
   .object({

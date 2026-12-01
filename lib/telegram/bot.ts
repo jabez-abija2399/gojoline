@@ -10,6 +10,8 @@ import { toTelegramHtml } from "@/lib/chat/markdown";
 import { botText, fill } from "./messages";
 import { soldOutCommand } from "./sold-out";
 import { orderCommand } from "./orders";
+import { bookingCommand } from "./bookings";
+import type { BookingStore } from "@/lib/bookings/types";
 import type { OrderStore } from "@/lib/orders/types";
 import type { AvailabilityDeps } from "@/lib/availability/service";
 import type { PendingEdit, TelegramLink, TelegramStore } from "./store";
@@ -34,6 +36,8 @@ export interface BotDeps {
   availabilityChanged?: (projectId: string) => void;
   /** "/orders" and "/order A-0042 confirm": orders on every plan, like the dashboard. */
   orders?: OrderStore;
+  /** "/bookings" and "/booking B-0003 confirm": bookings on every plan, like the dashboard. */
+  bookings?: BookingStore;
 }
 
 /** Only the parts of a Telegram update we use; everything else is ignored. */
@@ -110,6 +114,14 @@ export async function handleUpdate(deps: BotDeps, raw: unknown): Promise<void> {
     const command = orderCmd[1]!.toLowerCase() === "orders" ? "orders" : "order";
     const args = text.slice(orderCmd[0].length);
     return say(await orderCommand({ orders: deps.orders, limiter: deps.limiter }, { userId: link.userId, locale: link.locale }, { active: project, all: projects }, command, args));
+  }
+  // Bookings: no AI and no plan needed (the dashboard's buttons, by chat).
+  const bookingCmd = /^\/(bookings?)(@\w+)?(\s|$)/i.exec(text);
+  if (bookingCmd) {
+    if (!deps.bookings) return say(t.failed);
+    const command = bookingCmd[1]!.toLowerCase() === "bookings" ? "bookings" : "booking";
+    const args = text.slice(bookingCmd[0].length);
+    return say(await bookingCommand({ bookings: deps.bookings, limiter: deps.limiter }, { userId: link.userId, locale: link.locale }, { active: project, all: projects }, command, args));
   }
   // Bot edits only on a plan with telegramEdits (Business); without the check, no edits.
   if (!deps.canEditByTelegram || !(await deps.canEditByTelegram(link.userId))) return say(t.planEdits);

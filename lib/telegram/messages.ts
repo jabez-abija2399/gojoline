@@ -37,7 +37,7 @@ export const botText = {
     soldOutFull: "Too many items are marked sold out. Mark some available first.",
     soldOutMore: "…and {n} more (the dashboard shows them all).",
     newAnswer: "New {kind} on {site}",
-    help: "Send me a change in your own words, or a photo. Commands: /sites to choose a site, /soldout to mark items sold out (/soldout back 2 to sell again), /orders to see open orders (/order A-0042 confirm), /stop to disconnect.",
+    help: "Send me a change in your own words, or a photo. Commands: /sites to choose a site, /soldout to mark items sold out (/soldout back 2 to sell again), /orders to see open orders (/order A-0042 confirm), /bookings to see coming bookings (/booking B-0003 confirm), /stop to disconnect.",
   },
   am: {
     welcome: "ሰላም! እኔ የጎጆላይን ቦት ነኝ። ለማገናኘት የጎጆላይን ዳሽቦርድዎን ከፍተው «ቴሌግራም ያገናኙ»ን ይጫኑ።",
@@ -76,7 +76,7 @@ export const botText = {
     soldOutFull: "አልቋል የተባሉ ዕቃዎች በጣም ብዙ ናቸው። መጀመሪያ የተወሰኑትን «አለ» ያድርጉ።",
     soldOutMore: "…እና ሌሎች {n} (ዳሽቦርዱ ሁሉንም ያሳያል)።",
     newAnswer: "አዲስ {kind} ከ{site}",
-    help: "ለውጥ በራስዎ ቃላት ወይም ፎቶ ይላኩልኝ። ትዕዛዞች፦ /sites ድረ-ገጽ ለመምረጥ፣ /soldout ያለቁትን ምልክት ለማድረግ (/soldout back 2 እንደገና ለመሸጥ)፣ /orders ክፍት ትዕዛዞችን ለማየት (/order A-0042 confirm)፣ /stop ለማቋረጥ።",
+    help: "ለውጥ በራስዎ ቃላት ወይም ፎቶ ይላኩልኝ። ትዕዛዞች፦ /sites ድረ-ገጽ ለመምረጥ፣ /soldout ያለቁትን ምልክት ለማድረግ (/soldout back 2 እንደገና ለመሸጥ)፣ /orders ክፍት ትዕዛዞችን ለማየት (/order A-0042 confirm)፣ /bookings መጪ ቀጠሮዎችን ለማየት (/booking B-0003 confirm)፣ /stop ለማቋረጥ።",
   },
 } as const;
 
