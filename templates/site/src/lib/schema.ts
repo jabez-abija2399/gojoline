@@ -1,33 +1,12 @@
 import { z } from "zod";
 import { contrast, parseHex, readableOn } from "./color.ts";
+import { text } from "./schema-parts.ts";
+import { sectionSchemas } from "../sections/registry.ts";
 
-/** Runtime schema mirroring types.ts; the builder and `npm run check` validate site.ts with it. */
-const text = z
-  .object({ en: z.string().max(4000).optional(), am: z.string().max(4000).optional() })
-  .strict()
-  .refine((v) => (v.en ?? v.am ?? "").trim().length > 0, "Text needs at least one language");
-
-const safeHref = z
-  .string()
-  .max(500)
-  .refine(
-    (h) => /^(#[\w-]*|\/[\w\-/#]*|tel:\+?[\d\s-]+|mailto:[^\s<>"]+|https:\/\/[^\s<>"]+)$/.test(h),
-    "Links must be #anchor, /path, tel:, mailto: or https://",
-  );
-
-const image = z
-  .object({
-    src: z
-      .string()
-      .max(500)
-      .refine((s) => /^(\/[\w\-/.]+|https:\/\/[^\s<>"]+)$/.test(s), "Image src must be /path or https URL")
-      .optional(),
-    art: z.enum(["coffee", "food", "hotel", "room", "clinic", "school", "fashion", "shopping", "church", "mosque", "event", "people", "home", "mountains", "portrait", "work", "dashboard", "mobile", "chart"]).optional(),
-    alt: text,
-    width: z.number().int().positive().max(4000).optional(),
-    height: z.number().int().positive().max(4000).optional(),
-  })
-  .strict();
+/**
+ * Runtime schema mirroring types.ts; the builder and `npm run check` validate site.ts with it. Each
+ * section's schema lives with the rest of that section's definition in src/sections/registry.ts.
+ */
 
 /** A profile link shown under a fixed label ("Facebook"): https, on that service's own domain, nothing else. */
 function socialUrl(hosts: string[]) {
@@ -46,81 +25,9 @@ function socialUrl(hosts: string[]) {
     }, `Must be an https link on ${hosts.join(" or ")}`);
 }
 
-const link = z.object({ label: text, href: safeHref }).strict();
+export { formFieldSchema, formSectionSchema } from "../sections/registry.ts";
 
-/** A card's own page (types.ts CardDetail). */
-const cardDetail = z
-  .object({
-    slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug: lowercase words joined by hyphens").max(60),
-    intro: text.optional(),
-    facts: z.array(z.object({ label: text, value: text }).strict()).max(6).optional(),
-    blocks: z.array(z.object({ heading: text.optional(), body: text, image: image.optional() }).strict()).min(1).max(6).optional(),
-    results: z.array(z.object({ value: text, label: text }).strict()).min(2).max(4).optional(),
-    quote: z.object({ text, name: text.optional(), role: text.optional() }).strict().optional(),
-    photos: z.array(image).max(12).optional(),
-    link: link.optional(),
-  })
-  .strict();
-
-const fact = z.object({ value: text, label: text }).strict();
-const price = z.object({ amountMinor: z.number().int().nonnegative().max(1_000_000_000_000), currency: z.enum(["ETB", "USD"]) }).strict();
-// Names the page itself uses are reserved.
-const id = z
-  .string()
-  .regex(/^[a-z][a-z0-9-]{0,40}$/)
-  .refine((v) => !["root", "main", "site-data"].includes(v), "This id is used by the page itself; choose another")
-  .optional();
-const icon = z.enum(["coffee", "utensils", "bed", "stethoscope", "school", "shopping-bag", "church", "calendar", "heart", "home", "map", "scissors", "car", "star", "phone", "check", "wifi", "clock", "users", "shield", "leaf", "award", "globe", "briefcase", "camera", "music", "book", "sparkles", "truck", "key", "building", "sun", "plane", "moon", "droplet", "mail", "message", "baby", "palette", "wrench", "chart", "graduation", "pill", "flask", "mountain", "tree", "gift", "ruler", "bath", "pin", "laptop", "handshake", "mic", "flower", "dumbbell", "bus"]);
-
-export const formFieldSchema = z
-  .object({
-    name: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/, "Field name: lowercase letters, numbers, underscores"),
-    label: text,
-    type: z.enum(["text", "email", "tel", "date", "time", "number", "select", "textarea"]),
-    required: z.boolean().optional(),
-    options: z.array(text).min(1).max(30).optional(),
-  })
-  .strict()
-  .refine((f) => f.type !== "select" || (f.options?.length ?? 0) > 0, "A select field needs options");
-
-export const formSectionSchema = z
-  .object({
-    type: z.literal("form"),
-    id: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, "Form id: lowercase letters, numbers, dashes"),
-    kind: z.enum(["contact", "booking", "order", "registration"]),
-    eyebrow: text.optional(),
-    heading: text,
-    intro: text.optional(),
-    fields: z.array(formFieldSchema).min(1).max(15).refine((f) => new Set(f.map((x) => x.name)).size === f.length, "Field names must be unique"),
-    submitLabel: text,
-    successMessage: text,
-  })
-  .strict();
-
-const section = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("hero"), id, variant: z.enum(["split", "centered", "banner", "immersive", "portrait", "poster", "bento"]).optional(), eyebrow: text.optional(), heading: text, subheading: text.optional(), image: image.optional(), primaryAction: link.optional(), secondaryAction: link.optional(), stamp: text.optional(), hours: z.boolean().optional(), frame: z.boolean().optional(), facts: z.array(fact).max(4).optional() }).strict(),
-  z.object({ type: z.literal("about"), id, eyebrow: text.optional(), heading: text, body: text, image: image.optional(), imageSide: z.enum(["start", "end"]).optional(), imageShape: z.enum(["arch"]).optional(), highlights: z.array(fact).max(6).optional(), points: z.array(text).max(8).optional(), action: link.optional() }).strict(),
-  z.object({ type: z.literal("menu"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), categories: z.array(z.object({ name: text, items: z.array(z.object({ name: text, description: text.optional(), price: price.optional(), tag: text.optional(), image: image.optional(), unit: text.optional() }).strict()).min(1).max(80) }).strict()).min(1).max(20), layout: z.enum(["list", "table"]).optional(), tone: z.literal("dark").optional() }).strict(),
-  z.object({ type: z.literal("services"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), variant: z.enum(["bento", "list", "numbered"]).optional(), image: image.optional(), items: z.array(z.object({ title: text, description: text, price: price.optional(), icon: icon.optional() }).strict()).min(1).max(30) }).strict(),
-  z.object({ type: z.literal("gallery"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), layout: z.enum(["mosaic", "scroll", "wall", "prints"]).optional(), images: z.array(image).min(1).max(40) }).strict(),
-  z.object({ type: z.literal("contact"), id, eyebrow: text.optional(), heading: text, intro: text.optional() }).strict(),
-  z.object({ type: z.literal("map"), id, eyebrow: text.optional(), heading: text, query: z.string().max(200).optional() }).strict(),
-  z.object({ type: z.literal("pay"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), methods: z.array(z.object({ kind: z.enum(["telebirr", "cbe", "awash", "dashen", "abyssinia", "other"]), name: text.optional(), account: z.string().regex(/^[\d\s+\-]{6,30}$|^\[[^\]]{2,40}\]$/, "account: digits (or a [placeholder])"), holder: text }).strict()).min(1).max(6), note: text.optional() }).strict(),
-  z.object({ type: z.literal("posts"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ title: text, date: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "date: YYYY-MM-DD"), summary: text, body: text.optional(), image: image.optional(), tag: text.optional() }).strict()).min(1).max(60).optional(), from: z.string().regex(/^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/, "from: a page path like /news").optional(), limit: z.number().int().min(1).max(12).optional(), action: link.optional() }).strict().refine((s) => Boolean(s.items) !== Boolean(s.from), "posts: give either items or from (a page with posts), not both"),
-  z.object({ type: z.literal("timeline"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ period: text, title: text, place: text.optional(), description: text.optional() }).strict()).min(1).max(30) }).strict(),
-  z.object({ type: z.literal("testimonials"), id, eyebrow: text.optional(), heading: text, items: z.array(z.object({ quote: text, name: z.union([z.string().min(1).max(80), text]), role: text.optional() }).strict()).min(1).max(12) }).strict(),
-  z.object({ type: z.literal("faq"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ question: text, answer: text }).strict()).min(1).max(20) }).strict(),
-  z.object({ type: z.literal("cta"), id, heading: text, body: text.optional(), primaryAction: link, secondaryAction: link.optional(), image: image.optional() }).strict(),
-  z.object({ type: z.literal("cards"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), layout: z.enum(["grid", "feature", "scroll", "people", "stack", "index", "pricing"]).optional(), imageShape: z.enum(["arch"]).optional(), filters: z.boolean().optional(), items: z.array(z.object({ image: image.optional(), title: text, subtitle: text.optional(), description: text.optional(), price: price.optional(), priceNote: text.optional(), badge: text.optional(), meta: z.array(text).max(5).optional(), photos: z.array(image).max(8).optional(), action: link.optional(), detail: cardDetail.optional() }).strict()).min(1).max(24), action: link.optional(), tone: z.literal("dark").optional() }).strict(),
-  z.object({ type: z.literal("stats"), id, heading: text.optional(), items: z.array(fact).min(2).max(4), tone: z.enum(["dark", "soft"]).optional() }).strict(),
-  z.object({ type: z.literal("steps"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ title: text, description: text.optional() }).strict()).min(2).max(8), action: link.optional() }).strict(),
-  z.object({ type: z.literal("schedule"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), layout: z.enum(["list", "tiles", "week"]).optional(), dates: z.array(z.enum(["gregorian", "ethiopian", "hijri"])).max(3).optional(), items: z.array(z.object({ time: text, title: text, note: text.optional(), at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "at: a time like 05:25 or 18:10").optional(), day: text.optional() }).strict()).min(1).max(40), footnote: text.optional() }).strict(),
-  z.object({ type: z.literal("tabs"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), items: z.array(z.object({ label: text, heading: text.optional(), body: text, image: image.optional(), points: z.array(text).max(6).optional(), action: link.optional() }).strict()).min(2).max(6) }).strict(),
-  z.object({ type: z.literal("give"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), amounts: z.array(z.object({ price, impact: text.optional() }).strict()).min(2).max(6), monthly: z.boolean().optional(), action: link, goal: z.object({ raised: price, target: price, label: text.optional() }).strict().optional(), image: image.optional() }).strict(),
-  z.object({ type: z.literal("marquee"), id, items: z.array(text).min(2).max(12), tone: z.enum(["dark", "primary", "light"]).optional() }).strict(),
-  z.object({ type: z.literal("quote"), id, quote: text, name: text.optional(), role: text.optional(), image: image.optional() }).strict(),
-  formSectionSchema,
-]);
+const section = z.discriminatedUnion("type", sectionSchemas);
 
 const hex = z.string().refine((v) => parseHex(v) !== null, "Colour must be a hex value like #8A4B24");
 
