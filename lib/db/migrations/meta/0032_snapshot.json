@@ -1,5 +1,5 @@
 {
-  "id": "b88a88a8-0968-421f-a18b-9bc723a8e87a",
+  "id": "972958c2-cad0-483a-bafd-5683be76207c",
   "prevId": "1eafe7f0-cb45-4117-952a-b142dbe8dd9b",
   "version": "7",
   "dialect": "postgresql",
@@ -1031,6 +1031,12 @@
         },
         "reviewed_at": {
           "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notified_at": {
+          "name": "notified_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

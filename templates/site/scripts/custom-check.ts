@@ -1,6 +1,6 @@
 import ts from "typescript";
 import { customTypeProblems } from "./custom-types.ts";
-import { ARIA_STATES, LONG_NUMBER, MAX_CODE_DIGITS, MAX_SHAPES, NUMBER_ATTRIBUTES, SHAPES, WORDLESS } from "./custom-rules.ts";
+import { ARIA_STATES, LONG_NUMBER, MAX_CODE_DIGITS, MAX_SECTION_DIGITS, MAX_SHAPES, NUMBER_ATTRIBUTES, SHAPES, WORDLESS } from "./custom-rules.ts";
 import { ALLOWED_ATTRIBUTES, ALLOWED_TAGS, API_EXPORTS, API_TYPES, CUSTOM_API_MODULE, LETTER_ATTRIBUTES, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS, REACT_TYPES } from "./custom-rules.ts";
 
 export { ALLOWED_TAGS, API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS } from "./custom-rules.ts";
@@ -80,6 +80,24 @@ export const PURE_GLOBALS = new Set([
 
 /** `new` only for these. */
 const NEW_ALLOWED = new Set(["Date", "Map", "Set"]);
+/** Bit operators: they turn numbers into patterns (a letter drawn as dots). */
+const BITWISE = new Set([
+  ts.SyntaxKind.AmpersandToken,
+  ts.SyntaxKind.BarToken,
+  ts.SyntaxKind.CaretToken,
+  ts.SyntaxKind.LessThanLessThanToken,
+  ts.SyntaxKind.GreaterThanGreaterThanToken,
+  ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
+  ts.SyntaxKind.AmpersandEqualsToken,
+  ts.SyntaxKind.BarEqualsToken,
+  ts.SyntaxKind.CaretEqualsToken,
+  ts.SyntaxKind.LessThanLessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken,
+]);
+/** Attributes whose values may come from data anywhere (keys, content, links, ids, handlers). */
+const DATA_SHAPE = "In a loop or a helper component, looks can't follow the data (that draws pictures or letters): use a fixed class, plus at most one selected/active condition on state (i === open ? \"...\" : \"...\").";
+const FREE_ATTRIBUTES = new Set(["key", "style", "href", "aria-label", "id", "htmlFor", "aria-controls", "aria-labelledby", "aria-describedby"]);
 /** Strings with letters any code may use: language codes, currencies, typeof results. */
 const LETTER_WORDS = new Set(["en", "am", "ETB", "USD", "string", "number", "boolean"]);
 /** Functions whose first argument is a key, not a word anyone reads. */
@@ -97,6 +115,7 @@ const BAD_CLASS: [RegExp, string][] = [
   [/(^|[\s:])(font-serif|font-mono|text-xs|text-sm|uppercase|italic|tracking-\S+|leading-\S+)($|\s)/, "no font, case, tracking or leading changes (Amharic needs the site's own): use small-label, meta or badge for small text"],
 ];
 
+const countDigits = (s: string) => s.replace(/[^0-9\u1369-\u137C]/gu, "").length;
 const hasLetters = (s: string) => /\p{L}/u.test(s);
 
 /** Problems with one custom section's source; an empty list means it may be built. */
@@ -123,6 +142,8 @@ export function checkCustomSource(source: string): CustomProblem[] {
   /** Lengths of Array.from lists in this file, and simple shapes drawn. */
   let listTotal = 0;
   let shapes = 0;
+  /** Digits the code writes for showing (text, strings, numbers between tags). */
+  let digits = 0;
   let defaults = 0;
   for (const statement of file.statements) checkTopLevel(statement);
   if (defaults !== 1) add(null, "Export exactly one component: `export default function Name({ content }: CustomProps<Content>) { ... }`.");
@@ -174,6 +195,7 @@ export function checkCustomSource(source: string): CustomProblem[] {
     ts.forEachChild(node, visit);
   };
   visit(file);
+  if (digits > MAX_SECTION_DIGITS) add(null, `The code writes ${digits} digits in all; at most ${MAX_SECTION_DIGITS} (numbers to show come from content).`);
   ownFunctions();
   if (problems.length === 0) problems.push(...customTypeProblems(source));
   return problems;
@@ -266,7 +288,19 @@ export function checkCustomSource(source: string): CustomProblem[] {
       return checkString(node, (node as ts.LiteralLikeNode).text);
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) return checkElement(node);
-    if (ts.isJsxText(node)) checkWritten(node, node.text);
+    // Where data repeats (loops, helper components), which element is drawn may depend only on state.
+    if (ts.isConditionalExpression(node) && (isJsx(node.whenTrue) || isJsx(node.whenFalse)) && repeated(node) && !choiceOk(node.condition, [node.whenTrue, node.whenFalse])) add(node, DATA_SHAPE);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && isJsx(node.right) && repeated(node) && !choiceOk(node.left, [node.right])) add(node, DATA_SHAPE);
+    if (ts.isJsxText(node)) {
+      checkWritten(node, node.text);
+      digits += countDigits(node.text);
+    }
+    // Bit operations turn numbers into patterns (letters drawn as dots): not allowed.
+    if (ts.isBinaryExpression(node) && BITWISE.has(node.operatorToken.kind)) add(node, "Bit operations (&, |, ^, <<, >>) aren't allowed.");
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.TildeToken) add(node, "Bit operations (~) aren't allowed.");
+    // Numbers written between tags count towards the section's digits; two side by side read as one.
+    if (ts.isNumericLiteral(node) && ts.isJsxExpression(node.parent) && (ts.isJsxElement(node.parent.parent) || ts.isJsxFragment(node.parent.parent))) digits += node.text.replace(/\D/g, "").length;
+    if (ts.isJsxElement(node) || ts.isJsxFragment(node)) checkAdjacentNumbers(node.children);
     // Assigning to a property or an index changes an object or list in place: only plain names may be assigned.
     if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && !ts.isIdentifier(node.left)) add(node, "Only plain names may be assigned (no obj.x = ..., list[i] = ..., or destructuring into them).");
     if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator) && !ts.isIdentifier(node.operand)) add(node, "Only plain names may be changed with ++ or --.");
@@ -304,6 +338,117 @@ export function checkCustomSource(source: string): CustomProblem[] {
   function checkWritten(node: ts.Node, text: string) {
     if (!WORDLESS.test(text)) add(node, `Words or letter-like signs in the code ("${text.trim().slice(0, 40)}"): only digits, spaces and . , : ; · – — / ( ) + % # & ' ! ? may be written; every word comes from content.`);
     else if (LONG_NUMBER.test(text)) add(node, `More than ${MAX_CODE_DIGITS} digits in a row in the code ("${text.trim().slice(0, 40)}"): phone and account numbers come from content or <BusinessLink>.`);
+  }
+
+  /** The default export's function (the section itself). */
+  function defaultFunction(): ts.Node | null {
+    for (const st of file.statements) {
+      if (ts.isFunctionDeclaration(st) && (ts.getModifiers(st) ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) return st;
+      if (ts.isExportAssignment(st) && ts.isIdentifier(st.expression)) return ownFunctions().get(st.expression.text) ?? null;
+    }
+    return null;
+  }
+
+  /**
+   * Inside a loop's callback or a helper component (anything but the section's own body): data can
+   * repeat there, so it may not choose looks.
+   */
+  function repeated(node: ts.Node): boolean {
+    const main = defaultFunction();
+    for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+      if (ts.isFunctionDeclaration(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n)) {
+        if (n === main) return false;
+        if (ts.isVariableDeclaration(n.parent) && n.parent.initializer === n && main && ts.isVariableDeclaration(main) && main === n.parent) return false;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isJsx(e: ts.Node): boolean {
+    const x = ts.isParenthesizedExpression(e) ? e.expression : e;
+    return ts.isJsxElement(x) || ts.isJsxSelfClosingElement(x) || ts.isJsxFragment(x);
+  }
+
+  /** Names holding state (`const [open, setOpen] = useState(...)`, useRemembered) and ids (useId). */
+  function hookNames(): { state: Set<string>; ids: Set<string> } {
+    const state = new Set<string>();
+    const ids = new Set<string>();
+    const visit = (n: ts.Node): void => {
+      if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer) && ts.isIdentifier(n.initializer.expression)) {
+        const hook = n.initializer.expression.text;
+        if ((hook === "useState" || hook === "useRemembered") && ts.isArrayBindingPattern(n.name)) {
+          const first = n.name.elements[0];
+          if (first && ts.isBindingElement(first) && ts.isIdentifier(first.name)) state.add(first.name.text);
+        }
+        if (hook === "useId" && ts.isIdentifier(n.name)) ids.add(n.name.text);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(file);
+    return { state, ids };
+  }
+
+  /** A plain name or a.b.c path, or a literal. */
+  function simple(e: ts.Expression): boolean {
+    if (ts.isIdentifier(e) || ts.isNumericLiteral(e) || ts.isStringLiteral(e)) return true;
+    return ts.isPropertyAccessExpression(e) && simple(e.expression);
+  }
+
+  /** A selected/active condition: a state value, its negation, or state === a name, path or literal. */
+  function stateCondition(e: ts.Expression): boolean {
+    const { state } = hookNames();
+    if (ts.isParenthesizedExpression(e)) return stateCondition(e.expression);
+    if (ts.isIdentifier(e)) return state.has(e.text);
+    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) return stateCondition(e.operand);
+    if (ts.isBinaryExpression(e) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(e.operatorToken.kind)) {
+      const isState = (x: ts.Expression) => ts.isIdentifier(x) && state.has(x.text);
+      return (isState(e.left) && simple(e.right)) || (isState(e.right) && simple(e.left));
+    }
+    return false;
+  }
+
+  /** Every condition inside a class expression is a state condition. */
+  function classConditionsOk(e: ts.Node): boolean {
+    if (ts.isParenthesizedExpression(e)) return classConditionsOk(e.expression);
+    if (ts.isConditionalExpression(e)) return stateCondition(e.condition) && classConditionsOk(e.whenTrue) && classConditionsOk(e.whenFalse);
+    if (ts.isTemplateExpression(e)) return e.templateSpans.every((sp) => classConditionsOk(sp.expression));
+    if (ts.isBinaryExpression(e)) {
+      if (e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return stateCondition(e.left) && classConditionsOk(e.right);
+      return classConditionsOk(e.left) && classConditionsOk(e.right);
+    }
+    return true;
+  }
+
+  /** An attribute value fixed in the code, a state condition, or an id from useId. */
+  function fixedOrState(e: ts.Node): boolean {
+    if (ts.isStringLiteral(e) || ts.isNumericLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword) return true;
+    if (ts.isIdentifier(e) && hookNames().ids.has(e.text)) return true;
+    if (ts.isCallExpression(e) && ts.isIdentifier(e.expression) && ["label", "formHref", "stagger"].includes(e.expression.text)) return true;
+    return ts.isExpression(e) && stateCondition(e);
+  }
+
+  /** Drawing an element (or not) in a repeated place: on state, or on the content it then shows. */
+  function choiceOk(test: ts.Expression, branches: ts.Expression[]): boolean {
+    if (stateCondition(test)) return true;
+    const t = ts.isParenthesizedExpression(test) ? test.expression : test;
+    // `item.note && <p>{text(item.note)}</p>`: shown when there is content, and showing it.
+    return simple(t) && !ts.isNumericLiteral(t) && !ts.isStringLiteral(t) && branches.some((b) => isJsx(b) && b.getText(file).includes(t.getText(file)));
+  }
+
+  /** Two numbers side by side between tags ({9112}{23344}, 0911{223}) would show as one long number. */
+  function checkAdjacentNumbers(children: ts.NodeArray<ts.JsxChild>) {
+    const numeric = (c: ts.JsxChild | undefined, side: "start" | "end"): boolean => {
+      if (!c) return false;
+      if (ts.isJsxText(c)) return /[0-9\u1369-\u137C]/u.test(side === "start" ? c.text.trimStart().charAt(0) : c.text.trimEnd().slice(-1)) && (side === "start" ? !/^\s/.test(c.text) : !/\s$/.test(c.text));
+      return ts.isJsxExpression(c) && !!c.expression && !ts.isStringLiteral(c.expression) && !ts.isJsxElement(c.expression);
+    };
+    for (let i = 0; i + 1 < children.length; i++) {
+      const a = children[i]!;
+      const b = children[i + 1]!;
+      const literal = (c: ts.JsxChild) => (ts.isJsxExpression(c) && !!c.expression && ts.isNumericLiteral(c.expression)) || ts.isJsxText(c);
+      if (numeric(a, "end") && numeric(b, "start") && (literal(a) || literal(b))) add(b, "Two numbers side by side read as one: put a word from content or a separator between them.");
+    }
   }
 
   /** How many iteration callbacks (map, filter, Array.from, for...of ...) contain this function, itself included. */
@@ -564,6 +709,8 @@ export function checkCustomSource(source: string): CustomProblem[] {
     if (LETTER_WORDS.has(text)) return;
     if (attr && LETTER_ATTRIBUTES.has(attr)) return;
     if (to.call && ts.isIdentifier(to.call.expression) && KEY_ARGUMENT.has(to.call.expression.text) && imported.has(to.call.expression.text) && /^[a-z0-9-]*$/.test(text)) return;
+    // Text that may be shown (not an attribute) counts towards the section's digits.
+    if (!to.attr) digits += countDigits(text);
     if (!hasLetters(text)) return checkWritten(node, text);
     add(node, `Words in the code ("${text.slice(0, 40)}"): every word must come from content, as { en, am } (only class names, ARIA states, drawing data and keys may be written in the code).`);
   }
@@ -618,6 +765,11 @@ export function checkCustomSource(source: string): CustomProblem[] {
       const name = prop.name.getText(file);
       const value = prop.initializer && ts.isJsxExpression(prop.initializer) ? prop.initializer.expression : prop.initializer;
       if (name === "className" && value && !isClassExpression(value)) add(prop, "Write class names out in className (literals, conditions and buttons.primary/outline only), never from a variable or content.");
+      // In loops and helper components, looks can't follow the data (that draws pictures and letters):
+      // a fixed class, plus at most a selected/active condition on state.
+      if (value && repeated(node) && !/^on[A-Z]/.test(name)) {
+        if (name === "className" ? !classConditionsOk(value) : intrinsic && !FREE_ATTRIBUTES.has(name) && !fixedOrState(value)) add(prop, DATA_SHAPE);
+      }
       if (/^on[A-Z]/.test(name)) {
         if (!value || ts.isStringLiteral(value) || !handlerTakesNoEvent(value)) add(prop, `${name} must be a function with no parameters (() => setOpen(!open)); the event isn't available.`);
         continue;

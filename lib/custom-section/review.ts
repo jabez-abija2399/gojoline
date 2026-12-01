@@ -6,7 +6,8 @@ import { createHash, randomUUID } from "node:crypto";
  * own sites too (two steps on purpose).
  */
 
-export type ReviewStatus = "pending" | "approved" | "rejected";
+/** "superseded": a newer request for the same project replaced it before anyone decided (its preview is dropped). */
+export type ReviewStatus = "pending" | "approved" | "rejected" | "superseded";
 
 /** One special section as the admin sees it: its code and the content it shows. */
 export interface ReviewSection {
@@ -37,6 +38,8 @@ export interface CustomReview {
   note: string | null;
   reviewedBy: string | null;
   reviewedAt: Date | null;
+  /** When admins were emailed about it (at most one email per project an hour). */
+  notifiedAt: Date | null;
   createdAt: Date;
 }
 
@@ -45,8 +48,15 @@ export type DecideResult = "ok" | "not_found" | "already_reviewed";
 
 export interface CustomReviewStore {
   find(projectId: string, hash: string): Promise<CustomReview | null>;
-  /** Records a request once per project and hash; `created` is false when it already existed. */
+  /**
+   * Records a request once per project and hash (`created` false when it already existed), and
+   * supersedes the project's other pending requests: one open request per project. A superseded
+   * request for this hash opens again.
+   */
   request(input: ReviewRequest): Promise<{ review: CustomReview; created: boolean }>;
+  /** Whether admins were emailed about any request of this project since then. */
+  notifiedSince(projectId: string, since: Date): Promise<boolean>;
+  markNotified(id: string, at: Date): Promise<void>;
   get(id: string): Promise<CustomReview | null>;
   pending(limit: number): Promise<CustomReview[]>;
   countPending(): Promise<number>;
@@ -59,6 +69,9 @@ export interface CustomReviewDeps {
   /** Tells admins a new request is waiting (never fails a publish). */
   waiting?: (review: CustomReview) => Promise<void>;
 }
+
+/** Admins hear about one project at most this often. */
+export const NOTIFY_EVERY_MS = 60 * 60_000;
 
 /** Caps what one request stores: a section's prerendered HTML and the site's CSS. */
 export const MAX_PREVIEW_HTML = 60_000;
@@ -144,10 +157,14 @@ export async function reviewGate(
   const found = await deps.store.find(input.projectId, hash);
   if (found?.status === "approved") return { gate: "approved", review: found };
   if (found?.status === "rejected") return { gate: "rejected", review: found };
-  if (found) return { gate: "pending", review: found };
+  if (found?.status === "pending") return { gate: "pending", review: found };
   const preview = reviewPreview(input.built, sections.map((s) => s.id));
   const { review, created } = await deps.store.request({ projectId: input.projectId, ownerId: input.ownerId, slug: input.slug, hash, sections, preview });
-  if (created) await deps.waiting?.(review).catch(() => undefined);
+  const now = new Date();
+  if (created && deps.waiting && !(await deps.store.notifiedSince(input.projectId, new Date(now.getTime() - NOTIFY_EVERY_MS)))) {
+    await deps.store.markNotified(review.id, now);
+    await deps.waiting(review).catch(() => undefined);
+  }
   return { gate: review.status === "approved" ? "approved" : review.status === "rejected" ? "rejected" : "pending", review };
 }
 
@@ -160,11 +177,25 @@ export class MemoryCustomReviewStore implements CustomReviewStore {
   }
 
   async request(input: ReviewRequest) {
+    for (const r of this.rows) if (r.projectId === input.projectId && r.hash !== input.hash && r.status === "pending") Object.assign(r, { status: "superseded", preview: { sections: [], css: "" } });
     const found = await this.find(input.projectId, input.hash);
-    if (found) return { review: found, created: false };
-    const review: CustomReview = { ...input, id: randomUUID(), status: "pending", note: null, reviewedBy: null, reviewedAt: null, createdAt: new Date() };
+    if (found && found.status !== "superseded") return { review: found, created: false };
+    if (found) {
+      Object.assign(found, { ...input, status: "pending", note: null, reviewedBy: null, reviewedAt: null, createdAt: new Date() });
+      return { review: found, created: true };
+    }
+    const review: CustomReview = { ...input, id: randomUUID(), status: "pending", note: null, reviewedBy: null, reviewedAt: null, notifiedAt: null, createdAt: new Date() };
     this.rows.push(review);
     return { review, created: true };
+  }
+
+  async notifiedSince(projectId: string, since: Date) {
+    return this.rows.some((r) => r.projectId === projectId && r.notifiedAt !== null && r.notifiedAt >= since);
+  }
+
+  async markNotified(id: string, at: Date) {
+    const r = this.rows.find((x) => x.id === id);
+    if (r) r.notifiedAt = at;
   }
 
   async get(id: string) {

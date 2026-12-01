@@ -22,7 +22,7 @@ export const WORDLESS = /^[0-9\u1369-\u137C\s.,:;·–—/()+%#&'!?\u1361-\u1368
 /** A price as formatPrice writes it ("1,350 Birr", "1,350 ብር", "$12.50"). */
 const PRICE = /^(?:[\d,]+(?:\.\d+)? (?:Birr|ብር)|\$[\d,]+(?:\.\d+)?)$/;
 /** A run of 6+ digits (phones, accounts) must come from content or the business details. Equal to LONG_NUMBER in scripts/custom-rules.ts. */
-export const LONG_NUMBER = /[0-9\u1369-\u137C](?:[\s.-]?[0-9\u1369-\u137C]){5,}/u;
+export const LONG_NUMBER = /[0-9\u1369-\u137C](?:[\s.,:/-]{0,3}[0-9\u1369-\u137C]){5,}/u;
 /** Links the code may write itself: same page and this site's pages (never "//"). */
 const OWN_HREF = /^(#[\w-]*|\/(?!\/)[\w\-/]*(#[\w-]*)?)$/;
 const SPOKEN = ["aria-label", "alt", "title", "placeholder", "aria-description", "aria-roledescription", "aria-valuetext", "aria-keyshortcuts", "aria-braillelabel", "aria-brailleroledescription", "aria-placeholder"];
@@ -60,6 +60,16 @@ export const textAllowed = (text: string, allowed: Allowed) => {
   const t = text.trim();
   return !t || allowed.texts.has(t) || PRICE.test(t) || (WORDLESS.test(t) && !LONG_NUMBER.test(t));
 };
+/**
+ * Digits split across nodes (<b>0911</b><b>223</b>, "0911<!-- -->223") still read as one number:
+ * the section's whole text, with its content words, prices and business details taken out, must
+ * hold no long run. Returns the run when it does.
+ */
+export function longRun(parts: string[], allowed: Allowed): string | null {
+  const whole = parts.map((p) => (p.trim() && (allowed.texts.has(p.trim()) || PRICE.test(p.trim())) ? "\u0000" : p)).join("");
+  return LONG_NUMBER.exec(whole)?.[0] ?? null;
+}
+
 export const hrefAllowed = (href: string, allowed: Allowed) => allowed.hrefs.has(href) || OWN_HREF.test(href);
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", "#x27": "'", nbsp: " " };
@@ -69,7 +79,10 @@ const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|#x27|nbsp);/g, (_,
 export function htmlViolations(html: string, allowed: Allowed): string[] {
   const out: string[] = [];
   const clean = html.replace(/<!--[^]*?-->/g, "<>");
-  for (const part of clean.split(/<[^>]*>/)) if (!textAllowed(decode(part), allowed)) out.push(`text "${decode(part).trim().slice(0, 60)}"`);
+  const parts = clean.split(/<[^>]*>/).map(decode);
+  for (const part of parts) if (!textAllowed(part, allowed)) out.push(`text "${part.trim().slice(0, 60)}"`);
+  const run = longRun(parts, allowed);
+  if (run) out.push(`number "${run.slice(0, 40)}"`);
   for (const m of clean.matchAll(/\s(href|aria-label|alt|title|placeholder|aria-description|aria-roledescription|aria-valuetext|aria-keyshortcuts|aria-braillelabel|aria-brailleroledescription|aria-placeholder)="([^"]*)"/g)) {
     const value = decode(m[2]!);
     if (m[1] === "href" ? !hrefAllowed(value, allowed) : !textAllowed(value, allowed)) out.push(`${m[1]}="${value.slice(0, 60)}"`);
@@ -81,7 +94,13 @@ export function htmlViolations(html: string, allowed: Allowed): string[] {
 export function domViolations(root: Element, allowed: Allowed): string[] {
   const out: string[] = [];
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!textAllowed(n.nodeValue ?? "", allowed)) out.push(`text "${(n.nodeValue ?? "").trim().slice(0, 60)}"`);
+  const parts: string[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    parts.push(n.nodeValue ?? "");
+    if (!textAllowed(n.nodeValue ?? "", allowed)) out.push(`text "${(n.nodeValue ?? "").trim().slice(0, 60)}"`);
+  }
+  const run = longRun(parts, allowed);
+  if (run) out.push(`number "${run.slice(0, 40)}"`);
   for (const el of root.querySelectorAll(["[href]", ...SPOKEN.map((a) => `[${a}]`)].join(","))) {
     const href = el.getAttribute("href");
     if (href !== null && !hrefAllowed(href, allowed)) out.push(`href="${href.slice(0, 60)}"`);

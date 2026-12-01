@@ -10,6 +10,7 @@ CREATE TABLE "custom_section_reviews" (
 	"note" text,
 	"reviewed_by" text,
 	"reviewed_at" timestamp with time zone,
+	"notified_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

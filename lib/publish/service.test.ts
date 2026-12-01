@@ -237,9 +237,10 @@ describe("publishSite", () => {
     // Any change to the content needs a new approval; a rejection keeps it off until it changes again.
     await deps.store.addVersion("alice", { projectId: p.id, summary: "v4", files: { ...files(code), "src/site.json": files(code)["src/site.json"].replace('"Hi"', '"Hello"') } });
     expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_pending" });
-    await reviews.decide(told[1]!, "rejected", "admin-1", "no");
+    await reviews.decide((await reviews.pending(1))[0]!.id, "rejected", "admin-1", "no");
     expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_rejected" });
-    expect(told).toHaveLength(2);
+    // Admins heard about this project within the hour: no second email.
+    expect(told).toHaveLength(1);
   });
 
   it("keeps to the plan's number of live sites", async () => {

@@ -38,7 +38,7 @@ export const ALLOWED_TAGS = new Set([
 
 /** Shapes a section may draw, at most MAX_SHAPES, each written out (never made in a loop). */
 export const SHAPES = new Set(["circle", "ellipse", "rect", "line"]);
-export const MAX_SHAPES = 12;
+export const MAX_SHAPES = 6;
 /** Shape attributes that take a number (or "50" / "50%"). */
 export const NUMBER_ATTRIBUTES = new Set(["cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "strokeWidth", "opacity", "offset", "stopOpacity", "strokeDasharray"]);
 
@@ -57,10 +57,13 @@ export const WORDLESS = /^[0-9\u1369-\u137C\s.,:;·–—/()+%#&'!?\u1361-\u1368
 /** Most digits code-written text may hold: longer runs (phones, accounts) come from content or the business details. */
 export const MAX_CODE_DIGITS = 5;
 /**
- * A run of 6 or more digits, single spaces, dots or hyphens allowed between them ("0911 223 344").
+ * A run of 6 or more digits, up to 3 spaces, dots, commas, colons, slashes or hyphens between
+ * them ("0911 223 344", "0911/223/344", "0,911,223").
  * Kept equal to LONG_NUMBER in src/lib/custom-guard.ts.
  */
-export const LONG_NUMBER = /[0-9\u1369-\u137C](?:[\s.-]?[0-9\u1369-\u137C]){5,}/u;
+export const LONG_NUMBER = /[0-9\u1369-\u137C](?:[\s.,:/-]{0,3}[0-9\u1369-\u137C]){5,}/u;
+/** Most digits a section's code may write in all (text and numbers shown), however they are split. */
+export const MAX_SECTION_DIGITS = 12;
 
 /**
  * Attributes custom code may set on plain elements (anything else is refused). Links: `href` on

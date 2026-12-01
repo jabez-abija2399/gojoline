@@ -11,9 +11,9 @@ export interface AdminNoticeDeps {
 export async function noticeReviewWaiting(deps: AdminNoticeDeps, review: CustomReview): Promise<void> {
   if (!deps.email || deps.adminEmails.length === 0) return;
   const link = `${deps.appUrl}/en/admin?tab=special`;
-  const names = review.sections.map((s) => s.name).join(", ");
+  // Only our own words and the checked address: names and words the owner chose stay out of the email.
   const body = simpleEmail({
-    en: [`A special section is waiting for a check before ${review.slug} can publish: ${names}.`, `Review it: ${link}`],
+    en: [`A special section on ${review.slug} is waiting for a check.`, `Review it: ${link}`],
     am: [`${review.slug} ከመታተሙ በፊት ልዩ ክፍል ማረጋገጫ እየጠበቀ ነው።`],
   });
   await Promise.all(deps.adminEmails.map((to) => deps.email!.send({ to, subject: `Special section to check: ${review.slug}`, ...body })));

@@ -851,7 +851,7 @@ export const customSectionReviews = pgTable(
     ownerId: text("owner_id").notNull(),
     slug: text("slug").notNull(),
     hash: text("hash").notNull(),
-    /** pending, approved or rejected. */
+    /** pending, approved, rejected, or superseded (a newer request for the project replaced it). */
     status: text("status").notNull().default("pending"),
     /** The sections' code, content and fallback as checked (ReviewSection[]). */
     sections: jsonb("sections").$type<unknown[]>().notNull(),
@@ -860,6 +860,8 @@ export const customSectionReviews = pgTable(
     note: text("note"),
     reviewedBy: text("reviewed_by"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** When admins were emailed about it (at most one email per project an hour). */
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("custom_section_reviews_project_hash_uq").on(t.projectId, t.hash), index("custom_section_reviews_status_idx").on(t.status, t.createdAt)],

@@ -74,7 +74,8 @@ describe("reviewGate", () => {
     expect(await store.decide(told[0]!.id, "rejected", "admin", null)).toBe("already_reviewed");
     expect((await reviewGate(deps(), input())).gate).toBe("approved");
     expect((await reviewGate(deps(), input(files("New words")))).gate).toBe("pending");
-    expect(told).toHaveLength(2);
+    // Admins were emailed about this project less than an hour ago: not again.
+    expect(told).toHaveLength(1);
     // An approval belongs to its project.
     expect((await reviewGate(deps(), { ...input(), projectId: "p2" })).gate).toBe("pending");
   });
@@ -86,12 +87,40 @@ describe("reviewGate", () => {
     expect((await reviewGate(deps(), input(files("Fixed")))).gate).toBe("pending");
   });
 
+  it("keeps one open request per project: a newer one supersedes the older (its preview dropped); going back reopens it", async () => {
+    await reviewGate(deps(), input());
+    const first = (await store.pending(10))[0]!;
+    await reviewGate(deps(), input(files("Second")));
+    expect((await store.pending(10)).map((r) => r.id)).not.toContain(first.id);
+    expect(await store.countPending()).toBe(1);
+    expect(await store.get(first.id)).toMatchObject({ status: "superseded", preview: { sections: [], css: "" } });
+    expect(await store.decide(first.id, "approved", "admin", null)).toBe("already_reviewed");
+    // The owner goes back to the first version: its request opens again, with a fresh preview.
+    expect((await reviewGate(deps(), input())).gate).toBe("pending");
+    expect(await store.get(first.id)).toMatchObject({ status: "pending" });
+    expect((await store.get(first.id))!.preview.sections[0]!.html.en).toContain("How we roast");
+    expect(await store.countPending()).toBe(1);
+  });
+
+  it("emails admins about a project at most once an hour", async () => {
+    await reviewGate(deps(), input());
+    await reviewGate(deps(), input(files("Second")));
+    expect(told).toHaveLength(1);
+    // An hour later, a new request is told again.
+    await store.markNotified(told[0]!.id, new Date(Date.now() - 61 * 60_000));
+    await reviewGate(deps(), input(files("Third")));
+    expect(told).toHaveLength(2);
+  });
+
   it("emails admins with a link to the list", async () => {
-    const sent: { to: string; subject: string; text: string }[] = [];
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
     await reviewGate({ store, waiting: (r) => noticeReviewWaiting({ email: { send: async (m) => void sent.push(m) }, appUrl: "https://gojoline.com", adminEmails: ["a@x.co", "b@x.co"] }, r) }, input());
     expect(sent.map((m) => m.to)).toEqual(["a@x.co", "b@x.co"]);
     expect(sent[0]!.text).toContain("https://gojoline.com/en/admin?tab=special");
     expect(sent[0]!.subject).toContain("selam");
+    // Names the owner chose never reach the admins' inbox.
+    expect(sent[0]!.text).not.toContain("Roast steps");
+    expect(sent[0]!.html).not.toContain("Roast steps");
   });
 });
 
@@ -112,5 +141,18 @@ describe("DbCustomReviewStore", () => {
     expect(await store.decide("00000000-0000-4000-8000-000000000000", "approved", "admin", null)).toBe("not_found");
     expect(await store.find(p!.id, "h1")).toMatchObject({ status: "approved", reviewedBy: "admin", note: "fine" });
     expect(await store.countPending()).toBe(0);
-  });
+
+    // One open request per project; a superseded one reopens; admins are emailed at most hourly.
+    const a = await store.request({ ...req, hash: "h2" });
+    const b = await store.request({ ...req, hash: "h3" });
+    expect(await store.get(a.review.id)).toMatchObject({ status: "superseded", preview: { sections: [], css: "" } });
+    expect(await store.find(p!.id, "h1")).toMatchObject({ status: "approved" });
+    expect(await store.notifiedSince(p!.id, new Date(Date.now() - 60_000))).toBe(false);
+    await store.markNotified(b.review.id, new Date());
+    expect(await store.notifiedSince(p!.id, new Date(Date.now() - 60_000))).toBe(true);
+    const again = await store.request({ ...req, hash: "h2" });
+    expect(again).toMatchObject({ created: true, review: { id: a.review.id, status: "pending" } });
+    expect(await store.get(b.review.id)).toMatchObject({ status: "superseded" });
+    expect(await store.countPending()).toBe(1);
+   }, 30_000);
 });

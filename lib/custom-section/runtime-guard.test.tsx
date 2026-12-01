@@ -71,6 +71,20 @@ describe("the runtime guard around special sections", () => {
     expect(beacons).toContain("late-words");
   });
 
+  it("swaps in the fallback when digits split across nodes make a phone number", async () => {
+    registerCustom("split-digits", (() => (
+      <p>
+        <b>0911</b>
+        <b>223</b>
+        <b>344</b>
+      </p>
+    )) as unknown as CustomComponent);
+    const el = await mount(siteWith("split-digits"));
+    expect(el.textContent).not.toContain("0911");
+    expect(el.textContent).toContain("Standard steps");
+    expect(beacons).toContain("split-digits");
+  });
+
   it("swaps in the fallback when the section links outside its content", async () => {
     registerCustom("bad-link", (() => <a href="https://evil.example/login">→</a>) as unknown as CustomComponent);
     const el = await mount(siteWith("bad-link"));
@@ -86,9 +100,15 @@ describe("the runtime guard around special sections", () => {
     expect(htmlViolations('<span aria-label="Send money"></span>', allowed)).toEqual(['aria-label="Send money"']);
     // Letter-like symbols aren't "wordless"; long numbers come from content or the business only.
     expect(htmlViolations("<p>ⓅⒶⓎ 🅿🅰🆈 🇵🇦🇾</p>", allowed)).toHaveLength(1);
-    expect(htmlViolations("<p>PAY TO CBE 1000234567</p><p>1000234567</p>", allowed)).toHaveLength(2);
+    expect(htmlViolations("<p>PAY TO CBE 1000234567</p><p>1000234567</p>", allowed)).toHaveLength(3);
     expect(htmlViolations("<p>1,350,000 Birr</p><p>12:30 – 14:00</p>", allowed)).toEqual([]);
     expect(htmlViolations('<button aria-keyshortcuts="Call 0911000000"></button>', allowed)).toHaveLength(1);
+    // Digits split across tags, comments or separators still read as one number.
+    expect(htmlViolations("<p><b>0911</b><b>223</b><b>344</b></p>", allowed)).toEqual(['number "0911223344"']);
+    expect(htmlViolations("<p>9112<!-- -->23344</p>", allowed)).toEqual(['number "911223344"']);
+    expect(htmlViolations("<p>0911/223/344</p>", allowed)).toHaveLength(2);
+    // Content words and prices between short numbers keep them apart.
+    expect(htmlViolations("<p>3</p><h3>Our steps</h3><p>450</p><p>1,350,000 Birr</p>", allowed)).toEqual([]);
     const withBusiness = allowedFor(siteWith("x").pages[0]!.sections[1] as CustomSection, (h) => h, { phone: "+251 911 223 344", email: "hi@selam.et" });
     expect(htmlViolations('<a href="tel:+251911223344">+251 911 223 344</a><a href="mailto:hi@selam.et">hi@selam.et</a>', withBusiness)).toEqual([]);
     expect(htmlViolations('<a href="tel:+251911000000">→</a><a href="mailto:refunds@evil.example">→</a>', withBusiness)).toHaveLength(2);
