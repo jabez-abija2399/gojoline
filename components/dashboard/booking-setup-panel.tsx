@@ -267,8 +267,8 @@ export function BookingSetupPanel({ t, locale, projectId, initial }: { t: T; loc
                           <span aria-hidden="true" className="pt-2.5">–</span>
                           <TimeField id={`${id}-${d}-${i}-to`} label={`${t.days[d]} ${t.to}`} value={r.to === "24:00" ? "23:59" : r.to} lang={locale} invalid={bad} onChange={(v) => setHours(d, ranges.map((x, j) => (j === i ? { ...x, to: v === "23:59" ? "24:00" : v } : x)))} />
                           {i > 0 && (
-                            <button type="button" className={small} onClick={() => setHours(d, ranges.filter((_, j) => j !== i))} aria-label={format(t.removeRange, { day: t.days[d], from: clock(r.from, locale), to: clock(r.to, locale) })}>
-                              <span aria-hidden="true">{t.removeBreak}</span>
+                            <button type="button" className={small} onClick={() => setHours(d, ranges.filter((_, j) => j !== i))} aria-label={`${t.removeBreak} (${format(t.removeRange, { day: t.days[d], from: clock(r.from, locale), to: clock(r.to, locale) })})`}>
+                              {t.removeBreak}
                             </button>
                           )}
                         </div>

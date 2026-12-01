@@ -81,7 +81,7 @@ export const bookingsEn = {
     addBreak: "Add a break",
     addHours: "Add hours",
     removeBreak: "Remove this break",
-    removeRange: "Remove {day} {from}–{to}",
+    removeRange: "{day} {from}–{to}",
     copyWeekdays: "Copy Monday to Tue–Fri",
     copyAll: "Copy Monday to every day",
     presets: "Quick hours for every open day",

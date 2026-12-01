@@ -85,7 +85,7 @@ export const bookingsAm: Shape<typeof bookingsEn> = {
     addBreak: "እረፍት ጨምር",
     addHours: "ሰዓት ጨምር",
     removeBreak: "ይህን እረፍት አስወግድ",
-    removeRange: "{day} {from}–{to} አስወግድ",
+    removeRange: "{day} {from}–{to}",
     copyWeekdays: "የሰኞን ለማክሰኞ–ዓርብ ቅዳ",
     copyAll: "የሰኞን ለሁሉም ቀናት ቅዳ",
     presets: "ለክፍት ቀናት ሁሉ ፈጣን ሰዓቶች",
