@@ -1,0 +1,68 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { MemoryReviewStore } from "./memory-store";
+import { firstReviewPage, ownerReviewList } from "./owner";
+import { ownerAct } from "./owner-act";
+
+let store: MemoryReviewStore;
+let clean: boolean;
+let checked: string[][];
+const deps = () => ({ store, checkText: async (texts: string[]) => (checked.push(texts), { ok: clean }) });
+const send = (over: Partial<Parameters<MemoryReviewStore["submit"]>[0]> = {}) =>
+  store.submit({ projectId: "p1", name: "Abebe Kebede", initialsOnly: true, rating: 5, text: "Great coffee.", lang: "en", contact: "0911223344", senderHash: Math.random().toString(), senderDay: "2026-12-01", ...over });
+
+beforeEach(() => {
+  store = new MemoryReviewStore(async (id) => (id === "p1" ? "alice" : null));
+  clean = true;
+  checked = [];
+});
+
+describe("the owner's reviews", () => {
+  it("first page only once the site has a review, waiting ones first, with how the site shows the name", async () => {
+    expect(await firstReviewPage(store, "alice", "p1")).toBeNull();
+    await send();
+    await send({ initialsOnly: false, name: "Hana" });
+    await store.act("alice", "p1", 2, "approve");
+    await send();
+    const page = await firstReviewPage(store, "alice", "p1");
+    expect(page?.reviews.map((r) => [r.number, r.status])).toEqual([["R-3", "pending"], ["R-1", "pending"], ["R-2", "approved"]]);
+    expect(page?.reviews[1]).toMatchObject({ name: "Abebe Kebede", shownName: "A. K.", contact: "0911223344", actions: ["approve", "hide", "delete"] });
+    expect((await ownerReviewList(store, "alice", "p1", "approved")).reviews.map((r) => r.number)).toEqual(["R-2"]);
+    expect(await firstReviewPage(store, "bob", "p1")).toBeNull();
+  });
+
+  it("approve runs the content checks on the words that go on the site; refused words stay waiting", async () => {
+    await send();
+    clean = false;
+    expect(await ownerAct(deps(), "alice", "p1", 1, { action: "approve" })).toEqual({ status: 422, body: { error: "content" } });
+    expect((await store.get("alice", "p1", 1))?.status).toBe("pending");
+    clean = true;
+    const ok = await ownerAct(deps(), "alice", "p1", 1, { action: "approve" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.review).toMatchObject({ status: "approved", actions: ["hide", "delete"] });
+    expect(checked.at(-1)).toEqual(["Abebe Kebede", "Great coffee.", ""]);
+    expect((await ownerAct(deps(), "alice", "p1", 1, { action: "approve" })).status).toBe(409);
+  });
+
+  it("replies are checked, capped and can be removed; hide and delete need no check", async () => {
+    await send();
+    clean = false;
+    expect((await ownerAct(deps(), "alice", "p1", 1, { reply: "Bad words" })).status).toBe(422);
+    clean = true;
+    expect((await ownerAct(deps(), "alice", "p1", 1, { reply: "x".repeat(301) })).status).toBe(400);
+    expect((await ownerAct(deps(), "alice", "p1", 1, { reply: "Thank you!" })).body.review).toMatchObject({ reply: "Thank you!" });
+    expect((await ownerAct(deps(), "alice", "p1", 1, { reply: "  " })).body.review).toMatchObject({ reply: null });
+    checked = [];
+    expect((await ownerAct(deps(), "alice", "p1", 1, { action: "hide" })).status).toBe(200);
+    expect((await ownerAct(deps(), "alice", "p1", 1, { action: "delete" })).body.review).toMatchObject({ status: "deleted", text: null, contact: null });
+    expect(checked).toEqual([]);
+    expect((await ownerAct(deps(), "alice", "p1", 1, { action: "hide" })).status).toBe(404);
+  });
+
+  it("refuses other owners, bad bodies and unknown numbers", async () => {
+    await send();
+    expect((await ownerAct(deps(), "bob", "p1", 1, { action: "approve" })).status).toBe(404);
+    expect((await ownerAct(deps(), "alice", "p1", 9, { action: "approve" })).status).toBe(404);
+    for (const bad of [null, {}, { action: "publish" }, { action: "approve", reply: "x" }, { reply: 5 }]) expect((await ownerAct(deps(), "alice", "p1", 1, bad)).status, JSON.stringify(bad)).toBe(400);
+    expect((await store.get("alice", "p1", 1))?.status).toBe("pending");
+  });
+});

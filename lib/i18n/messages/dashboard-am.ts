@@ -1,5 +1,6 @@
 import { ordersAm } from "./orders-am";
 import { bookingsAm } from "./bookings-am";
+import { reviewsAm } from "./reviews-am";
 import type { dashboardEn } from "./dashboard-en";
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
@@ -131,6 +132,7 @@ export const dashboardAm: Shape<typeof dashboardEn> = {
   },
   orders: ordersAm,
   bookings: bookingsAm,
+  reviews: reviewsAm,
   soldOut: {
     title: "ያለቁ",
     intro: "ያለቀውን ምልክት ያድርጉ። ድረ-ገጽዎ በአንድ ወይም በሁለት ደቂቃ ውስጥ «አልቋል» ያሳያል፤ ደንበኞችም ሊያዝዙት አይችሉም። መልሰው እስኪቀይሩት ድረስ ይቆያል። AI አያስፈልግም።",

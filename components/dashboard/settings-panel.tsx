@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Moon, RotateCcw, Sun as Wake, UploadCloud } from "lucide-react";
+import { Download, Moon, RotateCcw, Sun as Wake } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 import { format } from "@/lib/i18n/format";
@@ -12,6 +12,7 @@ import { CopyLink } from "./copy-link";
 import { Confirm } from "./dialog";
 import { TelegramPanel, type TelegramPlan } from "./telegram-panel";
 import { ShowcaseSection } from "./showcase-section";
+import { PublishNow } from "./publish-now";
 
 type T = Messages["dashboard"];
 type Lang = "en" | "am";
@@ -55,33 +56,6 @@ export function SettingsPanel({ t, tb, locale, projectId, bot, telegram, s, show
       {showcase && <ShowcaseSection t={showcase.t} locale={locale} projectId={projectId} on={s.status === "live" || s.status === "resting" ? showcase.on : null} />}
       <VersionsSection t={t} locale={locale} projectId={projectId} s={s} />
       <DownloadSection t={t} locale={locale} projectId={projectId} status={s.status} canDownload={s.canDownload} />
-    </div>
-  );
-}
-
-/** Publishes the latest version again from the dashboard (no AI, no credits). */
-export function PublishNow({ t, projectId }: { t: T; projectId: string }) {
-  const router = useRouter();
-  const [state, setState] = useState<"idle" | "busy" | "done" | "failed" | "paused">("idle");
-  return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        aria-disabled={state === "busy" || undefined}
-        onClick={async () => {
-          if (state === "busy") return;
-          setState("busy");
-          const res = await fetch(`/api/projects/${projectId}/publish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: "" }) }).catch(() => null);
-          const code = res && !res.ok ? ((await res.json().catch(() => null)) as { error?: string } | null)?.error : null;
-          setState(res?.ok ? "done" : code === "paused" ? "paused" : "failed");
-          if (res?.ok) router.refresh();
-        }}
-        className={outline}
-      >
-        <UploadCloud aria-hidden="true" className="size-4" />
-        {state === "busy" ? t.publishing : t.publishNow}
-      </button>
-      <p role={state === "failed" ? "alert" : "status"} className={state === "failed" ? "text-danger" : "text-ink"}>{state === "done" ? t.publishedNow : state === "failed" ? t.publishFailed : state === "paused" ? t.publishPaused : ""}</p>
     </div>
   );
 }

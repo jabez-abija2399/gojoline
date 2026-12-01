@@ -1,6 +1,5 @@
-import { createHmac } from "node:crypto";
 import { z } from "zod";
-import { deny, publicGuard, senderBucket, type PublicInput, type PublicResult } from "@/lib/cloud/public-guard";
+import { deny, publicGuard, senderBucket, senderHmac, senderSecretOf, type PublicInput, type PublicResult } from "@/lib/cloud/public-guard";
 import { newSecret, secretHashOf } from "@/lib/cloud/secret-token";
 import type { PublicSite } from "@/lib/cloud/types";
 import type { RateLimiter } from "@/lib/rate-limit";
@@ -50,8 +49,8 @@ export const OPEN_PER_SENDER = 2;
 /** A phone as compared: its last 9 digits ("+251 911 22 33 44" and "0911223344" are one phone). */
 export const phoneNorm = (phone: string) => phone.replace(/\D/g, "").slice(-9);
 
-/** The sender's network as stored: an HMAC with a server secret (IPv4, or an IPv6 /48). */
-export const senderHash = (ip: string, secret: string) => createHmac("sha256", `gojo-booking-sender:${secret}`).update(senderBucket(ip)).digest("hex").slice(0, 32);
+/** The sender's network as stored: an HMAC with a server secret (IPv4, or an IPv6 /48; lib/cloud/public-guard.ts). */
+export const senderHash = (ip: string, secret: string) => senderHmac("gojo-booking-sender", ip, secret);
 
 /** Per-sender limiter units: one per hour of the service per person (a day-long party costs more). */
 export const units = (durationMin: number, people: number) => Math.max(1, Math.ceil(durationMin / 60)) * people;
@@ -59,14 +58,8 @@ export const units = (durationMin: number, people: number) => Math.max(1, Math.c
 /** The per-sender daily allowance in units; one request is charged at most all of it, so any real party fits once. */
 export const UNITS_PER_DAY = 10;
 
-/** The key senders' networks are hashed with: a server secret in production (never a default there). */
-export function senderSecretOf(given: string | undefined): string {
-  if (given) return given;
-  // Production (not the local e2e run, which has no APP_DOMAIN) never falls back to a known key.
-  const localTest = process.env.E2E === "1" && !process.env.APP_DOMAIN;
-  if (process.env.NODE_ENV === "production" && !localTest) throw new Error("BETTER_AUTH_SECRET is needed to key booking senders");
-  return "dev-only-booking-sender-key";
-}
+/** Shared with reviews (lib/cloud/public-guard.ts). */
+export { senderSecretOf };
 
 const slotsQuery = z.object({
   key: z.string().max(64).optional(),

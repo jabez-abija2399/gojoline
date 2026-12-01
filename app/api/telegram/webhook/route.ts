@@ -42,6 +42,7 @@ export async function POST(request: Request) {
           availabilityChanged: (id) => svc.publicSites.invalidate(id),
           orders: svc.orders,
           bookings: svc.bookings,
+          reviews: { store: svc.reviews, checkText: svc.checkText },
         },
         update,
       );

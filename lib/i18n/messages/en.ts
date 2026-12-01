@@ -728,6 +728,7 @@ export const en = {
       map: "It shows the address in your details. If you haven't given one yet, tell me your area and city.",
       schedule: "To fill it, tell me your times and what happens at each.",
       booking: "To fill it, tell me what customers can book and how long each takes. Then set your booking hours in your dashboard, under Business info → Bookings.",
+      reviews: "Nothing to fill: customers write reviews on your site, and you approve each one in your dashboard (Messages → Reviews). Approved reviews appear on your site after you publish.",
     } as Record<string, string>,
     versionBlock: "Added a section",
     readyTitle: "Your site is ready!",

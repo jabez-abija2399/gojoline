@@ -18,5 +18,7 @@ export async function GET(request: Request) {
   if (!site?.url || !site.siteKey) return new NextResponse(null, { status: 404 });
   // The live version's content, so a test can build the published site itself (orders e2e).
   const siteJson = site.publishedVersion && svc.builder ? await svc.builder.store.versionFile(user.id, id.data, site.publishedVersion, "src/site.json") : null;
-  return NextResponse.json({ siteKey: site.siteKey, origin: new URL(site.url).origin, siteJson });
+  // What the last publish baked in (approved reviews), from the stand-in sandbox's build settings.
+  const sandbox = svc.builder ? ((await svc.builder.sandboxes.open(id.data, null)) as { publishEnv?: Record<string, string> | null }) : null;
+  return NextResponse.json({ siteKey: site.siteKey, origin: new URL(site.url).origin, siteJson, reviews: sandbox?.publishEnv?.VITE_REVIEWS ?? null });
 }

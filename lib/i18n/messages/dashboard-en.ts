@@ -1,5 +1,6 @@
 import { ordersEn } from "./orders-en";
 import { bookingsEn } from "./bookings-en";
+import { reviewsEn } from "./reviews-en";
 /** Site dashboard v2 (2026-11-16): Home, Messages, Business info, Settings (Content removed the same day: content changes go through the AI). */
 export const dashboardEn = {
   tabHome: "Home",
@@ -127,6 +128,7 @@ export const dashboardEn = {
   },
   orders: ordersEn,
   bookings: bookingsEn,
+  reviews: reviewsEn,
   soldOut: {
     title: "Sold out",
     intro: "Mark what has run out. Your site shows “Sold out” in a minute or two and customers can't order it. It stays until you switch it back. No AI needed.",

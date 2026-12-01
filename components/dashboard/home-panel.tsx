@@ -11,7 +11,7 @@ import { Address } from "./address";
 import { Bars } from "./bars";
 import { DayColumns } from "./day-columns";
 import { LiveActions } from "./live-actions";
-import { PublishNow } from "./settings-panel";
+import { PublishNow } from "./publish-now";
 
 type T = Messages["dashboard"];
 const card = "rounded-2xl border border-line bg-white";

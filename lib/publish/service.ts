@@ -30,6 +30,9 @@ import { takenDownPage } from "@/lib/safety/takedown";
 import { publishedSiteHeaders, scanBuiltSite, type ScanIssue } from "./scan";
 import { addBadge, badgeIssues } from "@/lib/growth/badge";
 import { makeThumb, publishedCardSource, type ShowcaseStore } from "@/lib/growth/showcase";
+import { reviewMarkupIssues } from "@/lib/reviews/markup";
+import { usesReviews } from "@/lib/reviews/bake";
+import type { ReviewsShown } from "@/templates/site/src/lib/types";
 
 /** Extra checks before a site goes public (content safety is added in Slice 7). */
 export interface PublishGuard {
@@ -83,6 +86,8 @@ export interface PublishDeps {
   payeesChanged?: (ownerId: string, info: { projectId: string; url: string; accounts: PayAccount[] }) => Promise<void>;
   /** Counts publishes for admin analytics (first time or an update); never fails a publish. */
   countPublish?: (kind: "first" | "update") => Promise<void>;
+  /** The approved customer reviews a site with a reviews section shows (lib/reviews/bake.ts); without it, none. */
+  reviews?: (ownerId: string, projectId: string) => Promise<ReviewsShown>;
 }
 
 /**
@@ -257,7 +262,8 @@ async function deployLocked(
       console.warn("publish build failed", projectId, build.output.slice(-1500));
       return { ok: false, error: build.changed ? "busy" : "build_failed" };
     }
-    const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
+    // Review markup must be exactly the approved reviews baked into this build (lib/reviews/markup.ts).
+    const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...reviewMarkupIssues(build.files, build.reviews), ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
     if (issues.length) return { ok: false, error: "blocked", issues };
     for (const guard of deps.guards ?? []) {
       const verdict = await guard.check({ files: build.files, source: latest.files, projectId, ownerId: user.id });
@@ -357,9 +363,9 @@ async function deployLocked(
  * publish and for "Download your website" (the same pages, so a download matches the live site).
  */
 export async function buildLiveFiles(
-  deps: Pick<PublishDeps, "sandboxes" | "assets" | "settings" | "appUrl" | "dataApiOrigin" | "publisher">,
+  deps: Pick<PublishDeps, "sandboxes" | "assets" | "settings" | "appUrl" | "dataApiOrigin" | "publisher" | "reviews">,
   site: { ownerId: string; projectId: string; locale: "en" | "am"; files: Record<string, string>; siteKey: string | null; url: string; slug: string },
-): Promise<{ ok: true; files: PublishFile[] } | { ok: false; output: string; changed?: string[] }> {
+): Promise<{ ok: true; files: PublishFile[]; reviews: ReviewsShown | null } | { ok: false; output: string; changed?: string[] }> {
   const apiOrigin = deps.dataApiOrigin ?? new URL(deps.appUrl).origin;
   const sandbox = await deps.sandboxes.open(site.projectId, site.files);
   const photos = deps.assets ? await deps.assets.files(site.ownerId, site.projectId) : [];
@@ -369,6 +375,9 @@ export async function buildLiveFiles(
   // The owner's quick details go into the prerendered pages (no shift when the live copy loads).
   // "Closed today" is left out: it only ever applies to one day, so it always comes at runtime.
   const baked = publicPatch(settings?.business ?? null, infoLabels(), 0);
+  // Approved customer reviews, read now: built in through the environment (never a file the
+  // sandbox or the AI could change); the built pages are checked against exactly this.
+  const reviews = deps.reviews && usesReviews(site.files["src/site.json"]) ? await deps.reviews(site.ownerId, site.projectId) : null;
   const build = await sandbox.buildForPublish({
     VITE_SITE_URL: site.url,
     VITE_SITE_ID: site.projectId,
@@ -378,6 +387,7 @@ export async function buildLiveFiles(
     ...(seo ? { VITE_SEO: seo } : {}),
     ...(Object.keys(baked).length ? { VITE_LIVE: JSON.stringify(baked) } : {}),
     ...(deps.publisher.setResting ? { VITE_REST_AT_HOST: "1" } : {}),
+    ...(reviews?.items.length ? { VITE_REVIEWS: JSON.stringify(reviews) } : {}),
   });
   if (!build.ok) return { ok: false, output: build.output };
   // What was built must be exactly what was checked: nothing may have rewritten the sandbox's
@@ -395,7 +405,7 @@ export async function buildLiveFiles(
     const data = name ? libraryPhoto(name) : null;
     return data ? [{ path: f.path, data }] : [];
   });
-  return { ok: true, files };
+  return { ok: true, files, reviews };
 }
 
 /** The showcase card from what was just published (the checked version and its built photo). */

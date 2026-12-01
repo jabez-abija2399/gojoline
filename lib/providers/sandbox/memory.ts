@@ -53,7 +53,10 @@ class MemorySiteSandbox extends MemoryWorkspace implements SiteSandbox {
   async writeAssets(files: { path: string; data: Buffer }[]) {
     for (const f of files) this.assets.set(f.path, f.data);
   }
+  /** The settings of the last publish build (e2e builds the real site with them: /api/test/site). */
+  publishEnv: Record<string, string> | null = null;
   async buildForPublish(env: Record<string, string>) {
+    this.publishEnv = { ...env };
     const build = await this.runBuild();
     if (!build.ok) return { ...build, files: [] };
     const name = /"en": "([^"]*)"/.exec(this.files.get("src/site.json") ?? "")?.[1] ?? "Site";
