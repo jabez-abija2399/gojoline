@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { RateLimiter } from "@/lib/rate-limit";
-import { sameKey, siteOrigins } from "@/lib/cloud/submit";
+import { deny, publicGuard, senderBucket, type PublicInput, type PublicResult } from "@/lib/cloud/public-guard";
 import { addisDay } from "@/lib/dashboard/stats";
 import type { PublicSite } from "@/lib/cloud/types";
 import { keywordCheck } from "@/lib/safety/keywords";
@@ -36,18 +36,8 @@ export interface PublicOrderDeps {
   now?: () => number;
 }
 
-export interface PublicInput {
-  projectId: string;
-  origin: string | null;
-  siteKey: string | null;
-  ip: string;
-}
-
-export interface PublicResult {
-  status: number;
-  body: Record<string, unknown>;
-  allowOrigin: string | null;
-}
+export type { PublicInput, PublicResult };
+export { senderBucket };
 
 /** Phone numbers as forms accept them ("+251 911 22 33 44", "0911223344"). */
 const PHONE = /^[+\d][\d\s\-()]{5,20}$/;
@@ -66,34 +56,8 @@ const placeBody = z.object({
 export const TX_REF = /^[A-Za-z0-9][A-Za-z0-9-]{5,31}$/;
 const claimBody = z.object({ t: z.string().max(64), ref: z.string().trim().transform((s) => s.replace(/\s+/g, "")).pipe(z.string().regex(TX_REF)), method: z.enum(["telebirr", "cbe", "other"]) });
 
-/**
- * The sender, for a site's limits: an IPv4 address, or an IPv6 /48 (one home or office network can
- * hold many /64s, so a /64 bucket would let one sender look like many).
- */
-export function senderBucket(ip: string): string {
-  if (!ip.includes(":")) return ip;
-  // Expanded to eight groups first, so every way of writing an address gives the same /48.
-  const clean = ip.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0]!;
-  const [head = "", tail] = clean.split("::");
-  const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
-  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
-  return `${groups.slice(0, 3).map((g) => (parseInt(g || "0", 16) || 0).toString(16)).join(":")}::/48`;
-}
-
-const deny = (status: number, error: string, allowOrigin: string | null = null, extra: Record<string, unknown> = {}): PublicResult => ({ status, body: { error, ...extra }, allowOrigin });
-
-/** The site's own origin and key, a published site: the same checks as forms. */
-async function guard(deps: PublicOrderDeps, input: PublicInput, opts: { write: boolean }): Promise<{ ok: true; site: PublicSite; allowOrigin: string } | { ok: false; result: PublicResult }> {
-  const site = await deps.site(input.projectId);
-  if (!site || site.status !== "published") return { ok: false, result: deny(404, "not_found") };
-  const allowOrigin = input.origin && siteOrigins(site).includes(input.origin) ? input.origin : null;
-  // A resting site takes no new orders, but its customers can still follow theirs.
-  if (opts.write && site.offline) return { ok: false, result: deny(404, "offline", allowOrigin) };
-  if (!allowOrigin) return { ok: false, result: deny(403, "origin") };
-  if (!site.siteKey || !input.siteKey || !sameKey(input.siteKey, site.siteKey)) return { ok: false, result: deny(403, "key", allowOrigin) };
-  return { ok: true, site, allowOrigin };
-}
+/** The site's own origin and key, a published site: the same checks as forms (lib/cloud/public-guard.ts). */
+const guard = (deps: PublicOrderDeps, input: PublicInput, opts: { write: boolean }) => publicGuard(deps.site, input, opts);
 
 /** What the tracking page says should happen next. */
 export function nextStep(status: OrderStatus, canPay: boolean): "pay" | "wait_confirm" | "wait" | "preparing" | "ready" | "done" | "cancelled" {

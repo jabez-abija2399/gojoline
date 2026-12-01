@@ -83,6 +83,10 @@ import { DbAvailabilityStore, MemoryAvailabilityStore, type AvailabilityStore } 
 import { DbOrderStore } from "@/lib/orders/db-store";
 import { MemoryOrderStore } from "@/lib/orders/memory-store";
 import type { OrderStore } from "@/lib/orders/types";
+import { DbBookingStore } from "@/lib/bookings/db-store";
+import { MemoryBookingStore } from "@/lib/bookings/memory-store";
+import { BookingReadCache } from "@/lib/bookings/cache";
+import type { BookingStore } from "@/lib/bookings/types";
 import { TelegramNotifier } from "@/lib/telegram/notifier";
 import { DbTelegramStore, MemoryTelegramStore, type TelegramStore } from "@/lib/telegram/store";
 import { DbFeedbackStore, MemoryFeedbackStore } from "@/lib/feedback/store";
@@ -247,6 +251,9 @@ interface Services {
   availability: AvailabilityStore;
   /** Orders from live sites' baskets (lib/orders). */
   orders: OrderStore;
+  /** Bookings with open times (lib/bookings), and the public API's short read cache. */
+  bookings: BookingStore;
+  bookingReads: BookingReadCache;
   /** Owner feedback and the team's replies. */
   feedback: FeedbackStore;
   /** Admin analytics counters (link clicks, publishes); counts only. */
@@ -298,6 +305,8 @@ export function services(): Services {
       availability: db ? new DbAvailabilityStore(db) : new MemoryAvailabilityStore(),
       // The memory store finds a project's owner through its published site (orders need one).
       orders: db ? new DbOrderStore(db) : new MemoryOrderStore(async (id) => (await globalForServices.gojoServices?.publish?.cloud?.publicSite(id))?.ownerId ?? null),
+      bookings: null as unknown as BookingStore,
+      bookingReads: null as unknown as BookingReadCache,
       visits: { counter: new MemoryVisitCounter(), daily: new MemoryVisitsDailyStore(async () => null) },
       analyticsEvents: db ? new DbEventStore(db) : new MemoryEventStore(),
       checkText: (texts, ctx) => checkOwnerText(texts, null, ctx),
@@ -343,6 +352,10 @@ export function services(): Services {
       // Custom sections (pilot): admins and CUSTOM_SECTIONS_USERS only; never in e2e (the demo model can't write code).
       if (!isE2E(process.env)) svc.builder.customSections = customSectionPilot(process.env, db);
     }
+    // The memory store scopes by the builder's own project owners (dev and e2e).
+    const projectStore = svc.builder?.store;
+    svc.bookings = db ? new DbBookingStore(db) : new MemoryBookingStore(async (id) => (projectStore instanceof MemoryProjectStore ? projectStore.ownerOf(id) : null));
+    svc.bookingReads = new BookingReadCache(svc.bookings);
     svc.publish = pickPublish(process.env, svc.builder);
     if (!db && svc.publish && svc.builder) svc.growth.showcase = new MemoryShowcaseStore(svc.publish.sites as MemorySiteStore, svc.builder.store);
     if (svc.publish && svc.growth.showcase) {

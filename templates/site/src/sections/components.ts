@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { Section } from "../lib/types";
 import type { SectionType } from "./registry";
 import { About } from "./About";
+import { Booking } from "./Booking";
 import { Cards } from "./Cards";
 import { Contact } from "./Contact";
 import { Cta } from "./Cta";
@@ -56,5 +57,6 @@ export const sectionComponents: { [K in SectionType]: ComponentType<SectionProps
   marquee: Marquee,
   quote: Quote,
   form: Form,
+  booking: Booking,
   custom: Custom,
 };

@@ -1,4 +1,4 @@
-import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -375,6 +375,165 @@ export const orderEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("order_events_order_idx").on(t.orderId, t.createdAt)],
+);
+
+/**
+ * The owner's booking setup (lib/bookings/settings.ts): on/off, and weekly hours, slot step,
+ * capacity, lead time, horizon, cancel cut-off and days off as checked JSON. One row per site.
+ */
+export const bookingSettings = pgTable("booking_settings", {
+  projectId: uuid("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  config: jsonb("config").$type<Record<string, unknown>>().notNull(),
+  updatedAt: updatedAt(),
+});
+
+/** What customers can book on a site: name, how long, an optional price (integer minor units). */
+export const bookingServices = pgTable(
+  "booking_services",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** The site's own `id`, else the English (or only) name as a slug (templates/site/src/lib/booking-keys.ts). */
+    key: text("key").notNull(),
+    name: jsonb("name").$type<{ en?: string; am?: string }>().notNull(),
+    durationMin: integer("duration_min").notNull(),
+    priceMinor: bigint("price_minor", { mode: "number" }),
+    currency: text("currency", { enum: ["ETB", "USD"] }),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("booking_services_project_key_uq").on(t.projectId, t.key)],
+);
+
+/**
+ * Bookings (lib/bookings). No owner column: owner access goes through `projects.owner_id`. `seq` is
+ * the site's own running number ("B-0042") from `booking_counters`, taken in the statement that
+ * stores the booking. The private link's secret is stored only as a SHA-256 hash. The service is a
+ * snapshot. Name, phone and note are cleared 180 days after the booking's time (`anonymised_at`).
+ */
+export const bookings = pgTable(
+  "bookings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    status: text("status", { enum: ["requested", "confirmed", "done", "no_show", "cancelled", "expired"] }).notNull().default("requested"),
+    serviceKey: text("service_key").notNull(),
+    /** { key, name: { en?, am? }, durationMin, price: { amountMinor, currency } | null } when booked. */
+    service: jsonb("service").$type<Record<string, unknown>>().notNull(),
+    /** The Addis Ababa date and the start in minutes after its midnight. */
+    day: date("day").notNull(),
+    startMin: integer("start_min").notNull(),
+    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
+    endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+    /** The 5-minute cells [cell_from, cell_to) of `day` its people take in `booking_load`. */
+    cellFrom: integer("cell_from").notNull(),
+    cellTo: integer("cell_to").notNull(),
+    people: integer("people").notNull(),
+    customerName: text("customer_name"),
+    customerPhone: text("customer_phone"),
+    /** The phone's last 9 digits (open requests per phone, the block list); cleared with the personal fields. */
+    phoneNorm: text("phone_norm"),
+    /** HMAC of the sender's network (IPv4 or IPv6 /48) with a server secret: open requests per sender; cleared at retention. */
+    senderHash: text("sender_hash"),
+    note: text("note"),
+    lang: text("lang"),
+    /** An unconfirmed request lets its places go at this moment (the owner's hold time, or the start minus the lead time). */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    cancelledBy: text("cancelled_by", { enum: ["owner", "customer"] }),
+    createdAt: createdAt(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    noShowAt: timestamp("no_show_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    expiredAt: timestamp("expired_at", { withTimezone: true }),
+    anonymisedAt: timestamp("anonymised_at", { withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("bookings_project_seq_uq").on(t.projectId, t.seq),
+    // The owner's day and upcoming lists, and the slot lookups.
+    index("bookings_project_start_idx").on(t.projectId, t.startAt),
+    // Holds that lapse (expiry), open requests per phone and per sender, and every site's day (the morning digest).
+    index("bookings_requested_expiry_idx").on(t.expiresAt).where(sql`${t.status} = 'requested'`),
+    index("bookings_requested_phone_idx").on(t.projectId, t.phoneNorm).where(sql`${t.status} = 'requested'`),
+    index("bookings_requested_sender_idx").on(t.projectId, t.senderHash).where(sql`${t.status} = 'requested'`),
+    index("bookings_day_open_idx").on(t.day).where(sql`${t.status} in ('requested', 'confirmed')`),
+    index("bookings_retention_idx").on(t.startAt).where(sql`${t.anonymisedAt} is null`),
+    check("bookings_seq_range", sql`${t.seq} between 1 and 999999`),
+    check("bookings_cells", sql`${t.cellFrom} >= 0 and ${t.cellTo} <= 288 and ${t.cellFrom} < ${t.cellTo} and ${t.people} >= 1`),
+  ],
+);
+
+/** Each site's last booking number (bumped in the statement that stores the booking). */
+export const bookingCounters = pgTable("booking_counters", {
+  projectId: uuid("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  last: integer("last").notNull(),
+  /** Requests refused on `refused_on` (an Addis day): limits, full or busy days, blocked phones; shown to the owner. */
+  refusedOn: date("refused_on"),
+  refused: integer("refused").notNull().default(0),
+  /** The Addis day this site's morning digest was last sent to its owner (sent once, marked after it went). */
+  digestOn: date("digest_on"),
+});
+
+/** Phones the owner blocked from booking on their site (last 9 digits). */
+export const bookingBlocks = pgTable(
+  "booking_blocks",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    phoneNorm: text("phone_norm").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.phoneNorm] })],
+);
+
+/**
+ * People booked per 5-minute cell of one Addis day (288 integers), per site: the capacity check.
+ * A booking adds its people to its cells only when every one of them has room, in the same UPDATE
+ * (the row lock makes two requests for the last place wait for each other; one wins).
+ */
+export const bookingLoad = pgTable(
+  "booking_load",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    /** smallint: at most 50 people a cell (capacity), 288 × 2 bytes a day. */
+    cells: smallint("cells").array().notNull(),
+    /** People × minutes held by unconfirmed requests that day (at most half the day's capacity-minutes). */
+    heldMinutes: integer("held_minutes").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.day] })],
+);
+
+/** What happened to a booking and who did it (audit trail; no personal data). */
+export const bookingEvents = pgTable(
+  "booking_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    actor: text("actor", { enum: ["customer", "owner", "system"] }).notNull(),
+    kind: text("kind").notNull(),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("booking_events_booking_idx").on(t.bookingId, t.createdAt)],
 );
 
 /** Visits per site per Addis Ababa day, rolled up from Redis (no IPs, no visitor ids). */

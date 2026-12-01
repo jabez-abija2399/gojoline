@@ -181,3 +181,4 @@ Otherwise it keeps using credit, and later your card:
 It needs no setup: compose builds it, and it shares the runner's secret until `RENDERER_SECRET`
 (24+ characters) is added to `.env`. It is reachable only from the app on the private network.
 Social posts are sent by `gojoline-posts.timer` every 15 minutes (`/api/cron/posts`, `CRON_SECRET`).
+Booking holds that lapsed are released, and owners get the morning digest, by `gojoline-bookings.timer` every hour (`/api/cron/bookings`, `CRON_SECRET`).

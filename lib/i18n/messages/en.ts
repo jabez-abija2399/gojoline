@@ -727,6 +727,7 @@ export const en = {
       contact: "To fill it, tell me when and how people can reach you.",
       map: "It shows the address in your details. If you haven't given one yet, tell me your area and city.",
       schedule: "To fill it, tell me your times and what happens at each.",
+      booking: "To fill it, tell me what customers can book and how long each takes. Then set your booking hours in your dashboard, under Business info → Bookings.",
     } as Record<string, string>,
     versionBlock: "Added a section",
     readyTitle: "Your site is ready!",

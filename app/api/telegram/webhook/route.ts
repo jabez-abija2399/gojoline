@@ -41,6 +41,7 @@ export async function POST(request: Request) {
           availability: svc.publish && svc.builder ? { store: svc.availability, sites: svc.publish.sites, projects: svc.builder.store } : undefined,
           availabilityChanged: (id) => svc.publicSites.invalidate(id),
           orders: svc.orders,
+          bookings: svc.bookings,
         },
         update,
       );

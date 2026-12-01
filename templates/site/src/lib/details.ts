@@ -1,4 +1,5 @@
 import { TRACK_PATH, trackPage } from "./order";
+import { BOOKING_PATH, bookingPage } from "./booking";
 import type { CardItem, Lang, Page, Site, Text } from "./types";
 
 /** Where a card's own page sits and what surrounds it: built from site.json, never written by hand. */
@@ -15,8 +16,8 @@ export interface DetailContext {
 
 type Neighbour = { path: string; title: Text; subtitle?: Text; image?: CardItem["image"] };
 
-/** A page as the site renders it: the owner's pages, one per card with a detail, and the order page of an ordering site. */
-export type BuiltPage = Page & { detail?: DetailContext; track?: true };
+/** A page as the site renders it: the owner's pages, one per card with a detail, the order page of an ordering site and the booking page of a booking site. */
+export type BuiltPage = Page & { detail?: DetailContext; track?: true; myBooking?: true };
 
 /** The address of a card's page: the card's page, then its slug ("/work/addis-rebrand"; "/garden-suite" from home). */
 export function detailPath(pagePath: string, slug: string): string {
@@ -65,10 +66,11 @@ function buildDetailPages(site: Site): BuiltPage[] {
   return out;
 }
 
-/** The owner's pages, the cards' pages and the order tracking page. */
+/** The owner's pages, the cards' pages, the order tracking page and the booking page. */
 export function allPages(site: Site): BuiltPage[] {
   const track = trackPage(site);
-  return [...site.pages, ...detailPages(site), ...(track ? [track] : [])];
+  const booking = bookingPage(site);
+  return [...site.pages, ...detailPages(site), ...(track ? [track] : []), ...(booking ? [booking] : [])];
 }
 
 /**
@@ -76,7 +78,11 @@ export function allPages(site: Site): BuiltPage[] {
  * site data already carries the one card page being shown (entry-server's pageData).
  */
 export function findBuiltPage(site: Site, path: string): BuiltPage | undefined {
-  return site.pages.find((p) => p.path === path) ?? detailPages(site).find((p) => p.path === path) ?? (path === TRACK_PATH ? (trackPage(site) ?? undefined) : undefined);
+  return (
+    site.pages.find((p) => p.path === path) ??
+    detailPages(site).find((p) => p.path === path) ??
+    (path === TRACK_PATH ? (trackPage(site) ?? undefined) : path === BOOKING_PATH ? (bookingPage(site) ?? undefined) : undefined)
+  );
 }
 
 /** "See details" on a card that has a page (the page's own words live in Detail.tsx). */

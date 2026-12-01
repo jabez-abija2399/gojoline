@@ -10,23 +10,8 @@ import { styleString, themeVariables } from "./lib/theme";
 import type { Lang, Site } from "./lib/types";
 import type { BuiltPage } from "./lib/details";
 import { whenCustomReady } from "./lib/custom";
-import "./styles.css";
-// Locked (not owner-editable): motion and depth shared by every site, old and new.
-import "./motion.css";
-import "./design.css";
-import "./order.css";
-import "./posts.css";
-import "./detail.css";
-import "./grand.css";
-import "./avant.css";
-import "./precise.css";
-import "./monochrome.css";
-import "./drafting.css";
-import "./noir.css";
-import "./folio.css";
-import "./estate.css";
-import "./voyage.css";
-import "./museum.css";
+// Every site's styles (one list for this page script and the order and booking pages' own, src/utility.tsx).
+import "./site-styles";
 
 const container = document.getElementById("root")!;
 
@@ -41,7 +26,8 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     // The order page shows no business details or prices: it has its own request.
-    if (page.track) return;
+    // So does the booking page.
+    if (page.track || page.myBooking) return;
     void fetchLive().then((live) => {
       if (!live) return;
       if (live.offline && !publishMeta.restAtHost) return setOffline(true);
@@ -55,7 +41,7 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
       if (change.business || dropped) setShown(mergeLive(site, { business: change.business ?? site.business, ...(dropped ? { announcement: change.keep } : {}) }));
       setLate(change.late);
     });
-  }, [site, page.track]);
+  }, [site, page.track, page.myBooking]);
   if (offline) {
     return (
       <main id="main" className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">

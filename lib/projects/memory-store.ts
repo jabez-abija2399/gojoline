@@ -23,6 +23,11 @@ export class MemoryProjectStore implements ProjectStore {
     return this.owned(ownerId, projectId);
   }
 
+  /** Development and e2e only (memory stores of other features scope by it). */
+  ownerOf(projectId: string): string | null {
+    return this.projects.get(projectId)?.ownerId ?? null;
+  }
+
   async listProjects(ownerId: string) {
     return [...this.projects.values()].filter((p) => p.ownerId === ownerId).sort((a, b) => +b.updatedAt - +a.updatedAt);
   }

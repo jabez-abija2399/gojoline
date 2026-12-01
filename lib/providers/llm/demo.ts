@@ -36,6 +36,27 @@ function withOrdering(json: string, on: boolean): string {
   }
 }
 
+/** A booking section (a haircut and braids) and a Telegram handle, for the bookings e2e. */
+function withBookings(json: string, on: boolean): string {
+  if (!on) return json;
+  try {
+    const site = JSON.parse(json) as { business?: Record<string, unknown>; pages?: { path: string; sections: unknown[] }[] };
+    const booking = {
+      type: "booking",
+      heading: { en: "Book a time", am: "ቀጠሮ ይያዙ" },
+      intro: { en: "Choose a service and a free time.", am: "አገልግሎትና ክፍት ሰዓት ይምረጡ።" },
+      services: [
+        { name: { en: "Haircut", am: "ጸጉር ቆረጣ" }, duration: 30, price: { amountMinor: 30000, currency: "ETB" } },
+        { name: { en: "Braids", am: "ሹሩባ" }, duration: 120 },
+      ],
+    };
+    const pages = (site.pages ?? []).map((p) => (p.path === "/" ? { ...p, sections: [...p.sections.slice(0, -1), booking, ...p.sections.slice(-1)] } : p));
+    return JSON.stringify({ ...site, pages, business: { ...site.business, telegram: "@selam_salon_book" } }, null, 2);
+  } catch {
+    return json;
+  }
+}
+
 export class DemoLLMProvider implements LLMProvider {
   async complete(req: LLMRequest): Promise<LLMResponse> {
     const last = req.messages.at(-1);
@@ -62,14 +83,16 @@ export class DemoLLMProvider implements LLMProvider {
     } else {
       // "with orders" also turns ordering on (with delivery and a Telegram handle), for the orders e2e.
       const orders = /\bwith orders\b/i.test(owner);
-      const name = owner.replace(/\s*with orders\b/i, "").replace(/["\\\n]/g, "").slice(0, 40);
+      // "with bookings" adds a booking section, for the bookings e2e.
+      const bookings = /\bwith bookings\b/i.test(owner);
+      const name = owner.replace(/\s*with (orders|bookings)\b/i, "").replace(/["\\\n]/g, "").slice(0, 40);
       const match = /"name": \{\s*"en": "([^"]*)"/.exec(current);
       // "slowly" also writes a working note first, as the real model does between tool calls:
       // e2e checks it never reaches the owner's screen.
       const note = /\bslowly\b/i.test(owner) ? [textBlock("Primary #B85C7A (contrast vs #FCF7F6 is 4.9:1).")] : [];
       // A new site is written whole (as the real model does), an existing one edited in place.
       content = match && isNew
-        ? [...note, toolUseBlock("write_file", { path: "src/site.json", content: withOrdering(current.replace(match[0], match[0].replace(match[1]!, name)), orders) }), toolUseBlock("run_build", {})]
+        ? [...note, toolUseBlock("write_file", { path: "src/site.json", content: withBookings(withOrdering(current.replace(match[0], match[0].replace(match[1]!, name)), orders), bookings) }), toolUseBlock("run_build", {})]
         : match
         ? [...note, toolUseBlock("search_replace", { path: "src/site.json", old_string: match[0], new_string: match[0].replace(match[1]!, name) }), toolUseBlock("run_build", {})]
         : [textBlock("I could not find the site name.")];

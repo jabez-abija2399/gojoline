@@ -1,22 +1,12 @@
-import { createHash, randomBytes } from "node:crypto";
+import { hashSecret, newSecret, SECRET_TOKEN, secretHashOf } from "@/lib/cloud/secret-token";
 
 /**
- * The secret in an order's tracking link: 32 random bytes (base64url, 43 characters). Only its
- * SHA-256 is stored, so a database leak gives nobody a working link. Too long to guess, so a plain
- * hash (no salt or slow hash) is enough: there is nothing to brute-force.
+ * The secret in an order's tracking link (lib/cloud/secret-token.ts): only its SHA-256 is stored,
+ * labelled "gojo-order".
  */
-export const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+export const TOKEN = SECRET_TOKEN;
+const LABEL = "gojo-order";
 
-export function newOrderToken(): { token: string; hash: string } {
-  const token = randomBytes(32).toString("base64url");
-  return { token, hash: hashOrderToken(token) };
-}
-
-export function hashOrderToken(token: string): string {
-  return createHash("sha256").update(`gojo-order:${token}`).digest("hex");
-}
-
-/** The stored hash for a token the customer sent, or null when it can't be one of ours. */
-export function tokenHashOf(raw: unknown): string | null {
-  return typeof raw === "string" && TOKEN.test(raw) ? hashOrderToken(raw) : null;
-}
+export const newOrderToken = () => newSecret(LABEL);
+export const hashOrderToken = (token: string) => hashSecret(LABEL, token);
+export const tokenHashOf = (raw: unknown) => secretHashOf(LABEL, raw);

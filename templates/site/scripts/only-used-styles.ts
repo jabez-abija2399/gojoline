@@ -19,6 +19,9 @@ export function OrderProvider({ children }) { return children; }
 export function AddToOrder() { return null; }
 export function OrderTrackPage() { return null; }`;
 
+/** What a site without a booking section gets for src/components/Booking.tsx (the booking page). */
+const BOOKING_STUB = `export function MyBookingPage() { return null; }`;
+
 /**
  * The drawings in src/components/Art.tsx a site doesn't name (`"art": "coffee"`) are left out of its
  * build. Each drawing is one `  name: (` … `  ),` entry in the `scenes` table.
@@ -41,7 +44,7 @@ export function keepUsedScenes(source: string, used: Set<string>): string {
 
 /** Each section file in src/sections and the section type it draws (sections/components.ts). */
 export const SECTION_FILES: Record<string, string> = {
-  About: "about", Cards: "cards", Contact: "contact", Cta: "cta", Faq: "faq", Form: "form", Gallery: "gallery", Give: "give", Hero: "hero",
+  About: "about", Booking: "booking", Cards: "cards", Contact: "contact", Cta: "cta", Faq: "faq", Form: "form", Gallery: "gallery", Give: "give", Hero: "hero",
   MapEmbed: "map", Marquee: "marquee", Menu: "menu", Pay: "pay", Posts: "posts", Quote: "quote", Schedule: "schedule", Services: "services",
   Stats: "stats", Steps: "steps", Tabs: "tabs", Testimonials: "testimonials", Timeline: "timeline", Custom: "custom",
 };
@@ -149,6 +152,15 @@ export function onlyUsedStyles(): Plugin {
         this.addWatchFile(siteJson);
         return ordering() ? null : ORDER_STUB;
       }
+      // Bookings: the booking page and its styles only for a site with a booking section.
+      if (/\/src\/components\/Booking\.tsx$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return usesSection(readSite(), "booking") ? null : BOOKING_STUB;
+      }
+      if (/\/src\/booking\.css$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return usesSection(readSite(), "booking") ? null : "";
+      }
       // Cards' own pages: their page and styles only for a site with a card detail.
       if (/\/src\/sections\/Detail\.tsx$/.test(id.split("?")[0]!)) {
         this.addWatchFile(siteJson);
@@ -185,7 +197,7 @@ export function onlyUsedStyles(): Plugin {
     },
     handleHotUpdate({ file, server }) {
       if (file !== siteJson) return;
-      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx|Icon\.tsx)|lib\/(availability|custom)\.ts|sections\/[A-Za-z]+\.tsx|order\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
+      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Booking\.tsx|Art\.tsx|Icon\.tsx)|lib\/(availability|custom)\.ts|sections\/[A-Za-z]+\.tsx|order\.css|booking\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
     },
   };
 }

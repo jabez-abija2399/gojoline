@@ -1,5 +1,5 @@
 {
   "regions": ["fra1"],
   "git": { "deploymentEnabled": { "**": false, "main": true } },
-  "crons": [{ "path": "/api/cron/visits", "schedule": "20 21 * * *" }]
+  "crons": [{ "path": "/api/cron/visits", "schedule": "20 21 * * *" }, { "path": "/api/cron/bookings", "schedule": "7 * * * *" }]
 }

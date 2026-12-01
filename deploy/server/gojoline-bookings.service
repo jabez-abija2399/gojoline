@@ -1,0 +1,10 @@
+[Unit]
+Description=Gojoline: booking holds that lapsed, and the morning digest
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gojoline-bookings
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
