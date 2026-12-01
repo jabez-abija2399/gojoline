@@ -10,7 +10,7 @@ import { timingSafeEqual } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
-import { containerName, execArgs, PREVIEW_COOKIE, PREVIEW_PARAM, previewHostName, runArgs, safeSitePath, siteHostSlug, tarFiles, toStop, TtlCache, verifyPreview } from "./lib.ts";
+import { containerName, execArgs, MAX_PACK_BYTES, packArgs, PREVIEW_COOKIE, PREVIEW_PARAM, previewHostName, runArgs, safeSitePath, siteHostSlug, tarFiles, toStop, TtlCache, verifyPreview } from "./lib.ts";
 
 const SECRET = process.env.RUNNER_SECRET ?? "";
 const IMAGE = process.env.SANDBOX_IMAGE ?? "gojoline-sandbox";
@@ -61,7 +61,7 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-function docker(args: string[], stdin?: Buffer, timeoutMs = 600_000): Promise<Result> {
+function docker(args: string[], stdin?: Buffer, timeoutMs = 600_000, maxOutput = MAX_OUTPUT): Promise<Result> {
   return slot(
     () =>
       new Promise((resolve) => {
@@ -72,7 +72,7 @@ function docker(args: string[], stdin?: Buffer, timeoutMs = 600_000): Promise<Re
         let truncated = false;
         const take = (into: Buffer[]) => (b: Buffer) => {
           size += b.length;
-          if (size <= MAX_OUTPUT) into.push(b);
+          if (size <= maxOutput) into.push(b);
           else truncated = true;
         };
         child.stdout.on("data", take(out));
@@ -250,6 +250,16 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       // A file cut off at the output cap is an error, never returned as if whole.
       if (r.truncated) return send(res, 413, { error: "too_large" });
       return send(res, 200, { data: r.code === 0 ? r.stdout.toString("base64") : null });
+    }
+    case "/pack": {
+      // The publish build's output in one archive (one docker call instead of one per file).
+      const args = packArgs(name, body.dir);
+      if (!args) return send(res, 400, { error: "invalid" });
+      const r = await using(name, () => docker(args, undefined, 60_000, MAX_PACK_BYTES));
+      if (r.truncated) return send(res, 413, { error: "too_large" });
+      if (r.code !== 0) return send(res, 500, { error: "pack_failed" });
+      res.writeHead(200, { "Content-Type": "application/x-tar", "Content-Length": String(r.stdout.length), "Cache-Control": "no-store" });
+      return res.end(r.stdout);
     }
     case "/stop": {
       await stopNames([name]);

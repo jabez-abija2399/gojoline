@@ -1,6 +1,11 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { Sandbox } from "@vercel/sandbox";
+import { MAX_PACK_BYTES, untar } from "@/deploy/server/runner/lib";
 import { BUILD_TIMEOUT_MS, type BuildResult } from "@/lib/agent/workspace";
+import type { PublishFile } from "@/lib/providers/publish/types";
+import { distFromArchive, mapLimit, MAX_BUILT_FILES } from "./dist";
 import { isVersionedPath, lockedTemplateFiles, stockFilesFor, templateFiles } from "@/lib/template/files";
 import type { SandboxProvider, SiteSandbox } from "./types";
 
@@ -163,14 +168,34 @@ class VercelSiteSandbox implements SiteSandbox {
     const res = await this.sandbox.runCommand({ cmd: "npm", args: ["run", "build", "--silent"], cwd: ROOT, env, timeoutMs: BUILD_TIMEOUT_MS });
     const output = tail(`${await res.stdout()}\n${await res.stderr()}`.trim(), 6000);
     if (res.exitCode !== 0) return { ok: false, output, durationMs: Date.now() - started, files: [] };
-    const list = await this.sandbox.runCommand({ cmd: "find", args: ["dist", "-type", "f"], cwd: ROOT });
-    const paths = (await list.stdout()).split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 500);
-    const files = [];
-    for (const p of paths) {
-      const data = await this.sandbox.readFileToBuffer({ path: p, cwd: ROOT });
-      if (data) files.push({ path: p.replace(/^dist\//, ""), data });
-    }
+    const files = (await this.packedDist()) ?? (await this.distOneByOne());
     return { ok: true, output, durationMs: Date.now() - started, files };
+  }
+
+  /** dist/ as one gzipped archive (one command and one download instead of one per file). */
+  private async packedDist(): Promise<PublishFile[] | null> {
+    const archive = `/tmp/gojo-dist-${randomBytes(6).toString("hex")}.tgz`;
+    try {
+      const pack = await this.sandbox.runCommand({ cmd: "tar", args: ["-czf", archive, "--format=ustar", "--", "dist"], cwd: ROOT });
+      if (pack.exitCode !== 0) return null;
+      const data = await this.sandbox.readFileToBuffer({ path: archive });
+      return data ? distFromArchive(untar(gunzipSync(data, { maxOutputLength: MAX_PACK_BYTES }))) : null;
+    } catch (e) {
+      console.warn("dist archive unreadable, reading files one by one", e instanceof Error ? e.message : e);
+      return null;
+    } finally {
+      await this.sandbox.runCommand({ cmd: "rm", args: ["-f", "--", archive] }).catch(() => undefined);
+    }
+  }
+
+  private async distOneByOne(): Promise<PublishFile[]> {
+    const list = await this.sandbox.runCommand({ cmd: "find", args: ["dist", "-type", "f"], cwd: ROOT });
+    const paths = (await list.stdout()).split("\n").map((s) => s.trim()).filter(Boolean).slice(0, MAX_BUILT_FILES);
+    const read = await mapLimit(paths, 6, async (p): Promise<PublishFile | null> => {
+      const data = await this.sandbox.readFileToBuffer({ path: p, cwd: ROOT });
+      return data ? { path: p.replace(/^dist\//, ""), data } : null;
+    });
+    return read.filter((f): f is PublishFile => f !== null);
   }
 
   async writeAssets(files: { path: string; data: Buffer }[]) {

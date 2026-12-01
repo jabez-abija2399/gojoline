@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { containerName, execArgs, previewHostName, runArgs, safeSitePath, signPreview, siteHostSlug, tarFiles, toStop, TtlCache, verifyPreview } from "./lib.ts";
+import { containerName, execArgs, packArgs, previewHostName, runArgs, safeSitePath, signPreview, siteHostSlug, tarFiles, toStop, TtlCache, untar, verifyPreview } from "./lib.ts";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
@@ -47,6 +47,41 @@ describe("sandbox runner helpers", () => {
     expect(readFileSync(join(dir, "src/site.json"), "utf8")).toBe('{"a":1}');
     expect(readFileSync(join(dir, "public/images/x.webp"))).toEqual(bin);
     expect(readFileSync(join(dir, long), "utf8")).toBe("ok");
+  });
+
+  it("reads back what GNU tar packs (ustar): files byte for byte, long paths, no folders or links", () => {
+    const dir = mkdtempSync(join(tmpdir(), "untar-"));
+    const long = `dist/${"page/".repeat(22)}index.html`;
+    const bin = Buffer.from([0, 1, 2, 255, 254, 0]);
+    mkdirSync(join(dir, long, ".."), { recursive: true });
+    mkdirSync(join(dir, "dist/assets"), { recursive: true });
+    writeFileSync(join(dir, long), "deep");
+    writeFileSync(join(dir, "dist/index.html"), "<!doctype html>");
+    writeFileSync(join(dir, "dist/assets/x.webp"), bin);
+    writeFileSync(join(dir, "dist/empty.txt"), "");
+    symlinkSync("/etc/passwd", join(dir, "dist/link"));
+    const archive = execFileSync("tar", ["-c", "--format=ustar", "-f", "-", "dist"], { cwd: dir });
+    const files = new Map(untar(archive).map((f) => [f.path, f.data]));
+    expect([...files.keys()].sort()).toEqual(["dist/assets/x.webp", "dist/empty.txt", "dist/index.html", long].sort());
+    expect(files.get("dist/assets/x.webp")).toEqual(bin);
+    expect(files.get(long)?.toString()).toBe("deep");
+    expect(files.get("dist/empty.txt")?.length).toBe(0);
+    // Round trip with the runner's own writer.
+    expect(untar(tarFiles([{ path: "a/b.txt", data: Buffer.from("hi") }]))).toEqual([{ path: "a/b.txt", data: Buffer.from("hi") }]);
+  });
+
+  it("refuses a damaged or cut-off archive instead of returning part of it", () => {
+    const archive = tarFiles([{ path: "dist/a.html", data: Buffer.alloc(2000, 97) }, { path: "dist/b.html", data: Buffer.from("b") }]);
+    expect(() => untar(archive.subarray(0, 1500))).toThrow(/tar/);
+    const bad = Buffer.from(archive);
+    bad[0] = 66;
+    expect(() => untar(bad)).toThrow(/tar/);
+    expect(() => untar(archive.subarray(0, archive.length - 1024))).toThrow(/truncated/);
+  });
+
+  it("packs only the build output folder", () => {
+    expect(packArgs("gojo-x", "dist")).toEqual(["exec", "-u", "node", "-w", "/site", "gojo-x", "tar", "-c", "--format=ustar", "-f", "-", "--", "dist"]);
+    for (const bad of ["src", "/", "..", "dist/..", "", 5, null]) expect(packArgs("gojo-x", bad)).toBeNull();
   });
 
   it("stops idle workspaces and the least recently used beyond the limit, never the one being opened", () => {
