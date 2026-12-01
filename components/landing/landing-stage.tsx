@@ -109,6 +109,14 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
   const boxRef = useRef<HTMLTextAreaElement>(null);
   // A description from an earlier visit to this page is dropped: only this visit's counts.
   useEffect(clearLandingPrompt, []);
+  // A link to a part of this page (/en#faq): the section can stream in after the browser looked for
+  // it, leaving the visitor at the top. Go there once the page is whole (the script-light page needs no help).
+  useEffect(() => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (!id || window.scrollY > 0) return;
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // Autoplay only for people who haven't asked for less motion, and only while it can be seen.
   useEffect(() => {

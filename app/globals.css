@@ -488,7 +488,7 @@
 
 /* ---- Numbers band: each card's small picture plays once when the band scrolls in. ----
    Before that (and without script, and with reduced motion) everything is in its final place. */
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .proof-card[data-animate]:not([data-inview]) {
     opacity: 0;
     transform: translateY(24px);
