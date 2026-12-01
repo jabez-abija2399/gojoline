@@ -54,5 +54,5 @@ export const ALLOWED_ATTRIBUTES = new Set([
 export const LETTER_ATTRIBUTES = new Set([
   "className", "key", "role", "type", "aria-hidden", "aria-live", "aria-current", "aria-orientation", "aria-haspopup", "aria-atomic",
   "viewBox", "xmlns", "fill", "stroke", "strokeLinecap", "strokeLinejoin", "fillRule", "clipRule", "d", "transform", "preserveAspectRatio",
-  "gradientUnits", "stopColor", "textAnchor", "focusable", "name", "at", "sizes",
+  "gradientUnits", "stopColor", "textAnchor", "focusable", "name", "at", "sizes", "scope",
 ]);
