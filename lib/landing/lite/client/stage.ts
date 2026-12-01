@@ -3,6 +3,7 @@ import { clearLandingPrompt, saveLandingPrompt } from "@/components/builder/star
 import type { SiteLanguages } from "@/components/builder/language-choice";
 import { LITE_DATA_ID, type LiteData } from "../data";
 import { liveBuild } from "./build";
+import { setAttr, setHidden } from "./dom";
 import { lessMotion } from "./motion";
 
 /**
@@ -45,7 +46,7 @@ export function stage() {
     const key = `${run}-${tick}-${inView}`;
     for (const chip of all<HTMLButtonElement>("[data-stage-chip]")) {
       const i = Number(chip.dataset.stageChip);
-      chip.setAttribute("aria-pressed", String(i === index));
+      setAttr(chip, "aria-pressed", String(i === index));
       let bar = chip.querySelector<HTMLElement>("[data-stage-bar]");
       if (!bar) continue;
       const playing = auto && i === index;
@@ -54,18 +55,19 @@ export function stage() {
         bar.replaceWith(fresh);
         bar = fresh;
       }
-      bar.hidden = !playing;
-      bar.style.animationPlayState = inView ? "running" : "paused";
+      setHidden(bar, !playing);
+      const state = inView ? "running" : "paused";
+      if (bar.style.animationPlayState !== state) bar.style.animationPlayState = state;
     }
     barKey = key;
     if (pause) {
       pause.classList.toggle("invisible", !(autoStarted && picked === null));
-      pause.setAttribute("aria-pressed", String(!auto));
+      setAttr(pause, "aria-pressed", String(!auto));
       pause.querySelector("[data-stage-playing]")?.classList.toggle("hidden", !auto);
       pause.querySelector("[data-stage-paused]")?.classList.toggle("hidden", auto);
     }
-    if (status) status.textContent = picked === null ? "" : s.picked;
-    figure!.setAttribute("aria-label", s.figure);
+    if (status && status.textContent !== (picked === null ? "" : s.picked)) status.textContent = picked === null ? "" : s.picked;
+    setAttr(figure!, "aria-label", s.figure);
     examples(index);
     arm();
   }
@@ -165,7 +167,7 @@ function promptBox(form: HTMLFormElement, box: HTMLTextAreaElement, data: LiteDa
   let current = 0;
   examples = (index) => {
     current = index;
-    for (const p of document.querySelectorAll<HTMLElement>("[data-stage-example]")) p.hidden = !!box.value || Number(p.dataset.stageExample) !== current;
+    for (const p of document.querySelectorAll<HTMLElement>("[data-stage-example]")) setHidden(p, !!box.value || Number(p.dataset.stageExample) !== current);
   };
   box.addEventListener("input", () => examples(current));
   box.addEventListener("keydown", (e) => {

@@ -1,5 +1,6 @@
 import { isIos, isStandalone, takeEarlyPrompt, type InstallPrompt } from "@/components/pwa/install-env";
 import { markInstallAnswered } from "@/components/pwa/install-memory";
+import { setHidden } from "./dom";
 
 /**
  * "Install the app" (components/pwa/install-app.tsx without React): shown only when the browser
@@ -13,7 +14,7 @@ export function install() {
   const standalone = isStandalone();
   const ios = isIos() && !standalone;
   const show = () => {
-    button.hidden = !((offer && !standalone) || ios);
+    setHidden(button, !((offer && !standalone) || ios));
   };
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
