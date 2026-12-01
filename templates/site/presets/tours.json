@@ -313,7 +313,7 @@
         },
         {
           "type": "testimonials",
-          "id": "reviews",
+          "id": "testimonials",
           "eyebrow": { "en": "Travellers say", "am": "ተጓዦች ምን ይላሉ" },
           "heading": { "en": "Stories from the road", "am": "ከመንገድ የተገኙ አስተያየቶች" },
           "items": [

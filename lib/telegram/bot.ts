@@ -11,10 +11,13 @@ import { botText, fill } from "./messages";
 import { soldOutCommand } from "./sold-out";
 import { orderCommand } from "./orders";
 import { bookingCommand } from "./bookings";
+import { reviewCommand } from "./reviews";
+import type { ReviewStore } from "@/lib/reviews/types";
 import type { BookingStore } from "@/lib/bookings/types";
 import type { OrderStore } from "@/lib/orders/types";
 import type { AvailabilityDeps } from "@/lib/availability/service";
 import type { PendingEdit, TelegramLink, TelegramStore } from "./store";
+import type { TakeOffStart } from "@/lib/reviews/republish";
 
 /** A bigger edit waits this long for the owner's "yes". */
 const PENDING_TTL_MS = 15 * 60_000;
@@ -38,6 +41,13 @@ export interface BotDeps {
   orders?: OrderStore;
   /** "/bookings" and "/booking B-0003 confirm": bookings on every plan, like the dashboard. */
   bookings?: BookingStore;
+  /** "/reviews" and "/review R-12 approve": customer reviews on every plan; approving runs the content checks. */
+  reviews?: {
+    store: ReviewStore;
+    checkText: (texts: string[], ctx: { userId: string; projectId: string }) => Promise<{ ok: boolean }>;
+    /** Publishes the live version again so a hidden approved review leaves the site now (lib/reviews/republish.ts). */
+    takeOff?: (ownerId: string, projectId: string) => Promise<TakeOffStart>;
+  };
 }
 
 /** Only the parts of a Telegram update we use; everything else is ignored. */
@@ -122,6 +132,19 @@ export async function handleUpdate(deps: BotDeps, raw: unknown): Promise<void> {
     const command = bookingCmd[1]!.toLowerCase() === "bookings" ? "bookings" : "booking";
     const args = text.slice(bookingCmd[0].length);
     return say(await bookingCommand({ bookings: deps.bookings, limiter: deps.limiter }, { userId: link.userId, locale: link.locale }, { active: project, all: projects }, command, args));
+  }
+  // Reviews: no AI and no plan needed (the dashboard's buttons, by chat).
+  const reviewCmd = /^\/(reviews?)(@\w+)?(\s|$)/i.exec(text);
+  if (reviewCmd) {
+    if (!deps.reviews) return say(t.failed);
+    const command = reviewCmd[1]!.toLowerCase() === "reviews" ? "reviews" : "review";
+    const args = text.slice(reviewCmd[0].length);
+    // A review taken off the live site: the answer now, then how the publish without it went.
+    const later: Promise<string>[] = [];
+    const reply = await reviewCommand({ reviews: deps.reviews.store, limiter: deps.limiter, checkText: deps.reviews.checkText, takeOff: deps.reviews.takeOff, followUp: (p) => void later.push(p) }, { userId: link.userId, locale: link.locale }, { active: project, all: projects }, command, args);
+    await say(reply);
+    for (const p of later) await say(await p);
+    return;
   }
   // Bot edits only on a plan with telegramEdits (Business); without the check, no edits.
   if (!deps.canEditByTelegram || !(await deps.canEditByTelegram(link.userId))) return say(t.planEdits);

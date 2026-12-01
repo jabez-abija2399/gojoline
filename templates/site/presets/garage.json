@@ -241,7 +241,7 @@
         },
         {
           "type": "testimonials",
-          "id": "reviews",
+          "id": "testimonials",
           "eyebrow": { "en": "Customers say", "am": "ደንበኞች ምን ይላሉ" },
           "heading": { "en": "2,400 cars and counting", "am": "2,400 መኪኖች እና ገና" },
           "items": [

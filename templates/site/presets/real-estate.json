@@ -269,7 +269,7 @@
         },
         {
           "type": "testimonials",
-          "id": "reviews",
+          "id": "testimonials",
           "eyebrow": { "en": "Clients say", "am": "ደንበኞች ምን ይላሉ" },
           "heading": { "en": "People we have helped home", "am": "ቤት እንዲያገኙ የረዳናቸው" },
           "items": [

@@ -10,6 +10,8 @@ import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
 import { bookingOn } from "./lib/booking";
 import { prepareCustom } from "./lib/custom";
+import { bakedLive } from "./lib/live";
+import { reviewsForPage } from "./lib/reviews";
 import { allowedFor, htmlViolations } from "./lib/custom-guard";
 import { siteHref } from "./lib/context";
 
@@ -133,7 +135,8 @@ export function render(url: string): RenderedPage | null {
     page.path === "/" ? `<script type="application/ld+json">${jsonLd(lang, base)}</script>` : "",
     // The page's own content for the browser to pick up (hydration): the script bundle no
     // longer carries the whole site. Not executed; "<" is escaped so it can't close the tag.
-    `<script type="application/json" id="site-data">${JSON.stringify(pageData(page.path, lang)).replace(/</g, "\\u003c")}</script>`,
+    // With it, the owner's details as they were at publish (`live`), so the page script never carries them.
+    `<script type="application/json" id="site-data">${JSON.stringify({ ...reviewsForPage(pageData(page.path, lang), lang), live: bakedLive() }).replace(/</g, "\\u003c")}</script>`,
     // One font preload per page: Ge'ez for Amharic, the heading font otherwise.
     lang === "am"
       ? `<link rel="preload" href="${withBase("/fonts/noto-sans-ethiopic-core.woff2")}" as="font" type="font/woff2" crossorigin>`
@@ -169,19 +172,26 @@ export function shareImage(page: BuiltPage, lang: Lang, chosen?: string): { src:
   return null;
 }
 
-/** schema.org LocalBusiness data for search engines (only facts the owner gave). */
+/**
+ * Gojoline refuses any search-engine data that mentions reviews or ratings (the owner chooses which
+ * reviews show, so they are never marked up); a tagline like "Top-rated coffee" is left out of it.
+ */
+const REVIEW_WORDS = /review|rating/i;
+const plain = (v: string | undefined) => (v && !REVIEW_WORDS.test(v) ? v : undefined);
+
+/** schema.org LocalBusiness data for search engines (only facts the owner gave; never reviews or ratings). */
 function jsonLd(lang: Lang, base: string | undefined): string {
   const b = site.business;
-  const data: Record<string, unknown> = {
-    "@context": "https://schema.org",
-    "@type": "LocalBusiness",
+  const fields: Record<string, string | undefined> = {
     name: t(site.name, lang, site),
-    ...(site.tagline ? { description: t(site.tagline, lang, site) } : {}),
-    ...(base ? { url: base } : {}),
-    ...(b.phone ? { telephone: b.phone } : {}),
-    ...(b.email ? { email: b.email } : {}),
-    ...(b.address ? { address: t(b.address, lang, site) } : {}),
+    description: site.tagline ? t(site.tagline, lang, site) : undefined,
+    url: base,
+    telephone: b.phone,
+    email: b.email,
+    address: b.address ? t(b.address, lang, site) : undefined,
   };
+  const data: Record<string, unknown> = { "@context": "https://schema.org", "@type": "LocalBusiness" };
+  for (const [k, v] of Object.entries(fields)) if (plain(v)) data[k] = v;
   // Escape "<" so the JSON can never close the script element.
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }

@@ -212,6 +212,7 @@ describe("publishSite", () => {
         return lock.acquire(key, ttl);
       },
       release: (key, token) => lock.release(key, token),
+      take: (key) => lock.take(key),
     };
     expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "busy" });
     expect(publisher.published.size).toBe(0);

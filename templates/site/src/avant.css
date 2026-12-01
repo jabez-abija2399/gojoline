@@ -464,23 +464,23 @@
   text-transform: none;
   letter-spacing: 0;
 }
-[data-style="avant"] .testimonial {
+[data-style="avant"] :is(.testimonial, .review) {
   border: 2px solid currentColor;
   border-radius: 0;
   background: none;
   box-shadow: 8px 8px 0 var(--site-primary);
 }
 @media (min-width: 768px) {
-  [data-style="avant"] .testimonial-list > li:first-child:not(:last-child) {
+  [data-style="avant"] :is(.testimonial-list, .review-list) > li:first-child:not(:last-child) {
     grid-column: span 2;
   }
-  [data-style="avant"] .testimonial-list > li:first-child blockquote {
+  [data-style="avant"] :is(.testimonial-list, .review-list) > li:first-child blockquote {
     font-family: var(--site-font-heading);
     font-size: clamp(1.75rem, 1rem + 1.6vw, 2.75rem);
     font-weight: 700;
     line-height: 1.1;
   }
-  [data-style="avant"] .testimonial-list > li:nth-child(3):last-child {
+  [data-style="avant"] :is(.testimonial-list, .review-list) > li:nth-child(3):last-child {
     grid-column: 2 / span 2;
   }
 }

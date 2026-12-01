@@ -7,6 +7,125 @@ export interface ScanIssue {
   file: string;
   rule: string;
   detail: string;
+  /** Where the owner can find it: the page ("/menu") and the section's id, when known. */
+  page?: string;
+  section?: string;
+}
+
+/** A start tag as a browser reads it: lower-case name and attribute names, values with character references decoded. */
+export interface HtmlTag {
+  name: string;
+  attrs: [name: string, value: string][];
+  index: number;
+  /** Raw content of a script or style element (never parsed as tags). */
+  text?: string;
+  /** The id of the innermost <section> the tag is in. */
+  section?: string;
+}
+
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", plus: "+", sol: "/", colon: ":", period: ".", comma: ",", semi: ";", equals: "=", lowbar: "_", hyphen: "-", dash: "-", num: "#", tab: "\t", newline: "\n" };
+
+/** Character references in an attribute value, decoded (numeric always; the common named ones). */
+export function decodeEntities(v: string): string {
+  return v.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (m, ref: string) => {
+    if (ref[0] === "#") {
+      const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "�";
+    }
+    return NAMED[ref.toLowerCase()] ?? m;
+  });
+}
+
+/** Elements whose content is text, never tags (an "<div itemprop>" inside them is not an element). */
+const RAW_TEXT = new Set(["script", "style", "textarea", "title", "xmp", "plaintext"]);
+
+/**
+ * Every start tag of an HTML document, read the way the HTML parser does: comments skipped, tag
+ * and attribute names lower-cased, "/" between attributes, unquoted values, quoted values holding
+ * ">", and character references in values. Script and style contents come back as text.
+ */
+export function htmlTags(html: string): HtmlTag[] {
+  const out: HtmlTag[] = [];
+  const sections: string[] = [];
+  // How deep inside svg or math (foreign content) the reader is.
+  let foreign = 0;
+  const n = html.length;
+  const space = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
+  let i = 0;
+  while (i < n) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) break;
+    i = lt + 1;
+    if (html.startsWith("!--", i)) {
+      // "<!-->" and "<!--->" end at once; otherwise at the first "-->" (or "--!>").
+      if (html.startsWith(">", i + 3)) i += 4;
+      else if (html.startsWith("->", i + 3)) i += 5;
+      else {
+        const ends = [html.indexOf("-->", i + 3), html.indexOf("--!>", i + 3)].filter((x) => x !== -1);
+        const end = ends.length ? Math.min(...ends) : -1;
+        i = end === -1 ? n : end + (html.startsWith("--!>", end) ? 4 : 3);
+      }
+      continue;
+    }
+    const c = html[i];
+    if (c === "!" || c === "?") {
+      const end = html.indexOf(">", i);
+      i = end === -1 ? n : end + 1;
+      continue;
+    }
+    const closing = c === "/";
+    if (closing) i++;
+    if (!/[a-z]/i.test(html[i] ?? "")) continue;
+    let j = i;
+    while (j < n && !space(html[j]) && html[j] !== "/" && html[j] !== ">") j++;
+    const name = html.slice(i, j).toLowerCase();
+    const attrs: [string, string][] = [];
+    // Attributes, until ">" (end tags' attributes are read and dropped, as browsers do).
+    while (j < n) {
+      while (j < n && (space(html[j]) || html[j] === "/")) j++;
+      if (j >= n || html[j] === ">") break;
+      let k = j + 1;
+      while (k < n && !space(html[k]) && html[k] !== "/" && html[k] !== ">" && html[k] !== "=") k++;
+      const attr = html.slice(j, k).toLowerCase();
+      j = k;
+      while (j < n && space(html[j])) j++;
+      let value = "";
+      if (html[j] === "=") {
+        j++;
+        while (j < n && space(html[j])) j++;
+        const q = html[j];
+        if (q === '"' || q === "'") {
+          const end = html.indexOf(q, j + 1);
+          value = html.slice(j + 1, end === -1 ? n : end);
+          j = end === -1 ? n : end + 1;
+        } else {
+          k = j;
+          while (k < n && !space(html[k]) && html[k] !== ">") k++;
+          value = html.slice(j, k);
+          j = k;
+        }
+      }
+      attrs.push([attr, decodeEntities(value)]);
+    }
+    const selfClosing = html[j - 1] === "/";
+    i = j + 1;
+    if (closing) {
+      if (name === "section") sections.pop();
+      if ((name === "svg" || name === "math") && foreign > 0) foreign--;
+      continue;
+    }
+    const tag: HtmlTag = { name, attrs, index: lt, ...(sections.length ? { section: sections[sections.length - 1] } : {}) };
+    if (name === "section") sections.push(attrs.find(([a]) => a === "id")?.[1] ?? "");
+    if ((name === "svg" || name === "math") && !selfClosing) foreign++;
+    // Inside svg and math, title and style hold markup like any element (only script stays text).
+    if (RAW_TEXT.has(name) && (foreign === 0 || name === "script")) {
+      const end = html.toLowerCase().indexOf(`</${name}`, i);
+      tag.text = html.slice(i, end === -1 ? n : end);
+      i = end === -1 ? n : end;
+    }
+    out.push(tag);
+  }
+  return out;
 }
 
 export interface ScanOptions {

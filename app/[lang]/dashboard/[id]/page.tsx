@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { ArrowLeft, House, Inbox, Megaphone, Settings, Sparkles, Store } from "lucide-react";
 // Each tab's client panels load only with their tab (components/dashboard/tab-panels.tsx).
-import { AvailabilityPanel, BookingSetupPanel, BookingsPanel, BusinessPanel, GrowPanel, MessagesPanel, OrdersPanel, SettingsPanel } from "@/components/dashboard/tab-panels";
+import { AvailabilityPanel, BookingSetupPanel, BookingsPanel, BusinessPanel, GrowPanel, MessagesPanel, OrdersPanel, ReviewsPanel, SettingsPanel } from "@/components/dashboard/tab-panels";
 import { bookingSetupView } from "@/lib/bookings/setup-view";
 import { HomePanel } from "@/components/dashboard/home-panel";
 import { loadGrow, loadHeader, loadHome } from "@/lib/dashboard/overview";
@@ -18,6 +18,7 @@ import { getMessages } from "@/lib/i18n";
 import { services } from "@/lib/server/services";
 import { firstOrderPage } from "@/lib/orders/owner-list";
 import { firstBookingPage } from "@/lib/bookings/owner";
+import { firstReviewPage } from "@/lib/reviews/owner";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/dashboard/[id]">): Promise<Metadata> {
   const { lang } = await params;
@@ -51,7 +52,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   const showcaseStore = services().growth.showcase;
   // Messages: the orders' first page with the page (one EXISTS first), so nothing loads or shifts after.
 
-  const [home, grow, versions, latest, showcaseOn, plan, orders, bookings, bookingSetup] = await Promise.all([
+  const [home, grow, versions, latest, showcaseOn, plan, orders, bookings, bookingSetup, reviews] = await Promise.all([
     tab === "home" ? loadHome(user.id, id, lang) : null,
     tab === "grow" ? loadGrow(user.id, id, lang) : null,
     tab === "settings" ? builder.store.listVersions(user.id, id).catch(() => []) : null,
@@ -63,6 +64,8 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     tab === "messages" ? firstBookingPage(services().bookings, user.id, id).catch(() => null) : null,
     // The booking setup comes with the page (no skeleton, nothing moves when it arrives).
     tab === "info" ? bookingSetupView(user.id, id).catch(() => null) : null,
+    // Reviews: the first page with the page too, once the site has one (waiting ones first).
+    tab === "messages" ? firstReviewPage(services().reviews, user.id, id).catch(() => null) : null,
   ]);
   const canDownload = plan.siteDownload;
   const t = getMessages(lang);
@@ -104,7 +107,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
         <nav id="dashboard-tabs" aria-label={d.title} className="chips-scroll -mx-4 flex overflow-x-auto border-b border-line px-4 sm:mx-0 sm:gap-1 sm:px-0">
           {TABS.map((x) => {
             const Icon = TAB_ICONS[x];
-            const count = x === "messages" ? header.counts.waiting + header.ordersWaiting + header.bookingsWaiting : 0;
+            const count = x === "messages" ? header.counts.waiting + header.ordersWaiting + header.bookingsWaiting + header.reviewsWaiting : 0;
             return (
               <Link
                 key={x}
@@ -124,7 +127,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                 {count > 0 && (
                   <span className="absolute end-1 top-1 rounded-full sm:static bg-ink px-1.5 text-xs font-semibold tabular-nums text-white">
                     {count}
-                    <span className="sr-only"> {d.kpiWaiting}</span>
+                    <span className="sr-only"> {d.tabWaiting}</span>
                   </span>
                 )}
               </Link>
@@ -139,6 +142,8 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             {/* Bookings too: customers asking for a time. Shown once the site has had one. */}
             {bookings && <BookingsPanel t={d.bookings} locale={lang} projectId={id} initial={bookings} />}
             {orders && <OrdersPanel t={d.orders} locale={lang} projectId={id} initial={orders} />}
+            {/* Reviews too: customers writing about the business; approved ones go on the site at the next publish. */}
+            {reviews && <ReviewsPanel t={d.reviews} tp={d} errors={t.builder.publishErrors} locale={lang} projectId={id} initial={reviews} live={published} />}
             <MessagesPanel t={d} locale={lang} projectId={id} />
           </div>
         )}

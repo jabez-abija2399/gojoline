@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CheckCircle2, Clock, ExternalLink, Globe, Loader2, Rocket } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
+import { publishErrorText, publishWhereOf, type PublishWhere } from "@/lib/publish/error-text";
 import { PUBLISH_STAGES, type PublishStage } from "@/lib/publish/progress";
 import { checkLost, IDLE_MS, readProgress, type PublishAnswer } from "./publish-progress";
 
@@ -14,7 +15,7 @@ const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.Sh
 const DomainSection = dynamic(() => import("./domain-section").then((m) => m.DomainSection));
 
 type Info = { slug: string; url: string | null; status: "pending" | "published" | "taken_down" | null; publishedVersion: number | null; publishedAt?: string | null; prefix: string; suffix: string };
-type Phase = { kind: "idle" } | { kind: "publishing"; stage?: PublishStage } | { kind: "lost" } | { kind: "done"; url: string } | { kind: "error"; code: string };
+type Phase = { kind: "idle" } | { kind: "publishing"; stage?: PublishStage } | { kind: "lost" } | { kind: "done"; url: string } | { kind: "error"; code: string; where?: PublishWhere };
 
 interface Props {
   t: Messages["builder"];
@@ -135,14 +136,14 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
     if (data.status === 200 && typeof data.url === "string") return live(data.url, data.slug, data.publishedVersion);
     // A failure while going online is ours, not the owner's connection.
     const code = typeof data.error === "string" ? data.error : "failed";
-    setPhase({ kind: "error", code: code === "failed" && data.lastStage === "going_live" ? "host_failed" : code });
+    setPhase({ kind: "error", code: code === "failed" && data.lastStage === "going_live" ? "host_failed" : code, where: publishWhereOf(data.where) });
   };
 
   const published = info?.status === "published" && info.url ? info.url : null;
   // A site that was taken down keeps its address: the dialog must not fall back to the
   // first-time form (where the owner would be asked to choose an address again).
   const address = published ?? (info?.status === "taken_down" && info.url ? info.url : null);
-  const errorText = phase.kind === "error" ? ((t.publishErrors as Record<string, string>)[phase.code] ?? t.publishErrors.failed) : null;
+  const errorText = phase.kind === "error" ? publishErrorText(t.publishErrors as Record<string, string>, phase.code, phase.where) : null;
   const slugError = phase.kind === "error" && phase.code.startsWith("slug");
   const working = phase.kind === "publishing" || phase.kind === "lost";
   const reviewPending = phase.kind === "error" && phase.code === "review_pending";

@@ -1025,3 +1025,59 @@ export const customSectionReviews = pgTable(
   },
   (t) => [uniqueIndex("custom_section_reviews_project_hash_uq").on(t.projectId, t.hash), index("custom_section_reviews_status_idx").on(t.status, t.createdAt)],
 );
+
+/**
+ * Customer reviews written on a live site (lib/reviews). The owner approves, hides or deletes each
+ * one; approved ones are baked into the site at the next publish. No owner column: owner scope
+ * through `projects.owner_id`, as orders and bookings. The private contact and the sender's hash
+ * are cleared after 180 days (`anonymised_at`); a deleted review keeps no words.
+ */
+export const reviews = pgTable(
+  "reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    status: text("status", { enum: ["pending", "approved", "hidden", "deleted"] }).notNull().default("pending"),
+    /** The customer's name as they wrote it (null once deleted). */
+    name: text("name"),
+    /** The site shows only the name's initials. */
+    initialsOnly: boolean("initials_only").notNull().default(false),
+    /** 1-5, or null without a rating. */
+    rating: smallint("rating"),
+    text: text("text"),
+    lang: text("lang"),
+    /** A phone or email for the owner only (never on the site); cleared after the retention period. */
+    contact: text("contact"),
+    /** HMAC of the sender's network (IPv4 or IPv6 /48) with a server secret; cleared after the retention period. */
+    senderHash: text("sender_hash"),
+    /** The Addis day the review was sent (one pending review per sender per site per day). */
+    senderDay: date("sender_day").notNull(),
+    /** The owner's short public answer. */
+    reply: text("reply"),
+    createdAt: createdAt(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    repliedAt: timestamp("replied_at", { withTimezone: true }),
+    anonymisedAt: timestamp("anonymised_at", { withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("reviews_project_seq_uq").on(t.projectId, t.seq),
+    // At most one pending review per sender per site per Addis day, checked by the insert itself.
+    uniqueIndex("reviews_pending_sender_day_uq").on(t.projectId, t.senderHash, t.senderDay).where(sql`${t.status} = 'pending'`),
+    // What a publish bakes: the newest approved reviews of a site.
+    index("reviews_approved_idx").on(t.projectId, t.createdAt.desc()).where(sql`${t.status} = 'approved'`),
+    index("reviews_retention_idx").on(t.createdAt).where(sql`${t.anonymisedAt} is null`),
+    check("reviews_rating_range", sql`${t.rating} is null or ${t.rating} between 1 and 5`),
+  ],
+);
+
+/** Each site's last review number (bumped in the statement that stores the review). */
+export const reviewCounters = pgTable("review_counters", {
+  projectId: uuid("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  last: integer("last").notNull(),
+});

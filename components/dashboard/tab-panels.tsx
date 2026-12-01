@@ -11,6 +11,7 @@ export const BusinessPanel = dynamic(() => import("./business-panel").then((m) =
 export const BookingsPanel = dynamic(() => import("./bookings-panel").then((m) => m.BookingsPanel));
 export const BookingSetupPanel = dynamic(() => import("./booking-setup-panel").then((m) => m.BookingSetupPanel));
 export const OrdersPanel = dynamic(() => import("./orders-panel").then((m) => m.OrdersPanel));
+export const ReviewsPanel = dynamic(() => import("./reviews-panel").then((m) => m.ReviewsPanel));
 export const AvailabilityPanel = dynamic(() => import("./availability-panel").then((m) => m.AvailabilityPanel));
 export const SettingsPanel = dynamic(() => import("./settings-panel").then((m) => m.SettingsPanel));
 export const GrowPanel = dynamic(() => import("./grow-panel").then((m) => m.GrowPanel));

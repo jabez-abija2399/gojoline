@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { isUserVerified } from "@/lib/auth/verified";
 import { handleUpdate } from "@/lib/telegram/bot";
+import { reviewTakeOff } from "@/lib/reviews/deps";
 import { services } from "@/lib/server/services";
 
 export const maxDuration = 300;
@@ -42,6 +43,8 @@ export async function POST(request: Request) {
           availabilityChanged: (id) => svc.publicSites.invalidate(id),
           orders: svc.orders,
           bookings: svc.bookings,
+          // Already after the answer: the take-off publish runs within this work.
+          reviews: { store: svc.reviews, checkText: svc.checkText, takeOff: reviewTakeOff({ inRequest: false }) },
         },
         update,
       );

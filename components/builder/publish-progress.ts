@@ -4,7 +4,7 @@ import { PUBLISH_STAGES, type PublishStage } from "@/lib/publish/progress";
  * The publish route's answer. `status: 0, error: "lost"`: the stream ended or went quiet before
  * the answer (the publish may still finish on the server), with the last stage it reported.
  */
-export type PublishAnswer = { status: number; url?: unknown; slug?: unknown; publishedVersion?: unknown; error?: unknown; lastStage?: PublishStage };
+export type PublishAnswer = { status: number; url?: unknown; slug?: unknown; publishedVersion?: unknown; error?: unknown; lastStage?: PublishStage; where?: unknown };
 
 /** The server sends a line at least every 15 s while it works; this long without one means the connection is gone. */
 export const IDLE_MS = 90_000;

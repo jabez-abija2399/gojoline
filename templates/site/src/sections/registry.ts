@@ -501,6 +501,26 @@ export const sectionRegistry = {
       ],
     },
   ),
+  reviews: entry(
+    "reviews",
+    // No reviews, names or ratings here: approved customer reviews are added by Gojoline at publish.
+    z.object({ type: z.literal("reviews"), id, eyebrow: text.optional(), heading: text, intro: text.optional() }).strict(),
+    {
+      name: { en: "Customer reviews", am: "የደንበኞች ግምገማዎች" },
+      purpose: { en: "Customers write reviews on your site; you approve each one", am: "ደንበኞች በድረ-ገጽዎ ግምገማ ይጽፋሉ፤ እያንዳንዱን እርስዎ ያጸድቃሉ" },
+      category: "trust",
+      anchor: "reviews",
+      blocks: [
+        {
+          id: "reviews",
+          name: { en: "Customer reviews", am: "የደንበኞች ግምገማዎች" },
+          purpose: { en: "Customers write reviews; you approve each one before it shows", am: "ደንበኞች ግምገማ ይጽፋሉ፤ ከመታየቱ በፊት እያንዳንዱን እርስዎ ያጸድቃሉ" },
+          category: "trust",
+          starter: (c) => ({ type: "reviews", heading: say(c, "What our customers say", "ደንበኞቻችን የሚሉት") }),
+        },
+      ],
+    },
+  ),
   form: entry("form", formSectionSchema, {
     name: { en: "Form", am: "ቅጽ" },
     purpose: { en: "Bookings, orders or messages sent to your dashboard", am: "ወደ ዳሽቦርድዎ የሚላኩ ቦታ ማስያዣዎች፣ ትዕዛዞች ወይም መልዕክቶች" },

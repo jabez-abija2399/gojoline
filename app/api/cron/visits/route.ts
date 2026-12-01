@@ -9,6 +9,7 @@ import { emailSender } from "@/lib/providers/notify/pick";
 import { DbNudgeStore, sendPublishNudges } from "@/lib/nudges/publish";
 import { anonymiseOldOrders } from "@/lib/orders/retention";
 import { bookingHousekeeping } from "@/lib/bookings/alerts";
+import { anonymiseOldReviews } from "@/lib/reviews/alerts";
 
 export const maxDuration = 60;
 
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
   if (!secret || given.length !== want.length || !timingSafeEqual(given, want)) return new Response(null, { status: 401 });
   const svc = services();
   const now = Date.now();
-  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number; bookingsExpired?: number; bookingsAnonymised?: number } = { ok: true };
+  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number; bookingsExpired?: number; bookingsAnonymised?: number; reviewsAnonymised?: number } = { ok: true };
   try {
     let sites = 0;
     for (const back of [1, 2]) sites += await rollupDay(svc.visits, addisDay(now - back * 86_400_000));
@@ -64,6 +65,12 @@ export async function GET(request: Request) {
     out.bookingsAnonymised = b.anonymised;
   } catch (e) {
     reportError("booking retention failed", e);
+    out.ok = false;
+  }
+  try {
+    out.reviewsAnonymised = await anonymiseOldReviews(svc.reviews, now);
+  } catch (e) {
+    reportError("review retention failed", e);
     out.ok = false;
   }
   return Response.json(out, { status: out.ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });

@@ -72,7 +72,8 @@ describe("section registry", () => {
       // The whole site stays valid with it on the home page, before the last section.
       const site = preset("cafe");
       site.languages = languages;
-      site.pages[0]!.sections.splice(-1, 0, section);
+      // The café already has testimonials: a second one gets its own anchor, as the builder gives it (lib/template/blocks.ts).
+      site.pages[0]!.sections.splice(-1, 0, section.type === "testimonials" ? { ...section, id: "testimonials-2" } : section);
       const parsed = siteSchema.safeParse(site);
       expect(parsed.success, JSON.stringify(parsed.error?.issues.slice(0, 3))).toBe(true);
       for (const t of texts(section)) expect(Object.keys(t).sort()).toEqual([...languages].sort());
@@ -81,7 +82,8 @@ describe("section registry", () => {
     it("starter content is placeholders to fill, never made-up facts", () => {
       // The template's convention: [bracketed] text, which stops publishing until it is replaced.
       const all = strings(block.starter(ctx(["en", "am"])));
-      expect(all.some((s) => /\[[^\]\n]{2,40}\]/.test(s))).toBe(true);
+      // Customer reviews has nothing to fill: its only words are a heading, and its reviews come from customers.
+      if (block.id !== "reviews") expect(all.some((s) => /\[[^\]\n]{2,40}\]/.test(s))).toBe(true);
       for (const s of all) for (const m of s.matchAll(/\[([^\]]*)\]/g)) expect(m[1]!.length, m[0]).toBeLessThanOrEqual(40);
       // No invented numbers (phones, prices, counts); a news post's date is today.
       expect(all.filter((s) => s !== "2026-12-01").join(" ")).not.toMatch(/lorem|ipsum|\d{3}/i);

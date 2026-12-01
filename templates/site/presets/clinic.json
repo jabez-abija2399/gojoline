@@ -237,7 +237,7 @@
         },
         {
           "type": "testimonials",
-          "id": "reviews",
+          "id": "testimonials",
           "eyebrow": { "en": "Patients say", "am": "ታካሚዎች ምን ይላሉ" },
           "heading": { "en": "Trusted by families nearby", "am": "የአካባቢው ቤተሰቦች የሚተማመኑበት" },
           "items": [

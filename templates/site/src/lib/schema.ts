@@ -4,6 +4,8 @@ import { text } from "./schema-parts.ts";
 import { sectionSchemas } from "../sections/registry.ts";
 import { missingLanguages } from "./custom-content.ts";
 
+import { anchorClashes, anchorClashMessage } from "./anchors.ts";
+
 /** Custom sections a site may have (pilot): each is code to check, build and keep up. */
 export const MAX_CUSTOM_SECTIONS = 3;
 
@@ -111,6 +113,8 @@ export const siteSchema = z
       }),
     );
     if (new Set(customIds).size !== customIds.length) ctx.addIssue({ code: "custom", message: "Custom section ids must be unique across the site", path: ["pages"] });
+    // A section's id is its anchor on the page (#reviews): two the same and links and screen readers land on the wrong one.
+    for (const c of anchorClashes(site.pages)) ctx.addIssue({ code: "custom", message: anchorClashMessage(c), path: ["pages", c.pageIndex, "sections"] });
     if (customIds.length > MAX_CUSTOM_SECTIONS) ctx.addIssue({ code: "custom", message: `At most ${MAX_CUSTOM_SECTIONS} custom sections per site`, path: ["pages"] });
     for (const p of paths) {
       if (site.languages.some((l) => p === `/${l}` || p.startsWith(`/${l}/`))) {

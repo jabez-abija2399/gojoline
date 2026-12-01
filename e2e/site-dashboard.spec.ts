@@ -95,7 +95,7 @@ test("messages: New → Replied → Done, with call and WhatsApp links, filters 
   expect((await page.request.post("/api/test/answers", { data: { projectId, count: 3 } })).status()).toBe(200);
   await page.goto(`/en/dashboard/${projectId}?tab=answers`);
   // Old links land on the renamed section; the badge counts New.
-  await expect(page.getByRole("link", { name: /Messages 3 waiting for an answer/i })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: /Messages 3 waiting for you/i })).toHaveAttribute("aria-current", "page");
   const card = page.getByRole("listitem").filter({ hasText: "Abebe Kebede" });
   await expect(card.getByText("New", { exact: true })).toBeVisible();
   // Call and the status step are the visible pair; SMS and WhatsApp wait behind "Other ways to reply".
@@ -130,7 +130,7 @@ test("messages: New → Replied → Done, with call and WhatsApp links, filters 
   await expect(hana).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByRole("link", { name: /Messages 1 waiting for an answer/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Messages 1 waiting for you/i })).toBeVisible();
   await expect(page.getByRole("link", { name: "Download as a spreadsheet" })).toHaveAttribute("href", /submissions\/export$/);
   const csv = await (await page.request.get(`/api/projects/${projectId}/submissions/export`)).text();
   expect(csv).toContain('"date","form","status"');

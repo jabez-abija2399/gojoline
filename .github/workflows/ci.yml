@@ -113,6 +113,25 @@ jobs:
           test "$size" -le 102400
           cat first-load.json
           node -e 'const f=require("./first-load.json");for(const k of ["main","order","booking"]){if(!(f[k]<=102400)){console.error(k+" first load "+f[k]+" B is over 102,400 B");process.exit(1)}}'
+          # And with customer reviews: 30 baked reviews (600 characters each) go into the pages, never
+          # into the page script (VITE_REVIEWS is read only by the prerender).
+          node -e 'const s=require("./presets/cafe.json"),p=s.pages[0].sections;p.push({type:"posts",heading:{en:"News"},items:[{title:{en:"Open on holidays"},date:"2026-11-30",summary:{en:"We are open."},body:{en:"All day."},tag:{en:"News"}}]},{type:"pay",heading:{en:"How to pay"},methods:[{kind:"telebirr",account:"0911 223 344",holder:{en:"Selam Coffee"}}]},{type:"booking",heading:{en:"Book a table"},services:[{name:{en:"Table"},duration:60}]},{type:"reviews",heading:{en:"What our customers say"}});require("fs").writeFileSync("src/site.json",JSON.stringify(s))'
+          export VITE_REVIEWS="$(node -e 'const items=Array.from({length:30},(_,i)=>({name:"Customer "+i,rating:5-(i%3),text:("Review-marker-"+i+" great coffee. ").repeat(30).slice(0,600),date:"2026-11-01",dates:{en:"1 November 2026",am:"ጥቅምት 22 ቀን 2019 ዓ.ም."},reply:"Thank you!"}));console.log(JSON.stringify({items,count:42,rated:40,average:4.3}))')"
+          # A realistic set of the owner's quick details (~700 B: hours, address and a banner in en and am):
+          # baked into the pages and their data, never into the page script.
+          export VITE_LIVE="$(node -e 'const t=(en,am)=>({en,am});console.log(JSON.stringify({business:{phone:"+251911223344",telegram:"selamcoffee",address:t("Live-marker Bole Road, near Edna Mall, Addis Ababa","ቦሌ መንገድ፣ ኤድና ሞል አጠገብ፣ አዲስ አበባ"),hours:[{days:t("Monday to Friday","ከሰኞ እስከ ዓርብ"),time:t("7:00 am to 9:00 pm","ከጠዋቱ 1 እስከ ምሽቱ 3 ሰዓት")},{days:t("Saturday","ቅዳሜ"),time:t("8:00 am to 10:00 pm","ከጠዋቱ 2 እስከ ምሽቱ 4 ሰዓት")},{days:t("Sunday","እሑድ"),time:t("9:00 am to 6:00 pm","ከጠዋቱ 3 እስከ ምሽቱ 12 ሰዓት")}]},announcement:[t("Live-marker banner: new holiday hours and fresh pastries every morning","አዲስ የበዓል ሰዓታትና በየጠዋቱ ትኩስ ኬኮች")]}))')"
+          echo "VITE_LIVE: ${#VITE_LIVE} characters"
+          VITE_DATA_API_URL=https://app.example VITE_SITE_ID=11111111-1111-4111-8111-111111111111 VITE_SITE_KEY=ci VITE_SITE_URL=https://cafe.example npm run build > /dev/null
+          unset VITE_REVIEWS VITE_LIVE
+          size=$(cat dist/assets/index-*.js | gzip -9 | wc -c)
+          echo "cafe + posts + pay + booking + reviews JS gzip: $size bytes"
+          test "$size" -le 102400
+          cat first-load.json
+          node -e 'const f=require("./first-load.json");for(const k of ["main","order","booking"]){if(!(f[k]<=102400)){console.error(k+" first load "+f[k]+" B is over 102,400 B");process.exit(1)}}'
+          grep -q "Review-marker-29" dist/index.html
+          ! grep -l "Review-marker" dist/assets/*.js
+          grep -q "Live-marker" dist/index.html
+          ! grep -l "Live-marker" dist/assets/*.js
           cp /tmp/site.json.bak src/site.json
       # A custom section (pilot): prerendered in both languages, in its own small chunk, index within budget.
       - name: Custom section build

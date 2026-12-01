@@ -37,12 +37,13 @@ describe("adding a block", () => {
       const added = home(r.siteJson)[r.position]!;
       // Text only in the site's languages.
       for (const lang of ["en", "am"] as const) expect(JSON.stringify(added).includes(`"${lang}":`)).toBe(languages.includes(lang));
-      if (id !== "map") expect(hasExampleDetails(r.siteJson)).toBe(true);
+      // Customer reviews have nothing to fill (their reviews come from customers).
+      if (id !== "map" && id !== "reviews") expect(hasExampleDetails(r.siteJson)).toBe(true);
       // Without an address, the map asks for the place too.
       const noAddress = JSON.parse(site);
       delete noAddress.business.address;
       const r2 = addBlock(JSON.stringify(noAddress), { block: id, page: "/", today });
-      expect(r2.ok && hasExampleDetails(r2.siteJson)).toBe(true);
+      expect(r2.ok && hasExampleDetails(r2.siteJson)).toBe(id !== "reviews");
     }
   });
 

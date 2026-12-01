@@ -35,14 +35,15 @@ const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javas
  * site.json, the build settings) and serves it at the site's own address in this browser, so its
  * basket, booking sheet and pages talk to this server's Data API for real. Returns a cleanup.
  */
-export async function serveSite(context: BrowserContext, info: TestInfo, site: { origin: string; siteKey: string; siteJson: string; projectId: string }) {
+export async function serveSite(context: BrowserContext, info: TestInfo, site: { origin: string; siteKey: string; siteJson: string; projectId: string; reviews?: string | null }) {
   const template = join(process.cwd(), "templates", "site");
   if (!existsSync(join(template, "node_modules"))) throw new Error("Install the site template first: npm ci --prefix templates/site");
   const work = join(mkdtempSync(join(tmpdir(), "gojo-site-e2e-")), "site");
   cpSync(template, work, { recursive: true, filter: (src) => !/[/\\](node_modules|dist|dist-ssr)$/.test(src) });
   symlinkSync(join(template, "node_modules"), join(work, "node_modules"), "dir");
   writeFileSync(join(work, "src", "site.json"), site.siteJson);
-  const env = { ...process.env, VITE_DATA_API_URL: String(info.project.use.baseURL), VITE_SITE_ID: site.projectId, VITE_SITE_KEY: site.siteKey, VITE_SITE_URL: site.origin };
+  // The approved reviews the last publish baked in (as publishing passes them to the build).
+  const env = { ...process.env, VITE_DATA_API_URL: String(info.project.use.baseURL), VITE_SITE_ID: site.projectId, VITE_SITE_KEY: site.siteKey, VITE_SITE_URL: site.origin, ...(site.reviews ? { VITE_REVIEWS: site.reviews } : {}) };
   // The client, the order and booking pages' own small script and the server bundle, as `npm run build` builds them.
   execFileSync("node", ["scripts/vite-builds.mjs"], { cwd: work, env, stdio: "pipe" });
   execFileSync("node", ["scripts/prerender.mjs"], { cwd: work, env, stdio: "pipe" });

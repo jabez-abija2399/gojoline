@@ -31,6 +31,10 @@ import { takenDownPage } from "@/lib/safety/takedown";
 import { publishedSiteHeaders, scanBuiltSite, type ScanIssue } from "./scan";
 import { addBadge, badgeIssues } from "@/lib/growth/badge";
 import { makeThumb, publishedCardSource, type ShowcaseStore } from "@/lib/growth/showcase";
+import { reviewMarkupIssues } from "@/lib/reviews/markup";
+import { firstAnchorClash } from "@/templates/site/src/lib/anchors";
+import { usesReviews } from "@/lib/reviews/bake";
+import type { ReviewsShown } from "@/templates/site/src/lib/types";
 
 /** Extra checks before a site goes public (content safety is added in Slice 7). */
 export interface PublishGuard {
@@ -84,6 +88,8 @@ export interface PublishDeps {
   payeesChanged?: (ownerId: string, info: { projectId: string; url: string; accounts: PayAccount[] }) => Promise<void>;
   /** Counts publishes for admin analytics (first time or an update); never fails a publish. */
   countPublish?: (kind: "first" | "update") => Promise<void>;
+  /** The approved customer reviews a site with a reviews section shows (lib/reviews/bake.ts); without it, none. */
+  reviews?: (ownerId: string, projectId: string) => Promise<ReviewsShown>;
 }
 
 /**
@@ -111,11 +117,15 @@ export type PublishError =
   | "disk_full"
   | "review_pending"
   | "review_rejected"
+  /** The built pages tell search engines about reviews or ratings (the issues say the page and section). */
+  | "review_markup"
+  /** Two sections on one page share an anchor (`where` says the page and the name). */
+  | "anchors"
   | "failed";
 
 export type PublishOutcome =
   | { ok: true; site: Site }
-  | { ok: false; error: PublishError; issues?: ScanIssue[]; reasons?: string[] };
+  | { ok: false; error: PublishError; issues?: ScanIssue[]; reasons?: string[]; where?: { page: string; section?: string } };
 
 export interface PublishUser {
   id: string;
@@ -160,6 +170,9 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
   // Example details from a template (placeholder phone, [bracketed] text) must not go live.
   if (hasExampleDetails(latest.files["src/site.json"] ?? "")) return { ok: false, error: "unfinished" };
   if (orderingRestricted(latest.files["src/site.json"] ?? "")) return { ok: false, error: "ordering_restricted" };
+  // Two sections with one anchor would fail the build's own check: say which, before any build.
+  const clash = firstAnchorClash(latest.files["src/site.json"]);
+  if (clash) return { ok: false, error: "anchors", where: { page: clash.page, section: clash.id } };
   // A form the Data API can't register would go live unable to take answers: stop before deploying.
   const formScan = scanForms(latest.files["src/site.json"] ?? "");
   if (formScan.invalid.length) {
@@ -204,6 +217,8 @@ export async function republishLive(deps: PublishDeps, ownerId: string, projectI
   if (!version) return { ok: false, error: "no_version" };
   if (hasExampleDetails(version.files["src/site.json"] ?? "")) return { ok: false, error: "unfinished" };
   if (orderingRestricted(version.files["src/site.json"] ?? "")) return { ok: false, error: "ordering_restricted" };
+  const clash = firstAnchorClash(version.files["src/site.json"]);
+  if (clash) return { ok: false, error: "anchors", where: { page: clash.page, section: clash.id } };
   const formScan = scanForms(version.files["src/site.json"] ?? "");
   if (formScan.invalid.length) return { ok: false, error: "form_invalid" };
   const plan = deps.entitlements ? await deps.entitlements(ownerId) : null;
@@ -264,8 +279,13 @@ async function deployLocked(
       return { ok: false, error: build.changed ? "busy" : "build_failed" };
     }
     progress.stage("checking");
-    const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
-    if (issues.length) return { ok: false, error: "blocked", issues };
+    // No review or rating markup for search engines at all (lib/reviews/markup.ts); the owner is told where it is.
+    const markup = reviewMarkupIssues(build.files);
+    const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...markup, ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
+    if (issues.length) {
+      if (markup.length) await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: ["review_markup"], where: markup.slice(0, 5).map((i) => `${i.page ?? ""}#${i.section ?? ""} ${i.detail}`), version: latest.number } }).catch(() => undefined);
+      return { ok: false, error: markup.length === issues.length ? "review_markup" : "blocked", issues };
+    }
     for (const guard of deps.guards ?? []) {
       const verdict = await guard.check({ files: build.files, source: latest.files, projectId, ownerId: user.id });
       if (!verdict.ok) {
@@ -366,9 +386,9 @@ async function deployLocked(
  * publish and for "Download your website" (the same pages, so a download matches the live site).
  */
 export async function buildLiveFiles(
-  deps: Pick<PublishDeps, "sandboxes" | "assets" | "settings" | "appUrl" | "dataApiOrigin" | "publisher">,
+  deps: Pick<PublishDeps, "sandboxes" | "assets" | "settings" | "appUrl" | "dataApiOrigin" | "publisher" | "reviews">,
   site: { ownerId: string; projectId: string; locale: "en" | "am"; files: Record<string, string>; siteKey: string | null; url: string; slug: string },
-): Promise<{ ok: true; files: PublishFile[] } | { ok: false; output: string; changed?: string[] }> {
+): Promise<{ ok: true; files: PublishFile[]; reviews: ReviewsShown | null } | { ok: false; output: string; changed?: string[] }> {
   const apiOrigin = deps.dataApiOrigin ?? new URL(deps.appUrl).origin;
   const sandbox = await deps.sandboxes.open(site.projectId, site.files);
   const photos = deps.assets ? await deps.assets.files(site.ownerId, site.projectId) : [];
@@ -378,6 +398,9 @@ export async function buildLiveFiles(
   // The owner's quick details go into the prerendered pages (no shift when the live copy loads).
   // "Closed today" is left out: it only ever applies to one day, so it always comes at runtime.
   const baked = publicPatch(settings?.business ?? null, infoLabels(), 0);
+  // Approved customer reviews, read now: built in through the environment (never a file the
+  // sandbox or the AI could change); the built pages are checked against exactly this.
+  const reviews = deps.reviews && usesReviews(site.files["src/site.json"]) ? await deps.reviews(site.ownerId, site.projectId) : null;
   const build = await sandbox.buildForPublish({
     VITE_SITE_URL: site.url,
     VITE_SITE_ID: site.projectId,
@@ -387,6 +410,7 @@ export async function buildLiveFiles(
     ...(seo ? { VITE_SEO: seo } : {}),
     ...(Object.keys(baked).length ? { VITE_LIVE: JSON.stringify(baked) } : {}),
     ...(deps.publisher.setResting ? { VITE_REST_AT_HOST: "1" } : {}),
+    ...(reviews?.items.length ? { VITE_REVIEWS: JSON.stringify(reviews) } : {}),
   });
   if (!build.ok) return { ok: false, output: build.output };
   // What was built must be exactly what was checked: nothing may have rewritten the sandbox's
@@ -404,7 +428,7 @@ export async function buildLiveFiles(
     const data = name ? libraryPhoto(name) : null;
     return data ? [{ path: f.path, data }] : [];
   });
-  return { ok: true, files };
+  return { ok: true, files, reviews };
 }
 
 /** The showcase card from what was just published (the checked version and its built photo). */

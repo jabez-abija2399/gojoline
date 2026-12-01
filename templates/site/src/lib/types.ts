@@ -467,6 +467,59 @@ export interface BookingSection {
   services?: { id?: string; name: Text; description?: Text; duration: number; price?: Price }[];
 }
 
+/** One customer review as the site shows it (approved by the owner; set by Gojoline at publish, never written by hand). */
+export interface ShownReview {
+  /** The customer's name, or only their initials when they asked for that. */
+  name: string;
+  /** 1 to 5 stars, when the customer gave a rating. */
+  rating?: number;
+  text: string;
+  /** YYYY-MM-DD (Addis Ababa) the review was written. */
+  date: string;
+  /** That day as each language shows it (baked at publish, so pages need no calendar code). */
+  dates?: Partial<Record<Lang, string>>;
+  lang?: Lang;
+  /** The owner's short public answer. */
+  reply?: string;
+}
+
+/**
+ * The reviews baked in at publish: the newest approved ones (up to 30), how many are approved, and
+ * the average of every rating customers gave (approved and hidden reviews, so hiding one can't lift
+ * it) once 3 have one.
+ */
+export interface ReviewsShown {
+  items: ShownReview[];
+  /** All approved reviews (more than the newest shown). */
+  count: number;
+  /** Ratings in the average: every review with a rating that isn't deleted or waiting (approved or hidden). */
+  rated: number;
+  /** Average of those ratings, one decimal; null under 3 of them. */
+  average: number | null;
+  /**
+   * In a published page's data only: how many reviews the prerendered list holds. The list itself
+   * stays out of the data (it is never re-rendered in the browser), so each review is in the page once.
+   */
+  listed?: number;
+}
+
+/**
+ * Reviews customers write on the site ("Write a review"); the owner approves each one, and approved
+ * ones appear here after the next publish. Add it when the owner wants customer reviews. Never write
+ * reviews, names, ratings or `shown` yourself: Gojoline fills `shown` from real, approved reviews.
+ */
+export interface ReviewsSection {
+  type: "reviews";
+  id?: string;
+  eyebrow?: Text;
+  heading: Text;
+  intro?: Text;
+  /** Set by Gojoline at publish (never in site.json). */
+  shown?: ReviewsShown;
+  /** The section's own words, set by the template (never in site.json). */
+  words?: Partial<Record<Lang, Record<string, string>>>;
+}
+
 /** Experience, education or milestones, newest first: CVs, portfolios, "our story". */
 export interface TimelineSection {
   type: "timeline";
@@ -571,6 +624,7 @@ export type Section =
   | CtaSection
   | FormSection
   | BookingSection
+  | ReviewsSection
   | CardsSection
   | StatsSection
   | StepsSection

@@ -6,6 +6,8 @@ export interface Lock {
   /** Returns a token when acquired, null when someone else holds it. */
   acquire(key: string, ttlMs: number): Promise<string | null>;
   release(key: string, token: string): Promise<void>;
+  /** Clears the key whoever holds it; true when it was held (a "something is waiting" mark). */
+  take(key: string): Promise<boolean>;
 }
 
 export class MemoryLock implements Lock {
@@ -21,6 +23,11 @@ export class MemoryLock implements Lock {
   async release(key: string, token: string) {
     if (this.held.get(key)?.token === token) this.held.delete(key);
   }
+  async take(key: string) {
+    const cur = this.held.get(key);
+    this.held.delete(key);
+    return Boolean(cur && cur.until > Date.now());
+  }
 }
 
 const RELEASE = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`;
@@ -34,5 +41,8 @@ export class RedisLock implements Lock {
   }
   async release(key: string, token: string) {
     await this.redis.eval(RELEASE, [`gojo:lock:${key}`], [token]);
+  }
+  async take(key: string) {
+    return (await this.redis.del(`gojo:lock:${key}`)) > 0;
   }
 }

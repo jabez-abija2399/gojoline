@@ -84,7 +84,7 @@ test("overview: live status, real numbers, latest answers and what to do next", 
   await expect(latest.getByRole("link").first()).toHaveAttribute("href", /tab=messages/);
   await expect(latest.getByText("Booking").first()).toBeVisible();
   // The Messages tab says how many are new.
-  await expect(page.getByRole("navigation").getByRole("link", { name: /Messages 3 waiting for an answer/i })).toBeVisible();
+  await expect(page.getByRole("navigation").getByRole("link", { name: /Messages 3 waiting for you/i })).toBeVisible();
   // Built and published are ticked; the details, photos, Telegram and an own address are next.
   const next = page.getByRole("region", { name: "Next step" });
   await next.getByText("All steps (2 of 6 done)").click();

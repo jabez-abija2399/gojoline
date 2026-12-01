@@ -45,7 +45,7 @@ export function keepUsedScenes(source: string, used: Set<string>): string {
 /** Each section file in src/sections and the section type it draws (sections/components.ts). */
 export const SECTION_FILES: Record<string, string> = {
   About: "about", Booking: "booking", Cards: "cards", Contact: "contact", Cta: "cta", Faq: "faq", Form: "form", Gallery: "gallery", Give: "give", Hero: "hero",
-  MapEmbed: "map", Marquee: "marquee", Menu: "menu", Pay: "pay", Posts: "posts", Quote: "quote", Schedule: "schedule", Services: "services",
+  MapEmbed: "map", Marquee: "marquee", Menu: "menu", Pay: "pay", Posts: "posts", Quote: "quote", Reviews: "reviews", Schedule: "schedule", Services: "services",
   Stats: "stats", Steps: "steps", Tabs: "tabs", Testimonials: "testimonials", Timeline: "timeline", Custom: "custom",
 };
 

@@ -239,6 +239,13 @@
       "when": 1796151299409,
       "tag": "0033_bookings",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796154688479,
+      "tag": "0034_reviews",
+      "breakpoints": true
     }
   ]
 }
