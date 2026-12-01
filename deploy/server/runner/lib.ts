@@ -137,10 +137,12 @@ export function packArgs(name: string, dir: unknown): string[] | null {
 
 /**
  * Reads a ustar archive: regular files only (folders, links and anything else are skipped).
- * Throws on a damaged archive, so the caller never publishes part of one as if it were whole.
+ * Throws on a damaged archive or a repeated file name, so the caller never publishes part of one
+ * as if it were whole, nor two files under one name.
  */
 export function untar(archive: Buffer): { path: string; data: Buffer }[] {
   const files: { path: string; data: Buffer }[] = [];
+  const seen = new Set<string>();
   const text = (from: number, len: number) => {
     const raw = archive.subarray(from, from + len);
     const end = raw.indexOf(0);
@@ -158,7 +160,13 @@ export function untar(archive: Buffer): { path: string; data: Buffer }[] {
     const type = String.fromCharCode(header[156]!);
     const prefix = text(at + 345, 155);
     const name = text(at, 100);
-    if (type === "0" || type === "\0") files.push({ path: prefix ? `${prefix}/${name}` : name, data: Buffer.from(archive.subarray(at + 512, at + 512 + size)) });
+    if (type === "0" || type === "\0") {
+      const path = prefix ? `${prefix}/${name}` : name;
+      // One name, one file: a repeated entry is never a real build's output.
+      if (seen.has(path)) throw new Error("tar: repeated path");
+      seen.add(path);
+      files.push({ path, data: Buffer.from(archive.subarray(at + 512, at + 512 + size)) });
+    }
     at += 512 + Math.ceil(size / 512) * 512;
   }
   throw new Error("tar: truncated");

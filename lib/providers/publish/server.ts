@@ -111,6 +111,8 @@ export class ServerPublishProvider implements PublishProvider {
     if (!saved && (await this.state(slug))) throw new Error("slug_taken");
 
     const files = input.files.filter((f) => safeRelative(f.path));
+    // One file per name: a second copy could otherwise be written through a file linked from the live deployment.
+    if (new Set(files.map((f) => f.path)).size !== files.length) throw new Error("duplicate_path");
     // Disk limits per site: the publish checks' caps (plus the badge added after them).
     let total = 0;
     for (const f of files) {
@@ -141,7 +143,8 @@ export class ServerPublishProvider implements PublishProvider {
         if (!target.startsWith(tmp + sep)) continue;
         await mkdir(resolve(target, ".."), { recursive: true });
         if (live && (await this.linkSame(join(dir, live), f, target))) continue;
-        await writeFile(target, f.data, { mode: 0o644 });
+        // "wx": only ever a new file, never through an existing name (or link).
+        await writeFile(target, f.data, { mode: 0o644, flag: "wx" });
       }
       await rename(tmp, join(dir, deployment));
     } catch (e) {

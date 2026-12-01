@@ -3,8 +3,13 @@ import type { PublishFile } from "@/lib/providers/publish/types";
 /** Most files a publish takes from a build (the first 500, as always). */
 export const MAX_BUILT_FILES = 500;
 
-/** The build output as publish files: regular files under dist/, paths relative to it. */
+/** The build output as publish files: regular files under dist/, paths relative to it. Throws on a repeated path. */
 export function distFromArchive(entries: { path: string; data: Buffer }[]): PublishFile[] {
+  const seen = new Set<string>();
+  for (const e of entries) {
+    if (seen.has(e.path)) throw new Error("archive: repeated path");
+    seen.add(e.path);
+  }
   return entries
     .filter((e) => e.path.startsWith("dist/") && e.path.length > 5)
     .slice(0, MAX_BUILT_FILES)

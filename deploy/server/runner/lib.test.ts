@@ -79,6 +79,11 @@ describe("sandbox runner helpers", () => {
     expect(() => untar(archive.subarray(0, archive.length - 1024))).toThrow(/truncated/);
   });
 
+  it("refuses an archive that names the same file twice", () => {
+    const twice = tarFiles([{ path: "dist/a.js", data: Buffer.from("one") }, { path: "dist/a.js", data: Buffer.from("two") }]);
+    expect(() => untar(twice)).toThrow(/repeated/);
+  });
+
   it("packs only the build output folder", () => {
     expect(packArgs("gojo-x", "dist")).toEqual(["exec", "-u", "node", "-w", "/site", "gojo-x", "tar", "-c", "--format=ustar", "-f", "-", "--", "dist"]);
     for (const bad of ["src", "/", "..", "dist/..", "", 5, null]) expect(packArgs("gojo-x", bad)).toBeNull();

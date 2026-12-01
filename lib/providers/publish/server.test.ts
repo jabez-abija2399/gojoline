@@ -59,6 +59,14 @@ describe("ServerPublishProvider", () => {
     expect(await readFile(join(dir, "bole-cafe", "current", "images/a.webp"))).toEqual(photo.data);
   });
 
+  it("refuses a file named twice, so a write can never go through a linked file", async () => {
+    const first = await host.publish({ slug: "bole-cafe", files: [page("v1"), { path: "assets/a.js", data: Buffer.from("live") }], headers: [] });
+    await new Promise((r) => setTimeout(r, 2));
+    await expect(host.publish({ slug: "bole-cafe", files: [page("v2"), { path: "assets/a.js", data: Buffer.from("live") }, { path: "assets/a.js", data: Buffer.from("evil") }], headers: [], providerProjectId: "srv:bole-cafe" })).rejects.toThrow("duplicate_path");
+    expect(await readFile(join(dir, "bole-cafe", first.deploymentId, "assets/a.js"), "utf8")).toBe("live");
+    expect(await readFile(join(dir, "bole-cafe", "current", "index.html"), "utf8")).toBe("v1");
+  });
+
   it("never links a takedown notice to the site's files", async () => {
     const first = await host.publish({ slug: "bole-cafe", files: [page("same")], headers: [] });
     const notice = await host.publish({ slug: "bole-cafe", files: [page("same")], headers: [], providerProjectId: "srv:bole-cafe", takedown: true });

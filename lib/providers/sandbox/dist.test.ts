@@ -11,6 +11,11 @@ describe("built files from an archive", () => {
     expect(distFromArchive(Array.from({ length: MAX_BUILT_FILES + 20 }, (_, i) => d(`dist/${i}.html`)))).toHaveLength(MAX_BUILT_FILES);
   });
 
+  it("refuses a repeated path (never two files for one name)", () => {
+    const d = (path: string, s: string) => ({ path, data: Buffer.from(s) });
+    expect(() => distFromArchive([d("dist/a.js", "one"), d("dist/a.js", "two")])).toThrow(/repeated/);
+  });
+
   it("runs a few reads at a time and keeps their order", async () => {
     let running = 0;
     let most = 0;
