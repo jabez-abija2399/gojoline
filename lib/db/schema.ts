@@ -273,6 +273,24 @@ export const siteSettings = pgTable("site_settings", {
   updatedAt: updatedAt(),
 });
 
+/**
+ * Items the owner marked sold out on their live site (one row each; deleting it is "back in
+ * stock"). `item_key` is the template's stable key (templates/site/src/lib/items.ts). Publishing
+ * removes rows for items the new version no longer has.
+ */
+export const soldOutItems = pgTable(
+  "sold_out_items",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id").notNull(),
+    itemKey: text("item_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.itemKey] })],
+);
+
 /** Visits per site per Addis Ababa day, rolled up from Redis (no IPs, no visitor ids). */
 export const siteVisitsDaily = pgTable(
   "site_visits_daily",

@@ -18,6 +18,7 @@ import { handleUpdate, type BotDeps } from "./bot";
 import { MemoryTelegramClient } from "./client";
 import { TelegramNotifier } from "./notifier";
 import { MemoryTelegramStore } from "./store";
+import { MemoryAvailabilityStore } from "@/lib/availability/store";
 import { HeuristicSizer } from "@/lib/agent/size";
 import { Billing } from "@/lib/billing/service";
 import { MemoryBillingStore } from "@/lib/billing/store";
@@ -227,5 +228,46 @@ describe("TelegramNotifier", () => {
     );
     expect(last()).toContain("አዲስ ቀጠሮ ከSelam");
     expect(last()).toContain("<b>ስምዎ:</b> &lt;script&gt;x&lt;/script&gt;");
+  });
+});
+
+describe("/soldout", () => {
+  async function live() {
+    await linked();
+    const p = await builder.store.createProject("alice", { name: "Bole Buna", locale: "en" });
+    await builder.store.addVersion("alice", { projectId: p.id, summary: "v1", files: { "src/site.json": starter } });
+    const changed: string[] = [];
+    const availability = new MemoryAvailabilityStore();
+    deps.availability = { store: availability, sites: publish.sites, projects: builder.store };
+    deps.availabilityChanged = (id) => void changed.push(id);
+    // Sold-out switches don't need the Business plan.
+    deps.canEditByTelegram = async () => false;
+    return { p, availability, changed };
+  }
+
+  it("asks to publish first, then lists the live site's items numbered", async () => {
+    const { p } = await live();
+    await handleUpdate(deps, msg("/soldout"));
+    expect(last()).toContain("Publish your site first");
+    await publishSite(publish, { id: "alice", verified: true }, p.id, "bole-buna");
+    await handleUpdate(deps, msg("/soldout"));
+    expect(last()).toContain("Bole Buna");
+    expect(last()).toContain("2. ✅ Macchiato, 50 Birr: available");
+  });
+
+  it("switches the items named by number, both ways, and tells the site at once", async () => {
+    const { p, availability, changed } = await live();
+    await publishSite(publish, { id: "alice", verified: true }, p.id, "bole-buna");
+    await handleUpdate(deps, msg("/soldout 2 4"));
+    expect(last()).toContain("2. ❌ Macchiato, 50 Birr: sold out");
+    expect(await availability.publicSoldOut(p.id)).toEqual(["macchiato", "firfir"]);
+    expect(changed).toEqual([p.id]);
+    await handleUpdate(deps, msg("/soldout 2"));
+    expect(await availability.publicSoldOut(p.id)).toEqual(["firfir"]);
+    await handleUpdate(deps, msg("/soldout 99"));
+    expect(last()).toContain("There's no item 99");
+    await handleUpdate(deps, msg("/soldout <b>"));
+    expect(last()).toContain("&lt;b&gt;");
+    expect(await availability.publicSoldOut(p.id)).toEqual(["firfir"]);
   });
 });

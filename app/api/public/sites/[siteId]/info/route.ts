@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { allowedOrigin, cors } from "@/lib/cloud/cors";
 import { ipAllowed } from "@/lib/cloud/ip-limit";
+import { soldOutPatch } from "@/lib/availability/public";
 import { publicPatch } from "@/lib/site-info/business";
 import { infoLabels } from "@/lib/site-info/labels";
 import { clientIp } from "@/lib/server/request";
@@ -8,7 +9,8 @@ import { services } from "@/lib/server/services";
 
 /**
  * Public Data API: what a published site shows at runtime over its built-in content: the
- * owner's business details (contact, hours, banner) and whether the site is resting. Only
+ * owner's business details (contact, hours, banner), the items they marked sold out (keys only)
+ * and whether the site is resting. Only
  * what the owner chose to show; never messages, emails or anything private.
  * Cached in the visitor's browser only (`private`): a shared cache can't be trusted with
  * Vary: Origin; the server keeps its own one-minute copy (PublicSiteCache).
@@ -41,6 +43,6 @@ export async function GET(request: Request, ctx: Ctx) {
   // The key comes in the query (a simple GET needs no preflight on slow phones) or the header.
   const key = q.data.key ?? request.headers.get("x-site-key");
   if (!allowed || !e.site.siteKey || key !== e.site.siteKey) return Response.json({ error: "forbidden" }, { status: 403, headers: { ...cors(allowed, "GET"), ...noStore } });
-  const body = { offline: e.site.offline, ...publicPatch(e.site.offline ? null : e.business, infoLabels()) };
+  const body = { offline: e.site.offline, ...publicPatch(e.site.offline ? null : e.business, infoLabels()), ...soldOutPatch(e.site.offline ? [] : e.soldOut) };
   return Response.json(body, { headers: { ...cors(allowed, "GET"), "Cache-Control": "private, max-age=60" } });
 }

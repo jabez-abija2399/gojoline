@@ -8,6 +8,8 @@ import { publishSite, type PublishDeps } from "@/lib/publish/service";
 import { escapeHtml, type TelegramClient } from "./client";
 import { toTelegramHtml } from "@/lib/chat/markdown";
 import { botText, fill } from "./messages";
+import { soldOutCommand } from "./sold-out";
+import type { AvailabilityDeps } from "@/lib/availability/service";
 import type { PendingEdit, TelegramLink, TelegramStore } from "./store";
 
 /** A bigger edit waits this long for the owner's "yes". */
@@ -25,6 +27,9 @@ export interface BotDeps {
   isVerified?: (userId: string) => Promise<boolean>;
   /** Editing by Telegram is a Business feature (telegramEdits); without this check it is refused. */
   canEditByTelegram?: (userId: string) => Promise<boolean>;
+  /** "/soldout": sold-out switches on every plan; `changed` lets the public info catch up at once. */
+  availability?: AvailabilityDeps;
+  availabilityChanged?: (projectId: string) => void;
 }
 
 /** Only the parts of a Telegram update we use; everything else is ignored. */
@@ -88,6 +93,12 @@ export async function handleUpdate(deps: BotDeps, raw: unknown): Promise<void> {
   }
 
   const project = projects.find((p) => p.id === link.activeProjectId) ?? projects[0]!;
+  // Sold out today: no AI and no plan needed (the dashboard switch, by chat).
+  if (/^\/soldout(@\w+)?(\s|$)/i.test(text)) {
+    if (!deps.availability) return say(t.failed);
+    const args = text.replace(/^\/soldout(@\w+)?/i, "");
+    return say(await soldOutCommand({ availability: deps.availability, limiter: deps.limiter, changed: deps.availabilityChanged }, { userId: link.userId, locale: link.locale }, project, args));
+  }
   // Bot edits only on a plan with telegramEdits (Business); without the check, no edits.
   if (!deps.canEditByTelegram || !(await deps.canEditByTelegram(link.userId))) return say(t.planEdits);
 

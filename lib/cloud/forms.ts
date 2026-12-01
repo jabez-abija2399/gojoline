@@ -28,6 +28,8 @@ export const ORDER_FORM: FormDef = formDef.parse({
     { name: "name", label: { en: "Name", am: "ስም" }, type: "text" },
     { name: "address", label: { en: "Deliver to", am: "የሚደርስበት ቦታ" }, type: "textarea" },
     { name: "note", label: { en: "Note", am: "ማስታወሻ" }, type: "textarea" },
+    // Filled by the Data API only (lib/cloud/submit.ts): items marked sold out when the order came.
+    { name: "sold_out", label: { en: "Sold out when ordered", am: "ሲታዘዝ ያለቀ" }, type: "textarea" },
   ],
 });
 

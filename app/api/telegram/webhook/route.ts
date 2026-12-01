@@ -30,7 +30,17 @@ export async function POST(request: Request) {
   after(async () => {
     try {
       await handleUpdate(
-        { store: telegram.store, client: telegram.client, builder: svc.builder, publish: svc.publish, limiter: svc.rateLimiter, isVerified: isUserVerified, canEditByTelegram: async (u) => (await svc.entitlements(u)).telegramEdits },
+        {
+          store: telegram.store,
+          client: telegram.client,
+          builder: svc.builder,
+          publish: svc.publish,
+          limiter: svc.rateLimiter,
+          isVerified: isUserVerified,
+          canEditByTelegram: async (u) => (await svc.entitlements(u)).telegramEdits,
+          availability: svc.publish && svc.builder ? { store: svc.availability, sites: svc.publish.sites, projects: svc.builder.store } : undefined,
+          availabilityChanged: (id) => svc.publicSites.invalidate(id),
+        },
         update,
       );
     } catch (error) {

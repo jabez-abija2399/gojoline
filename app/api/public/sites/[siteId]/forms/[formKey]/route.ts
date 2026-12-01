@@ -33,7 +33,7 @@ export async function POST(request: Request, ctx: Ctx) {
     body = null;
   }
   const result = await handleSubmission(
-    { cloud, limiter: services().rateLimiter, notifier: services().notifier ?? undefined, entitlements: services().entitlements },
+    { cloud, limiter: services().rateLimiter, notifier: services().notifier ?? undefined, entitlements: services().entitlements, soldOut: (id) => services().availability.publicSoldOut(id) },
     {
       projectId: params.data.siteId,
       formKey: params.data.formKey,

@@ -1,4 +1,6 @@
 import "server-only";
+import { keepPublishedItems } from "@/lib/availability/service";
+import type { AvailabilityStore } from "@/lib/availability/store";
 import { newPayees, type PayAccount } from "@/lib/safety/payments";
 import { movedPage, noticeTargets } from "./hosts";
 import { reportError } from "@/lib/observability/report";
@@ -55,6 +57,8 @@ export interface PublishDeps {
   entitlements?: EntitlementsResolver;
   /** The owner's Google and share preview (applied at publish). */
   settings?: SiteSettingsStore;
+  /** Sold-out marks: those for items the new version no longer has are dropped after a publish. */
+  availability?: AvailabilityStore;
   /** Keeps the published name and hero photo for the public showcase card. */
   showcase?: Pick<ShowcaseStore, "savePublished">;
   /** Called after anything the showcase lists may have changed (clears its cache). */
@@ -283,6 +287,7 @@ async function deployLocked(
     await saveShowcaseCard(deps, user.id, projectId, project.locale, latest.files["src/site.json"], build.files).catch((e: unknown) => reportError("showcase card failed", e, { projectId }));
     // Forms on the live site accept answers only in the shape published here.
     await deps.cloud?.saveForms(site.id, formScan.forms);
+    if (deps.availability) await keepPublishedItems(deps.availability, user.id, projectId, latest.files["src/site.json"]).catch((e: unknown) => reportError("sold-out cleanup failed", e, { projectId }));
     return { ok: true, site };
   } catch (error) {
     const msg = error instanceof Error ? error.message : "unknown";
