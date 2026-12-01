@@ -180,6 +180,7 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 
 ## Follow-ups
+- Versions: one-tap looks and blocks store a full copy each (40 free rebuilds an hour, shared). Prune old free-edit versions (keep the last N per project) before storage grows.
 - Detail pages, still open: photos-first layout for rooms and products, facts as icon rows, an amenities checklist.
 - Customer sites' LCP on phones: loading the site script after load + idle was measured properly on 2026-11-30 (café, Lighthouse mobile, 3 runs each) and made LCP worse (en 1.75 → 1.9 s, am 1.85 → 2.2 s); not shipped. The café is already at 1.7-1.9 s. Next idea if needed: a tighter Ethiopic font subset for Amharic pages.
 - Builder page first-load JS: 204.7 KB of the 200 KiB budget (204,800 B) since 2026-11-30, only 143 B to spare. Parts not on screen at first load on demand (looks picker, Publish dialog extras, build timeline and placeholder with an idle preload, template setup, language choice, CV card, ready card, menu switches). Anything new on the builder's first screen needs room made first.
