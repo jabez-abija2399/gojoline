@@ -97,15 +97,23 @@ async function main() {
     const file = join(dist, ".vite", name);
     return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
   };
-  const pageManifest = utilityTemplate ? readManifest("utility-manifest.json") : readManifest("manifest.json");
+  const mainManifest = readManifest("manifest.json");
+  const pageManifest = utilityTemplate ? readManifest("utility-manifest.json") : mainManifest;
+  const pageEntry = utilityTemplate ? "utility.html" : "index.html";
   rmSync(join(dist, ".vite"), { recursive: true, force: true });
   const assetBase = /<script type="module"[^>]*\ssrc="([^"]*?)assets\//.exec(template)?.[1] ?? "/";
-  const chunkFiles = (key, seen = new Set()) => {
-    const entry = pageManifest[key];
+  const chunkFiles = (key, manifest = pageManifest, seen = new Set()) => {
+    const entry = manifest[key];
     if (!entry || seen.has(key)) return [];
     seen.add(key);
-    return [entry.file, ...(entry.imports ?? []).filter((k) => !pageManifest[k]?.isEntry).flatMap((k) => chunkFiles(k, seen))];
+    return [entry.file, ...(entry.imports ?? []).filter((k) => !manifest[k]?.isEntry).flatMap((k) => chunkFiles(k, manifest, seen))];
   };
+  // An entry script and the chunks it imports statically (shared with the lazy parts).
+  const entryFiles = (manifest, key) => {
+    const e = manifest[key];
+    return e ? [e.file, ...(e.imports ?? []).flatMap((k) => chunkFiles(k, manifest))] : [];
+  };
+  const pageEntryFiles = entryFiles(pageManifest, pageEntry);
   // The Data API's address is known at build time: connect to it while the page loads.
   const preconnect = api ? `<link rel="preconnect" href="${escapeAttr(api)}" crossorigin>` : "";
   /**
@@ -114,7 +122,8 @@ async function main() {
    */
   const utilityHead = (earlyName, earlyCode, keys) => {
     if (earlyCode) writeFileSync(join(dist, earlyName), earlyCode);
-    const chunks = [...new Set(keys.flatMap((k) => chunkFiles(k)))];
+    // The page script's own imports too (preloaded, not found one after the other).
+    const chunks = [...new Set([...pageEntryFiles.slice(1), ...keys.flatMap((k) => chunkFiles(k))])];
     return {
       head: preconnect + (earlyCode ? `<script async fetchpriority="high" src="${assetBase}${earlyName}"></script>` : "") + chunks.map((f) => `<link rel="modulepreload" crossorigin href="${assetBase}${f}">`).join(""),
       files: [...(earlyCode ? [earlyName] : []), ...chunks],
@@ -163,8 +172,9 @@ async function main() {
    */
   const gz = (files) => files.reduce((n, f) => n + gzipSync(readFileSync(join(dist, f)), { level: 9 }).length, 0);
   const entryOf = (html) => /<script type="module"[^>]*\ssrc="[^"]*?(assets\/[^"]+\.js)"/.exec(html)?.[1];
-  const firstLoad = { main: gz([entryOf(template)].filter(Boolean)) };
-  for (const kind of kinds) firstLoad[kind] = gz([entryOf(pageTemplate), ...pageHeads[kind].files].filter(Boolean));
+  const mainFiles = entryFiles(mainManifest, "index.html");
+  const firstLoad = { main: gz(mainFiles.length ? [...new Set(mainFiles)] : [entryOf(template)].filter(Boolean)) };
+  for (const kind of kinds) firstLoad[kind] = gz([...new Set([entryOf(pageTemplate), ...pageHeads[kind].files].filter(Boolean))]);
   writeFileSync(join(root, "first-load.json"), JSON.stringify(firstLoad, null, 2) + "\n");
 
   if (base) {
