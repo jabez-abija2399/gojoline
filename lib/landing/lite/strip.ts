@@ -17,14 +17,14 @@ const fail = (why: string): never => {
   throw new LiteHtmlError(why);
 };
 
-/** Index just past the element that opens at `start` (a <div>), skipping script and style text. */
-export function endOfDiv(html: string, start: number): number {
-  const re = /<(\/?)(div|script|style)\b[^>]*>/gi;
+/** Index just past the element that opens at `start` (a <div>, or `kind`), skipping script and style text. */
+export function endOfDiv(html: string, start: number, kind: "div" | "svg" = "div"): number {
+  const re = new RegExp(`<(\\/?)(${kind}|script|style)\\b[^>]*>`, "gi");
   re.lastIndex = start;
   let depth = 0;
   for (let m = re.exec(html); m; m = re.exec(html)) {
     const tag = m[2]!.toLowerCase();
-    if (tag !== "div") {
+    if (tag !== kind) {
       if (m[1]) continue;
       const end = html.toLowerCase().indexOf(`</${tag}>`, re.lastIndex);
       if (end < 0) fail(`unclosed <${tag}>`);
@@ -34,7 +34,7 @@ export function endOfDiv(html: string, start: number): number {
     depth += m[1] ? -1 : 1;
     if (depth === 0) return re.lastIndex;
   }
-  return fail("unclosed <div>");
+  return fail(`unclosed <${kind}>`);
 }
 
 /** Index of the `<!--/$-->` that closes the Suspense boundary whose content starts at `from`. */
@@ -51,13 +51,21 @@ function endOfBoundary(html: string, from: number): number {
   return fail("unclosed Suspense boundary");
 }
 
-/** Takes the streamed segment `<div hidden id="S:n">…</div>` out of the page and returns its content. */
+/**
+ * Takes a streamed segment out of the page and returns its content. React wraps it in a hidden
+ * `<div>`, or in a hidden `<svg>` when the content is SVG (a QR code's paths, an icon's shapes).
+ */
 function takeSegment(html: string, id: string): { html: string; content: string } {
-  const open = `<div hidden id="${id}">`;
-  const start = html.indexOf(open);
-  if (start < 0) fail(`segment ${id} missing`);
-  const end = endOfDiv(html, start);
-  return { html: html.slice(0, start) + html.slice(end), content: html.slice(start + open.length, end - "</div>".length) };
+  for (const [kind, open] of [
+    ["div", `<div hidden id="${id}">`],
+    ["svg", `<svg aria-hidden="true" style="display:none" id="${id}">`],
+  ] as const) {
+    const start = html.indexOf(open);
+    if (start < 0) continue;
+    const end = endOfDiv(html, start, kind);
+    return { html: html.slice(0, start) + html.slice(end), content: html.slice(start + open.length, end - `</${kind}>`.length) };
+  }
+  return fail(`segment ${id} missing`);
 }
 
 /**
@@ -88,7 +96,7 @@ export function resolveBoundaries(input: string): string {
       html = html.replace(tpl, () => seg.content);
     }
   }
-  if (/<template id="[BP]:|<div hidden id="S:|<!--\$[?!]-->/.test(html)) fail("unresolved boundary");
+  if (/<template id="[BP]:|<div hidden id="S:|<svg aria-hidden="true" style="display:none" id="S:|<!--\$[?!]-->/.test(html)) fail("unresolved boundary");
   return html;
 }
 
@@ -135,3 +143,11 @@ export function toLiteHtml(full: string, opts: LiteOptions): string {
 
 /** The nonce the full page was rendered with (to swap it in a page served as it is). */
 export const pageNonce = (html: string) => /\bnonce="([^"]+)"/.exec(html)?.[1] ?? null;
+
+/** A `Link` header's preloads without scripts: fonts, styles and pictures stay (the page runs no React). */
+export function linkWithoutScripts(link: string): string {
+  return link
+    .split(/,\s*(?=<)/)
+    .filter((entry) => !/\brel="?modulepreload|\bas="?script/i.test(entry) && !/^<[^>]*\.m?js(\?[^>]*)?>/.test(entry))
+    .join(", ");
+}
