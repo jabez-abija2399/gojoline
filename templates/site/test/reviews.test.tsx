@@ -105,7 +105,7 @@ describe("reviews section", () => {
     const html = home(cafe(many));
     // All in the prerendered list; past the sixth hidden until "Show all".
     expect(html).toContain("Review number 7");
-    expect(html).toContain('<div class="[&amp;&gt;ul&gt;li:nth-child(n+7)]:hidden"><ul role="list" class="review-list');
+    expect(html).toContain('<div id="reviews-list" class="[&amp;&gt;ul&gt;li:nth-child(n+7)]:hidden"><ul role="list" class="review-list');
     expect(html).toContain("Show all 8 reviews");
     expect(home(cafe(shown))).not.toContain("Show all");
   });
@@ -119,7 +119,7 @@ describe("reviews section", () => {
     // Rendered from that data (as the browser hydrates), the section keeps the same frame and button.
     // (an empty box the browser leaves holding the prerendered list).
     const html = home(data, "am");
-    expect(html).toContain('<div class="[&amp;&gt;ul&gt;li:nth-child(n+7)]:hidden"></div>');
+    expect(html).toContain('<div id="reviews-list" class="[&amp;&gt;ul&gt;li:nth-child(n+7)]:hidden"></div>');
     expect(html).not.toContain("No reviews yet");
     expect(html).toContain("4.6 ከ5");
     expect(html).toContain("ግምገማ ይጻፉ");

@@ -12,7 +12,7 @@ async function serve(context: BrowserContext, info: TestInfo, page: Page, projec
   return { ...site, cleanup: await serveSite(context, info, { ...site, projectId }) };
 }
 
-test("reviews: a customer writes one, the owner approves and publishes, it shows on the site; hidden, it goes after the next publish", async ({ page }, info) => {
+test("reviews: a customer writes one, the owner approves and publishes, it shows on the site; hidden, it leaves the live site at once", async ({ page }, info) => {
   test.setTimeout(420_000);
   const projectId = await publishedSite(page, info, "Selam Coffee with reviews", "rv");
   let live = await serve(page.context(), info, page, projectId);
@@ -24,7 +24,7 @@ test("reviews: a customer writes one, the owner approves and publishes, it shows
     await customer.goto(live.origin);
     const section = customer.locator("section#reviews");
     await expect(section.getByText("No reviews yet. Be the first to write one.")).toBeVisible();
-    await expect(section.getByText("Reviews are from customers and approved by Selam Coffee.")).toBeVisible();
+    await expect(section.getByText("Reviews are from customers; Selam Coffee chooses which ones show here.")).toBeVisible();
     await section.getByRole("button", { name: "Write a review" }).click();
     const form = section.getByRole("form", { name: "Write a review" });
     await expect(form.getByRole("heading", { name: "Write a review" })).toBeFocused();
@@ -43,7 +43,7 @@ test("reviews: a customer writes one, the owner approves and publishes, it shows
     await expectNoSeriousA11yIssues(customer);
     await customer.clock.fastForward(4000);
     await form.getByRole("button", { name: "Send review" }).click();
-    await expect(section.getByRole("status")).toHaveText("Thank you! Selam Coffee reads every review. Yours appears here once they approve it.");
+    await expect(section.getByRole("status")).toHaveText("Thank you! Your review was sent to Selam Coffee. If they approve it, it will appear on this page.");
     // Not on the site yet: nothing is shown before the owner approves and publishes.
     await expect(section.getByText("The best macchiato")).toHaveCount(0);
 
@@ -64,13 +64,13 @@ test("reviews: a customer writes one, the owner approves and publishes, it shows
     await expectNoHorizontalScroll(page);
     await expectNoSeriousA11yIssues(page);
     await panel.getByRole("button", { name: "Approve review R-1" }).click();
-    await expect(panel.getByText("Review R-1 approved. It will appear on your site after you publish.")).toBeVisible();
+    await expect(panel.locator("[data-note]").getByText("Review R-1 approved. It will appear on your site after you publish.")).toBeVisible();
     await panel.getByRole("button", { name: "Approve review R-2" }).click();
-    await expect(panel.getByText("Review R-2 approved. It will appear on your site after you publish.")).toBeVisible();
+    await expect(panel.locator("[data-note]").getByText("Review R-2 approved. It will appear on your site after you publish.")).toBeVisible();
     await panel.getByRole("button", { name: "Reply R-1" }).click();
     await panel.getByLabel("Your reply to review R-1 (shown under it on your site)").fill("Thank you, Abebe!");
     await panel.getByRole("button", { name: "Save reply" }).click();
-    await expect(panel.getByText("Reply saved for review R-1.")).toBeVisible();
+    await expect(panel.locator("[data-note]").getByText("Reply saved for review R-1.")).toBeVisible();
     await panel.getByRole("button", { name: "Publish now" }).click();
     await expect(panel.getByText("Published. Your live site is up to date.")).toBeVisible();
 
@@ -83,12 +83,16 @@ test("reviews: a customer writes one, the owner approves and publishes, it shows
     await expect(section.getByText("Thank you, Abebe!")).toBeVisible();
     await expect(section.getByText("Too slow on Sunday morning.")).toBeVisible();
     await expect(section.getByRole("img", { name: "5 out of 5 stars" })).toBeVisible();
-    await expect(section.getByText("Reviews are from customers and approved by Selam Coffee.")).toBeVisible();
+    await expect(section.getByText("Reviews are from customers; Selam Coffee chooses which ones show here.")).toBeVisible();
     // Two rated reviews: no average yet (it needs three).
     await expect(section.getByText(/out of 5$/)).toHaveCount(0);
+    await expect(section.getByText("2/5")).toBeVisible();
+    // Never marked up for search engines (the owner chooses which reviews show).
     const ld = await customer.locator('script[type="application/ld+json"]').first().textContent();
-    expect(JSON.parse(ld!).review.map((r: { reviewBody: string }) => r.reviewBody)).toEqual(["Too slow on Sunday morning.", "The best macchiato on Bole Road, and kind people."]);
-    expect(JSON.parse(ld!)).not.toHaveProperty("aggregateRating");
+    expect(JSON.parse(ld!)["@type"]).toBe("LocalBusiness");
+    expect(ld).not.toMatch(/review|rating/i);
+    // The page's data doesn't repeat the reviews (the list is in the page once).
+    expect(await customer.locator("#site-data").textContent()).not.toContain("The best macchiato");
     await expectNoHorizontalScroll(customer);
     await expectNoSeriousA11yIssues(customer);
     // Amharic page: the same reviews with the section's own words.
@@ -97,12 +101,13 @@ test("reviews: a customer writes one, the owner approves and publishes, it shows
     await expect(section.getByText("The best macchiato on Bole Road, and kind people.")).toBeVisible();
     await expectNoHorizontalScroll(customer);
 
-    // The owner hides R-2; after the next publish it is gone from the site.
+    // The owner hides R-2: it is on the live site, so the live version is published again without it at once.
     await page.goto(`/en/dashboard/${projectId}?tab=messages`);
     await panel.getByRole("button", { name: "Hide review R-2" }).click();
-    await expect(panel.getByText("Review R-2 hidden. If it was on your site, it goes after you publish.")).toBeVisible();
-    await panel.getByRole("button", { name: "Publish now" }).click();
-    await expect(panel.getByText("Published. Your live site is up to date.")).toBeVisible();
+    await expect(panel.locator("[data-note]").getByText("Review R-2 is gone from your live site.")).toBeVisible({ timeout: 120_000 });
+    // Focus stays on that review (its next button), with the note beside it.
+    await expect(panel.getByRole("button", { name: "Approve review R-2" })).toBeFocused();
+    await expect(panel.getByRole("button", { name: "Publish now" })).toHaveCount(0);
     live = await serve(page.context(), info, page, projectId);
     cleanups.push(live.cleanup);
     await customer.goto(live.origin);
@@ -123,6 +128,9 @@ test("reviews: guarded like orders and bookings, and another owner can't see or 
   expect((await post({}, { Origin: "https://evil.example" })).status()).toBe(403);
   expect((await post({}, { "X-Site-Key": "wrong" })).status()).toBe(403);
   expect((await post({ text: "Visit https://spam.example" })).status()).toBe(422);
+  const phone = await post({ text: "Call me on 0911 22 33 44" }, { "X-Real-IP": `10.7.${info.parallelIndex}.1` });
+  expect(phone.status()).toBe(422);
+  expect((await phone.json()).error).toBe("numbers");
   expect((await post({ _ms: 100 })).status()).toBe(202);
   expect((await post({})).status()).toBe(201);
   // One waiting review per sender a day.

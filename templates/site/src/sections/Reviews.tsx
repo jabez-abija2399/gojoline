@@ -21,6 +21,18 @@ const fill = (s: string | undefined, v: Record<string, string | number>) => (s ?
 /** "4.6" (Amharic pages use the same digits); the same on every computer, so hydration matches. */
 const one = (n: number) => n.toFixed(1);
 
+/**
+ * The prerendered list, read from the page once before React touches it: hydration keeps it as it
+ * is, and if anything else on the page makes React render it afresh, the list comes back the same.
+ */
+const prerendered = new Map<string, string>();
+function prerenderedList(id: string, lang: string): string {
+  if (typeof document === "undefined") return "";
+  const key = `${lang}:${id}`;
+  if (!prerendered.has(key)) prerendered.set(key, document.getElementById(id)?.innerHTML ?? "");
+  return prerendered.get(key)!;
+}
+
 // The form and the API code it uses are fetched together, only when a visitor wants to write.
 const loadForm = () => Promise.all([import("../components/ReviewForm"), import("../lib/review-api")]).then(([m]) => m);
 const ReviewForm = lazy(loadForm);
@@ -77,9 +89,11 @@ export function Reviews({ section }: { section: ReviewsSection }) {
   // The prerender has the reviews; a published page's data only says how many (`listed`), and the
   // browser keeps the prerendered list as it is (the preview, without a prerender, renders them).
   const total = shown.items.length || shown.listed || 0;
+  const listId = `${section.id ?? "reviews"}-list`;
+  const capped = all ? "" : "[&>ul>li:nth-child(n+7)]:hidden";
   let list: ReactNode = null;
-  if (shown.items.length) list = <div ref={wrap} className={all ? "" : "[&>ul>li:nth-child(n+7)]:hidden"}><ReviewList items={shown.items} w={w} lang={lang} business={business} /></div>;
-  else if (total) list = <div ref={wrap} className={all ? "" : "[&>ul>li:nth-child(n+7)]:hidden"} dangerouslySetInnerHTML={{ __html: "" }} suppressHydrationWarning />;
+  if (shown.items.length) list = <div ref={wrap} id={listId} className={capped}><ReviewList items={shown.items} w={w} lang={lang} business={business} /></div>;
+  else if (total) list = <div ref={wrap} id={listId} className={capped} dangerouslySetInnerHTML={{ __html: prerenderedList(listId, lang) }} suppressHydrationWarning />;
   const writeButton = !open && (
     <button ref={opener} type="button" className="btn btn-outline" onClick={() => setOpen(true)} onPointerEnter={() => void loadForm()}>
       {w.write}

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { act, createElement } from "react";
-import { hydrateRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { App } from "@/templates/site/src/App";
 import { REVIEW_WORDS } from "@/templates/site/src/lib/review-words";
@@ -17,7 +17,7 @@ const shown: ReviewsShown = {
 };
 
 describe("the reviews list in the browser", () => {
-  it("hydrates from page data without the reviews: no mismatch, the prerendered list stays, Show all shows the rest", async () => {
+  it.each(["en", "am"] as const)("hydrates from page data without the reviews (%s): no mismatch, the prerendered list stays, Show all shows the rest", async (lang) => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     // What jsdom lacks and the site's frame asks for.
     window.matchMedia ??= (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
@@ -28,10 +28,10 @@ describe("the reviews list in the browser", () => {
     const full = withReviews(raw, shown, REVIEW_WORDS);
     const page = full.pages[0]!;
     const container = document.createElement("div");
-    container.innerHTML = renderToString(createElement(App, { site: full, page, lang: "en" }));
+    container.innerHTML = renderToString(createElement(App, { site: full, page, lang }));
     document.body.appendChild(container);
     // What the browser gets (#site-data): no reviews, only how many.
-    const data = reviewsForPage(full, "en");
+    const data = reviewsForPage(full, lang);
     expect(JSON.stringify(data)).not.toContain("Review words");
     const problems: unknown[] = [];
     const errors: unknown[] = [];
@@ -39,7 +39,7 @@ describe("the reviews list in the browser", () => {
     console.error = (...a: unknown[]) => void errors.push(a);
     try {
       await act(async () => {
-        hydrateRoot(container, createElement(App, { site: data, page: data.pages[0]!, lang: "en" }), { onRecoverableError: (e) => void problems.push(e) });
+        hydrateRoot(container, createElement(App, { site: data, page: data.pages[0]!, lang }), { onRecoverableError: (e) => void problems.push(e) });
       });
     } finally {
       console.error = log;
@@ -49,7 +49,7 @@ describe("the reviews list in the browser", () => {
     const items = container.querySelectorAll(".review-list > li");
     expect(items).toHaveLength(8);
     expect(container.textContent).toContain("Review words 7");
-    const showAll = [...container.querySelectorAll("button")].find((b) => b.textContent === "Show all 8 reviews")!;
+    const showAll = [...container.querySelectorAll("button")].find((b) => b.textContent === (lang === "en" ? "Show all 8 reviews" : "ሁሉንም 8 ግምገማዎች አሳይ"))!;
     expect(showAll).toBeTruthy();
     await act(async () => {
       showAll.click();
@@ -59,5 +59,23 @@ describe("the reviews list in the browser", () => {
     // The prerendered list is still there after the re-render.
     expect(container.querySelectorAll(".review-list > li")).toHaveLength(8);
     expect([...container.querySelectorAll("button")].some((b) => b.textContent?.startsWith("Show all"))).toBe(false);
+    container.remove();
+  });
+
+  it("keeps the list when React renders the page afresh (a mismatch elsewhere on the page)", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const raw = JSON.parse(readFileSync("templates/site/presets/cafe.json", "utf8")) as Site;
+    raw.pages[0]!.sections = [{ type: "reviews", id: "fresh", heading: { en: "What our customers say" } }];
+    const full = withReviews(raw, shown, REVIEW_WORDS);
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(createElement(App, { site: full, page: full.pages[0]!, lang: "en" }));
+    document.body.appendChild(container);
+    const data = reviewsForPage(full, "en");
+    await act(async () => {
+      createRoot(container).render(createElement(App, { site: data, page: data.pages[0]!, lang: "en" }));
+    });
+    expect(container.querySelectorAll(".review-list > li")).toHaveLength(8);
+    expect(container.textContent).toContain("Review words 7");
+    container.remove();
   });
 });

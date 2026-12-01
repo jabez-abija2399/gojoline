@@ -33,7 +33,8 @@ export function Picture({ image, className = "", priority = false, sizes = "(min
   if (!image?.src) {
     return (
       <div aria-hidden="true" className={`placeholder relative overflow-hidden bg-primary-soft ${className}`}>
-        <Art name={image?.art} seed={(image?.alt.en ?? image?.alt.am ?? "") + className} />
+        {/* Seeded by the words this page shows: a page's data keeps only its own language (an English seed on an Amharic page broke hydration). */}
+        <Art name={image?.art} seed={(image ? text(image.alt) : "") + className} />
       </div>
     );
   }
