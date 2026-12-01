@@ -26,6 +26,8 @@ export interface OpenDay {
   date: string;
   /** Start times ("HH:MM", Addis Ababa) and how many places are left at each. */
   slots: { t: string; left: number }[];
+  /** Open that day, but every time is taken. */
+  full?: boolean;
 }
 
 export interface OpenTimes {

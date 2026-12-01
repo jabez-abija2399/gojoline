@@ -218,6 +218,13 @@
       "when": 1796112405366,
       "tag": "0030_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796114353517,
+      "tag": "0033_bookings",
+      "breakpoints": true
     }
   ]
 }

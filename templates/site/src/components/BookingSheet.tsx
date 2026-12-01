@@ -263,10 +263,10 @@ export default function BookingSheet({ open, service, section, onClose }: { open
                         <input type="radio" name={`${titleId}-day`} checked={day === d.date} disabled={!free} onChange={() => {
                             setDay(d.date);
                             setTime(null);
-                          }} aria-label={`${formatDay(d.date, lang)}${free ? "" : `, ${d.slots.length ? w.full : w.closed}`}`} />
+                          }} aria-label={`${formatDay(d.date, lang)}${free ? "" : `, ${d.slots.length || d.full ? w.full : w.closed}`}`} />
                         <span className="text-sm">{p.weekday}</span>
                         <span className="text-xl font-bold tabular-nums">{p.date}</span>
-                        <span className="text-xs">{free ? p.month : d.slots.length ? w.full : w.closed}</span>
+                        <span className="text-xs">{free ? p.month : d.slots.length || d.full ? w.full : w.closed}</span>
                       </label>
                     );
                   })}
