@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n/config";
 import type { Theme } from "@/lib/app/theme-shared";
 import { cookieName } from "@/lib/security/cookies";
 import { LITE_RENDER_HEADER, LITE_SCRIPT_PATH } from "./data";
-import { NONCE_PLACEHOLDER, pageNonce, toLiteHtml } from "./strip";
+import { NONCE_PLACEHOLDER, linkWithoutScripts, pageNonce, toLiteHtml } from "./strip";
 
 /** A rendered home page, ready but for the nonce. "full" is the React page as it is (stripping failed). */
 export interface HomeEntry {
@@ -47,7 +47,8 @@ export async function renderHome(lang: Locale, theme: Theme, origin = selfOrigin
   const at = Date.now();
   // Next sends the Ethiopic font and the logo as preloads in this header, not in the HTML: keep them.
   const pageNonceValue = pageNonce(full);
-  const link = page.link ? (pageNonceValue ? page.link.replaceAll(pageNonceValue, NONCE_PLACEHOLDER) : page.link) : undefined;
+  const kept = page.link ? linkWithoutScripts(page.link) : "";
+  const link = kept ? (pageNonceValue ? kept.replaceAll(pageNonceValue, NONCE_PLACEHOLDER) : kept) : undefined;
   try {
     if (script === null) throw new Error("lite home: the script is missing (run scripts/build-lite.mjs)");
     const version = createHash("sha256").update(script).digest("hex").slice(0, 12);
