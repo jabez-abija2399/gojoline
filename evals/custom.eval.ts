@@ -48,7 +48,8 @@ class LocalWorkspace implements Workspace {
   async runBuild(): Promise<BuildResult> {
     const started = Date.now();
     try {
-      const out = execFileSync("npm", ["run", "build", "--silent"], { cwd: this.dir, encoding: "utf8", stdio: "pipe", timeout: 300_000 });
+      // A production build, as in the sandbox (vitest sets NODE_ENV=test, which would build React for development).
+      const out = execFileSync("npm", ["run", "build", "--silent"], { cwd: this.dir, encoding: "utf8", stdio: "pipe", timeout: 300_000, env: { ...process.env, NODE_ENV: "production" } });
       return { ok: true, output: out.slice(-2000), durationMs: Date.now() - started };
     } catch (error) {
       const e = error as { stdout?: string; stderr?: string };

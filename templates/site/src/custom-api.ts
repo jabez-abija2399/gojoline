@@ -37,26 +37,29 @@ export function formHref(formId: string): string {
 
 const REMEMBER_PREFIX = "gojo-custom:";
 
+/** `false` → boolean, `1` → number: a remembered value can change to any value of its kind. */
+type Widen<T> = T extends boolean ? boolean : T extends number ? number : string;
+
 /**
  * State the visitor's choice keeps while they browse this site in this tab (an open tab, a
  * chosen size). Small values only; stored under the section's own prefix, never elsewhere.
  * Starts with `initial` on the first render, so the prerendered page and the browser agree.
  */
-export function useRemembered<T extends string | number | boolean>(key: string, initial: T): [T, (value: T) => void] {
-  const [value, setValue] = useState<T>(initial);
+export function useRemembered<T extends string | number | boolean>(key: string, initial: T): [Widen<T>, (value: Widen<T>) => void] {
+  const [value, setValue] = useState<Widen<T>>(initial as unknown as Widen<T>);
   const storageKey = `${REMEMBER_PREFIX}${key.slice(0, 40)}`;
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(storageKey);
       if (saved !== null) {
         const parsed = JSON.parse(saved) as unknown;
-        if (typeof parsed === typeof initial) setValue(parsed as T);
+        if (typeof parsed === typeof initial) setValue(parsed as Widen<T>);
       }
     } catch {
       // Storage blocked: the choice just isn't kept.
     }
   }, [storageKey, initial]);
-  const remember = (next: T) => {
+  const remember = (next: Widen<T>) => {
     setValue(next);
     try {
       const raw = JSON.stringify(next);

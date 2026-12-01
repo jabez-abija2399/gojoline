@@ -1,5 +1,19 @@
 # Agent eval results
 
+## 2026-12-01 · custom sections pilot (`evals/custom.eval.ts`) · claude-opus-5-5, effort medium
+
+The `write_custom_section` writer alone (no builder agent around it), real checks and a real template build (`npm run build` in a temp copy). Six requests no standard section fits: a café strength picker (en+am), a boutique size guide with a cm/inch toggle (en), a clinic checklist kept while browsing (am), a school fee calculator with a sibling discount (en+am), a trek itinerary to flip through (en), salon packages side by side (am).
+
+| Run | Passed | First try | Mean cost per section | Range | Mean seconds |
+|---|---|---|---|---|---|
+| 1 (first 3 cases) | 3/3 | 3/3 | $0.046 | $0.035–0.063 (first one wrote the cache) | 23 |
+| 2 (all 6) | 6/6 | 3/6 | $0.074 | $0.038–0.153 | 38 |
+| 3 (all 6, after the fixes below) | 6/6 | 5/6 | $0.059 | $0.036–0.114 (first one wrote the cache) | 31 |
+
+Across the 15 runs: every section built (none needed the fallback), 11 on the first try (73%), at most 2 tries. A first-try pass with a warm cache costs $0.036–0.076 (1,700–3,700 output tokens, ~5,100 cached prompt tokens read); each extra try about doubles it. Code was 1.7–4.3 KB of source; its own chunk at most 1.1 KB gzip in a production build (the fee calculator), and the school site's page script stayed at 96 KB gzip.
+
+What failed a first try, and what changed: `useRemembered("x", false)` typed its value as `false` (fixed in `custom-api.ts`: it widens to boolean); `list[i]` possibly undefined under `noUncheckedIndexedAccess` and a guessed `/stock/` photo name (both now in the writer's rules); in run 3, `<SectionTitle text={...}>` (a wrong prop: the build's type check caught it and the second try fixed it). No try was refused by the static checker: the model kept to the API. The builder agent's own turns (deciding to call the tool, the reply) come on top, like any edit.
+
 ## 2026-11-17 · the recorded first build (`en-cafe-full`) · claude-opus-5-5, effort medium
 
 Request: “Selam Coffee in Bole, Addis Ababa. We serve jebena buna, macchiato, fresh juice and breakfast, every day from 7 am to 9 pm. I want a menu with prices in Birr, a gallery, and customers should be able to book a table and reach us on Telegram.” No cost cap (the eval passes no budget), real Vercel Sandbox.

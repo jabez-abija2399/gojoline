@@ -187,8 +187,14 @@ Strategy "Bake, Overlay, Act": `docs/research/static-dynamic-2026-12.md`.
 
 ## Code layer (2026-12-01)
 Site layers: components → AI composition → custom code → export (`docs/ARCHITECTURE.md`, "Site layers").
-- [ ] Custom code sections (pilot): `custom` section type with code in `src/custom/<id>.tsx`, the `src/custom-api.ts` API, static checks (`scripts/custom-check.ts`), the `write_custom_section` tool (3 tries, standard fallback), per-try logging (`custom_section_attempts`), admins and `CUSTOM_SECTIONS_USERS` only, `scripts/custom-sections.mts` report
+- [x] Custom code sections (pilot): `custom` section type with code in `src/custom/<id>.tsx`, the `src/custom-api.ts` API, static checks (`scripts/custom-check.ts`), the `write_custom_section` tool (3 tries, standard fallback), per-try logging (`custom_section_attempts`), admins and `CUSTOM_SECTIONS_USERS` only, `scripts/custom-sections.mts` report. Eval: 15/15 built, 73% first try, ~$0.06 per section (`evals/RESULTS.md`)
 - [ ] Code export on a higher plan (later)
+- Follow-ups for the pilot:
+  - A custom section with `AddToOrder` adds prices from its own content: Orders v2 recomputes totals from the published catalog, so it must read custom sections' prices too, or `AddToOrder` leaves the custom API.
+  - Time: up to 3 tries of model + sandbox build (about 25–65 s each) inside the builder's 300 s request; on Vercel a slow sandbox could hit it. Measure in the pilot; if needed run the tool as a background job.
+  - A custom section's script loads before the page becomes interactive (hydration waits for it): add a `modulepreload` for its chunk in the prerendered page if pilots show a delay on slow phones.
+  - Admin view of `scripts/custom-sections.mts` (Admin → Analytics) once the pilot has data; the "Add a section" list names custom sections "Custom section", not by their name.
+  - Owners change or remove a custom section only by asking the AI; staff see its code read-only in Admin → Sites (the code view shows every saved file).
 
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates

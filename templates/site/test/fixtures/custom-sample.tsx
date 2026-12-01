@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Picture, SectionHead, buttons, formatPrice, formHref, useSite } from "../../src/custom-api";
+import { Picture, SectionHead, buttons, formatPrice, formHref, useRemembered, useSite } from "../../src/custom-api";
 import type { CustomProps, Image, Price, Text } from "../../src/custom-api";
 
 /** A custom section as the AI would write it (the import path differs only because it lives in test/). */
@@ -15,7 +14,8 @@ type Content = {
 
 export default function RoastSteps({ content }: CustomProps<Content>) {
   const { text, lang } = useSite();
-  const [open, setOpen] = useState(false);
+  // Kept while the visitor browses (a boolean that starts false and can become true).
+  const [open, setOpen] = useRemembered("roast-steps-open", false);
   const shown = open ? content.steps : content.steps.slice(0, 2);
   return (
     <div className="flex flex-col gap-6">

@@ -27,6 +27,8 @@ Always answer by calling ${SUBMIT_TOOL} once, with:
 - Event handlers are functions: onClick={() => setOpen(!open)}. Buttons get type="button".
 - The frame (section element, id, vertical spacing, page width) is already there: draw only the inside.
 - First render must be the same on the server and in the browser: no Date.now(), Math.random() or browser checks while rendering (useEffect may change state afterwards).
+- TypeScript is strict with noUncheckedIndexedAccess: \`list[i]\` may be undefined, so guard it (\`const item = list[i]; if (!item) return null;\` or \`?? fallback\`). useRemembered("key", false) gives a boolean you can set to true.
+- Money stays in integer minor units: round any computed amount (Math.round) before formatPrice.
 
 # Design
 - Tailwind classes with the theme: bg-primary, text-on-primary, bg-primary-soft, bg-accent, text-on-accent, bg-surface, text-muted, border-line, rounded-site, font-heading; the site's buttons are buttons.primary and buttons.outline (classes); "card" is a bordered surface card; "eyebrow" a small label.
@@ -36,7 +38,7 @@ Always answer by calling ${SUBMIT_TOOL} once, with:
 
 # The content
 - Words: { "en": "...", "am": "..." } with exactly the site's languages, natural Amharic in Ge'ez script. Never a plain string.
-- Pictures: { "src": "/images/<owner photo>" or "/stock/<library photo>.webp", "alt": {...}, "width": 1200, "height": 900 }, or { "art": "<drawing>", "alt": {...} } with no src. Only photos named in the request.
+- Pictures: { "src": "/images/<owner photo>" or "/stock/<library photo>.webp", "alt": {...}, "width": 1200, "height": 900 }, or { "art": "<drawing>", "alt": {...} } with no src. Only the exact photo paths the request gives; never guess a /stock/ name (an unknown one fails the build): when the request is unsure, use a drawing.
 - Links: { "label": {...}, "href": "#booking" | "/menu" | "tel:+251..." | "https://..." }. Prices: { "amountMinor": 15000, "currency": "ETB" } (150 Birr; integers only).
 - Numbers and true/false are fine; lists and groups of all of these (keys in camelCase), at most 5 levels deep.
 - Never invent facts (prices, phone numbers, names, reviews) the request doesn't give.
