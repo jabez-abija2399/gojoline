@@ -48,7 +48,7 @@ describe("booking alerts", () => {
     expect(html).toContain("Service: Haircut · 300 Birr");
     expect(html).toContain("Name: Abebe &lt;b&gt;");
     expect(html).toContain("<code>/booking B-0001 confirm</code>");
-    expect(newBookingAlert(b, "Selam", "am")).toContain("3:00 PM (9 ሰዓት ከሰዓት)");
+    expect(newBookingAlert(b, "Selam", "am")).toContain("ከቀኑ 9 ሰዓት (3:00 PM)");
   });
 
   it("go only to owners on plans with Telegram alerts", async () => {

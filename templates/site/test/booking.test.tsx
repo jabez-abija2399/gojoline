@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "../src/App";
+import { UtilityApp } from "../src/UtilityApp";
 import { bookingNext } from "../src/components/MyBooking";
 import { BOOKING_PATH, bookingFragment, bookingOn, bookingPage } from "../src/lib/booking";
 import { serviceKey } from "../src/lib/booking-keys";
-import { bookingWords } from "../src/lib/booking-text";
-import { addDays, addisDate, addisMinutes, addisToUtc, ethiopianClock, ethiopianHour, formatDuration, formatTime, isDay, standardClock, toMin, weekdayOf } from "../src/lib/booking-time";
+import { pageWords } from "../src/lib/booking-page-text";
+import { addDays, addisDate, addisMinutes, addisMoment, addisToUtc, ethiopianClock, ethiopianHour, formatDuration, formatTime, isDay, standardClock, timeLines, toMin, weekdayOf } from "../src/lib/booking-time";
 import type { TrackedBooking } from "../src/lib/booking-api";
 import { allPages, findBuiltPage } from "../src/lib/details";
 import { siteSchema } from "../src/lib/schema";
@@ -37,24 +38,28 @@ describe("Ethiopian clock", () => {
     expect(table).toEqual([6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5]);
   });
 
-  it("reads times with the part of the day", () => {
-    expect(ethiopianClock(15 * 60)).toBe("9 ሰዓት ከሰዓት");
-    expect(ethiopianClock(9 * 60 + 30)).toBe("3:30 ሰዓት ጠዋት");
-    expect(ethiopianClock(6 * 60)).toBe("12 ሰዓት ጠዋት");
-    expect(ethiopianClock(7 * 60)).toBe("1 ሰዓት ጠዋት");
-    expect(ethiopianClock(12 * 60)).toBe("6 ሰዓት ከሰዓት");
-    expect(ethiopianClock(18 * 60)).toBe("12 ሰዓት ምሽት");
-    expect(ethiopianClock(20 * 60 + 15)).toBe("2:15 ሰዓት ምሽት");
-    expect(ethiopianClock(0)).toBe("6 ሰዓት ሌሊት");
-    expect(ethiopianClock(5 * 60 + 45)).toBe("11:45 ሰዓት ሌሊት");
+  it("reads times part of the day first, as the sites' opening hours are written", () => {
+    expect(ethiopianClock(9 * 60)).toBe("ከጠዋቱ 3 ሰዓት");
+    expect(ethiopianClock(15 * 60)).toBe("ከቀኑ 9 ሰዓት");
+    expect(ethiopianClock(12 * 60)).toBe("ከቀኑ 6 ሰዓት");
+    expect(ethiopianClock(19 * 60)).toBe("ከምሽቱ 1 ሰዓት");
+    expect(ethiopianClock(18 * 60)).toBe("ከምሽቱ 12 ሰዓት");
+    expect(ethiopianClock(5 * 60)).toBe("ከሌሊቱ 11 ሰዓት");
+    expect(ethiopianClock(0)).toBe("ከሌሊቱ 6 ሰዓት");
+    expect(ethiopianClock(6 * 60)).toBe("ከጠዋቱ 12 ሰዓት");
+    // Half past is ተኩል; other minutes are said after the hour.
+    expect(ethiopianClock(9 * 60 + 30)).toBe("ከጠዋቱ 3 ሰዓት ተኩል");
+    expect(ethiopianClock(20 * 60 + 15)).toBe("ከምሽቱ 2 ሰዓት ከ15");
   });
 
-  it("shows the standard time, and in Amharic the Ethiopian reading too", () => {
+  it("leads with the Ethiopian reading in Amharic, the standard time second", () => {
     expect(standardClock(0)).toBe("12:00 AM");
     expect(standardClock(12 * 60)).toBe("12:00 PM");
     expect(formatTime(15 * 60, "en")).toBe("3:00 PM");
-    expect(formatTime(15 * 60, "am")).toBe("3:00 PM (9 ሰዓት ከሰዓት)");
-    expect(formatTime(8 * 60 + 30, "am")).toBe("8:30 AM (2:30 ሰዓት ጠዋት)");
+    expect(formatTime(15 * 60, "am")).toBe("ከቀኑ 9 ሰዓት (3:00 PM)");
+    expect(timeLines(13 * 60, "am")).toEqual({ main: "ከቀኑ 7 ሰዓት", sub: "1:00 PM" });
+    expect(timeLines(13 * 60, "en")).toEqual({ main: "1:00 PM" });
+    expect(addisMoment("2026-12-07T12:00:00.000Z", "en")).toBe("Monday 7 December, 3:00 PM");
   });
 });
 
@@ -116,6 +121,15 @@ describe("booking section", () => {
 });
 
 describe("booking page", () => {
+  it("hydrates from its own small script: its markup is the same without the sections (src/utility.tsx)", () => {
+    const site = salon();
+    for (const path of [BOOKING_PATH, "/track-order"]) {
+      const built = findBuiltPage(site, path);
+      if (!built) continue;
+      for (const lang of ["en", "am"] as const) expect(renderToString(<UtilityApp site={site} page={built} lang={lang} />)).toBe(page(site, path, lang));
+    }
+  });
+
   it("is built only for sites with a booking section, kept out of search, and never replaces an owner's page", () => {
     const site = salon();
     expect(bookingOn(site)).toBe(true);
@@ -137,12 +151,12 @@ describe("booking page", () => {
   });
 
   it("says what happens next for each status, in both languages", () => {
-    const b = (status: TrackedBooking["status"], cancelledBy: TrackedBooking["cancelledBy"] = null): TrackedBooking => ({ number: "B-0001", status, service: { name: { en: "Haircut" }, durationMin: 30 }, date: "2026-12-07", time: "15:00", endTime: "15:30", people: 1, canCancel: true, cancelledBy });
-    expect(bookingNext(b("requested"), bookingWords("en"))).toMatch(/will confirm/);
-    expect(bookingNext(b("confirmed"), bookingWords("en"))).toMatch(/is confirmed/);
-    expect(bookingNext(b("cancelled", "customer"), bookingWords("en"))).toBe("You cancelled this booking.");
-    expect(bookingNext(b("cancelled", "owner"), bookingWords("am"))).toMatch(/ሱቁ/);
-    expect(bookingNext(b("expired"), bookingWords("am"))).toBeTruthy();
+    const b = (status: TrackedBooking["status"], cancelledBy: TrackedBooking["cancelledBy"] = null): TrackedBooking => ({ number: "B-0001", status, service: { name: { en: "Haircut" }, durationMin: 30 }, date: "2026-12-07", time: "15:00", endTime: "15:30", people: 1, canCancel: true, cancelledBy, cancelHours: 2, expiresAt: null });
+    expect(bookingNext(b("requested"), pageWords("en"), "Selam Salon")).toBe("Selam Salon hasn't confirmed yet. Your time is held for you. This page shows it when they confirm.");
+    expect(bookingNext(b("confirmed"), pageWords("en"), "Selam Salon")).toMatch(/is confirmed/);
+    expect(bookingNext(b("cancelled", "customer"), pageWords("en"), "Selam Salon")).toBe("You cancelled this booking.");
+    expect(bookingNext(b("cancelled", "owner"), pageWords("am"), "ሰላም")).toMatch(/^ሰላም/);
+    expect(bookingNext(b("expired"), pageWords("am"), "ሰላም")).toBeTruthy();
   });
 
   it("is a stub, with its styles empty, on sites without a booking section (only-used-styles)", () => {

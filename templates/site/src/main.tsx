@@ -9,24 +9,8 @@ import type { Text } from "./lib/types";
 import { styleString, themeVariables } from "./lib/theme";
 import type { Lang, Site } from "./lib/types";
 import type { BuiltPage } from "./lib/details";
-import "./styles.css";
-// Locked (not owner-editable): motion and depth shared by every site, old and new.
-import "./motion.css";
-import "./design.css";
-import "./order.css";
-import "./booking.css";
-import "./posts.css";
-import "./detail.css";
-import "./grand.css";
-import "./avant.css";
-import "./precise.css";
-import "./monochrome.css";
-import "./drafting.css";
-import "./noir.css";
-import "./folio.css";
-import "./estate.css";
-import "./voyage.css";
-import "./museum.css";
+// Every site's styles (one list for this page script and the order and booking pages' own, src/utility.tsx).
+import "./site-styles";
 
 const container = document.getElementById("root")!;
 

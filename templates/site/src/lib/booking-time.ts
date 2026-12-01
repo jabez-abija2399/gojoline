@@ -80,19 +80,27 @@ export function ethiopianHour(hour24: number): number {
   return h === 0 ? 12 : h;
 }
 
-/** Which part of the day, the way an Ethiopian clock reading names it. */
-export function ethiopianPeriod(hour24: number): "ጠዋት" | "ከሰዓት" | "ምሽት" | "ሌሊት" {
-  if (hour24 >= 6 && hour24 < 12) return "ጠዋት";
-  if (hour24 >= 12 && hour24 < 18) return "ከሰዓት";
-  if (hour24 >= 18) return "ምሽት";
-  return "ሌሊት";
+/** Which part of the day an Ethiopian clock reading names first ("ከጠዋቱ", "ከቀኑ", "ከምሽቱ", "ከሌሊቱ"). */
+export function ethiopianPeriod(hour24: number): "ከጠዋቱ" | "ከቀኑ" | "ከምሽቱ" | "ከሌሊቱ" {
+  if (hour24 >= 6 && hour24 < 12) return "ከጠዋቱ";
+  if (hour24 >= 12 && hour24 < 18) return "ከቀኑ";
+  if (hour24 >= 18) return "ከምሽቱ";
+  return "ከሌሊቱ";
 }
 
-/** "9 ሰዓት ከሰዓት" for 15:00, "3:30 ሰዓት ጠዋት" for 09:30 (minutes since midnight). */
+/** The part of the day on its own (slot groups): ጠዋት, ቀን, ምሽት, ሌሊት. */
+export const ETHIOPIAN_PART = { ከጠዋቱ: "ጠዋት", ከቀኑ: "ቀን", ከምሽቱ: "ምሽት", ከሌሊቱ: "ሌሊት" } as const;
+
+/**
+ * The Ethiopian clock reading, part of the day first, as people say it and as the sites' opening
+ * hours are written: 09:00 "ከጠዋቱ 3 ሰዓት", 15:00 "ከቀኑ 9 ሰዓት", 12:00 "ከቀኑ 6 ሰዓት", 19:00 "ከምሽቱ 1
+ * ሰዓት", 05:00 "ከሌሊቱ 11 ሰዓት"; half past is "ተኩል" ("ከጠዋቱ 3 ሰዓት ተኩል"), other minutes "ከ15".
+ */
 export function ethiopianClock(min: number): string {
   const h = Math.floor(min / 60) % 24;
   const m = min % 60;
-  return `${ethiopianHour(h)}${m ? `:${String(m).padStart(2, "0")}` : ""} ሰዓት ${ethiopianPeriod(h)}`;
+  const after = m === 0 ? "" : m === 30 ? " ተኩል" : ` ከ${m}`;
+  return `${ethiopianPeriod(h)} ${ethiopianHour(h)} ሰዓት${after}`;
 }
 
 /** The standard time on a 12-hour clock: "3:00 PM", "9:30 AM". */
@@ -101,9 +109,20 @@ export function standardClock(min: number): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(min % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
-/** A time as people read it: "3:00 PM"; in Amharic also the Ethiopian clock, "3:00 PM (9 ሰዓት ከሰዓት)". */
+/** A time as people read it: "3:00 PM"; in Amharic the Ethiopian clock first, "ከቀኑ 9 ሰዓት (3:00 PM)". */
 export function formatTime(min: number, lang: Lang): string {
-  return lang === "am" ? `${standardClock(min)} (${ethiopianClock(min)})` : standardClock(min);
+  return lang === "am" ? `${ethiopianClock(min)} (${standardClock(min)})` : standardClock(min);
+}
+
+/** The main and second line of a time on a button: Amharic leads with the Ethiopian clock. */
+export function timeLines(min: number, lang: Lang): { main: string; sub?: string } {
+  return lang === "am" ? { main: ethiopianClock(min), sub: standardClock(min) } : { main: standardClock(min) };
+}
+
+/** Morning, afternoon or evening (slot groups). */
+export function dayPart(min: number): "morning" | "afternoon" | "evening" {
+  const h = Math.floor(min / 60);
+  return h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
 }
 
 // Made on first use (not when a page loads).
@@ -138,4 +157,11 @@ export function formatDuration(min: number, lang: Lang): string {
   const m = min % 60;
   const [hw, mw] = lang === "am" ? ["ሰዓት", "ደቂቃ"] : ["h", "min"];
   return [h ? `${h} ${hw}` : "", m ? `${m} ${mw}` : ""].filter(Boolean).join(" ");
+}
+
+/** A moment as Addis Ababa reads it ("Tue 8 Dec, 9:00 AM" / Amharic with the Ethiopian clock). */
+export function addisMoment(iso: string, lang: Lang): string {
+  const t = Date.parse(iso) + 180 * 60_000;
+  const d = new Date(t);
+  return `${formatDay(d.toISOString().slice(0, 10), lang)}, ${formatTime(d.getUTCHours() * 60 + d.getUTCMinutes(), lang)}`;
 }

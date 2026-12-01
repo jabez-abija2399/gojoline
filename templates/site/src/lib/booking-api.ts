@@ -1,6 +1,6 @@
 import { BASE } from "./base";
 import { BOOKING_NUMBER, BOOKING_TOKEN } from "./booking";
-import { linkBooking, takeEarlyBooking } from "./booking-early";
+import { linkBooking, takeEarlyBooking, takeEarlySlots } from "./booking-early";
 import { publishMeta } from "./meta";
 import type { Lang, Price, Text } from "./types";
 
@@ -28,6 +28,8 @@ export interface OpenDay {
   slots: { t: string; left: number }[];
   /** Open that day, but every time is taken. */
   full?: boolean;
+  /** Open that day, but requests waiting to be confirmed already hold half of it: call the business. */
+  busy?: boolean;
 }
 
 export interface OpenTimes {
@@ -35,6 +37,10 @@ export interface OpenTimes {
   service: string;
   /** Most people one booking can be for (1: the sheet doesn't ask). */
   maxPeople: number;
+  /** Customers can cancel on their booking page until this many hours before. */
+  cancelHours: number;
+  /** The last day customers can book ("Later dates" stops there). */
+  lastDay: string;
   days: OpenDay[];
 }
 
@@ -42,11 +48,15 @@ export type SlotsResult = { ok: true; data: OpenTimes } | { ok: false; kind: "of
 
 export async function fetchSlots(service: string | null, from?: string): Promise<SlotsResult> {
   const api = bookingApi();
-  if (!api) return { ok: false, kind: "down" };
+  // No booking API (live preview, template demos): online booking isn't available here.
+  if (!api) return { ok: false, kind: "off" };
   const q = new URLSearchParams({ key: publishMeta.siteKey!, ...(service ? { service } : {}), ...(from ? { from } : {}), days: "14" });
   try {
-    // A plain GET with the key in the address (no preflight); open times change, so never from cache.
-    const res = await fetch(`${api}/slots?${q}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    // The request the tap started (lib/booking-early.ts), else a plain GET with the key in the
+    // address (no preflight); open times change, so never from the browser's cache.
+    const early = from ? null : takeEarlySlots(service ?? "");
+    const res = await (early ?? fetch(`${api}/slots?${q}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) }));
+    if (!res) return { ok: false, kind: "down" };
     if (res.status === 409 || res.status === 404) return { ok: false, kind: "off" };
     if (!res.ok) return { ok: false, kind: "down" };
     const data = (await res.json()) as OpenTimes;
@@ -59,6 +69,8 @@ export async function fetchSlots(service: string | null, from?: string): Promise
 export interface PlacedBooking {
   number: string;
   token: string;
+  /** When the request lets its time go if the business hasn't confirmed it. */
+  expiresAt: string | null;
   /** The booking page with its secret: for the customer only. */
   trackUrl: string;
   /** The booking page without the secret: safe to put in a chat message. */
@@ -75,7 +87,7 @@ export interface BookingRequest {
   note: string;
 }
 
-export type PlaceResult = ({ ok: true } & PlacedBooking) | { ok: false; kind: "full" | "down" } | { ok: false; kind: "field"; field: string };
+export type PlaceResult = ({ ok: true } & PlacedBooking) | { ok: false; kind: "full" | "busy" | "many" | "refused" | "down" } | { ok: false; kind: "field"; field: string };
 
 export async function placeBooking(b: BookingRequest, lang: Lang): Promise<PlaceResult> {
   const api = bookingApi();
@@ -90,10 +102,15 @@ export async function placeBooking(b: BookingRequest, lang: Lang): Promise<Place
     const body = (await res.json().catch(() => ({}))) as Partial<PlacedBooking> & { error?: string; field?: string };
     if (res.status === 201 && body.number && body.token && body.trackUrl && body.pageUrl) {
       remember(body.number, body.token);
-      return { ok: true, number: body.number, token: body.token, trackUrl: body.trackUrl, pageUrl: body.pageUrl };
+      return { ok: true, number: body.number, token: body.token, trackUrl: body.trackUrl, pageUrl: body.pageUrl, expiresAt: typeof body.expiresAt === "string" ? body.expiresAt : null };
     }
     // Taken a moment ago, or no longer open (the hours changed): choose again.
     if (res.status === 409 && (body.error === "full" || body.error === "not_open")) return { ok: false, kind: "full" };
+    // Requests waiting to be confirmed already hold half that day.
+    if (res.status === 409 && body.error === "busy") return { ok: false, kind: "busy" };
+    // Two requests from this phone or network still wait for the business.
+    if (res.status === 429 && body.error === "too_many_open") return { ok: false, kind: "many" };
+    if (res.status === 409 && body.error === "refused") return { ok: false, kind: "refused" };
     if (res.status === 422 && body.error === "invalid" && typeof body.field === "string" && ["name", "phone", "people"].includes(body.field)) return { ok: false, kind: "field", field: body.field };
     if (res.status === 422 && body.error === "content") return { ok: false, kind: "field", field: "note" };
     return { ok: false, kind: "down" };
@@ -145,6 +162,10 @@ export interface TrackedBooking {
   canCancel: boolean;
   /** Who cancelled, when it is cancelled. */
   cancelledBy: "owner" | "customer" | null;
+  /** The cut-off for cancelling here, in hours before the start. */
+  cancelHours: number;
+  /** An unconfirmed request's time goes back at this moment if it isn't confirmed. */
+  expiresAt: string | null;
 }
 
 export type TrackResult = { ok: true; booking: TrackedBooking } | { ok: false; kind: "not_found" | "down" | "late" };

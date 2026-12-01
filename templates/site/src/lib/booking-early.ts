@@ -36,3 +36,22 @@ export function takeEarlyBooking(number: string): Promise<Response | null> | nul
   early = null;
   return e && e.number === number ? e.res : null;
 }
+
+let slotsEarly: { service: string; res: Promise<Response | null> } | null = null;
+
+/**
+ * The open-times request, started by the tap that opens the booking sheet (from the page's own
+ * script), so it runs while the sheet's code downloads instead of after it.
+ */
+export function startSlotsFetch(service: string): void {
+  if (!publishMeta.dataApiUrl || !publishMeta.siteId || !publishMeta.siteKey) return;
+  const q = new URLSearchParams({ key: publishMeta.siteKey, ...(service ? { service } : {}), days: "14" });
+  slotsEarly = { service, res: fetch(`${publishMeta.dataApiUrl}/api/public/sites/${publishMeta.siteId}/bookings/slots?${q}`, { cache: "no-store" }).catch(() => null) };
+}
+
+/** The tap's open-times request for this service, if one was started (handed over once). */
+export function takeEarlySlots(service: string): Promise<Response | null> | null {
+  const e = slotsEarly;
+  slotsEarly = null;
+  return e && e.service === service ? e.res : null;
+}

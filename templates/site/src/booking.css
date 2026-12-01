@@ -57,7 +57,10 @@
   }
   .booking-sheet-body {
     display: grid;
+    align-content: start;
     gap: 1.25rem;
+    /* The sheet keeps its height while times load and when the request is sent (no jump). */
+    min-height: min(34rem, 85dvh);
     padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
   }
   .booking-icon-button {
@@ -141,6 +144,36 @@
     line-height: 1.2;
     scroll-snap-align: start;
   }
+  /* "Later dates" / "Sooner dates" at the ends of the row. */
+  .booking-more {
+    border-style: dashed;
+    padding: 0.35rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  /* ‹ › on wider screens; phones swipe the row. */
+  .booking-scroll {
+    display: none;
+    flex: none;
+  }
+  @media (min-width: 640px) {
+    .booking-scroll {
+      display: grid;
+    }
+  }
+  .booking-days {
+    flex: 1;
+    min-width: 0;
+  }
+  .booking-slot-main {
+    font-weight: 600;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .booking-slot-sub {
+    font-size: 0.875rem;
+  }
   .booking-day[data-off] {
     cursor: not-allowed;
     border-style: dashed;
@@ -153,13 +186,12 @@
   /* Times: two columns on phones, more on wider sheets; room kept while they load. */
   .booking-slots {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
     gap: 0.5rem;
-    min-height: 6.5rem;
     align-content: start;
   }
   .booking-slot {
-    min-height: 52px;
+    min-height: 56px;
     padding: 0.35rem 0.5rem;
     line-height: 1.25;
   }

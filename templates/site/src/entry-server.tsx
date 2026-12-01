@@ -25,6 +25,15 @@ export interface RenderedPage {
   preload?: "order" | "booking";
 }
 
+/** The Data API's origin (the order and booking pages connect to it early), or null. */
+export function dataApiOrigin(): string | null {
+  try {
+    return publishMeta.dataApiUrl ? new URL(publishMeta.dataApiUrl).origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The booking page's first request, as its own tiny script (like the order page's): it asks for
  * the booking in the link while the page's main script is still loading; the secret goes in a

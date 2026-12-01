@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { bookingFromLocation, cancelBooking, fetchBooking, type TrackedBooking } from "../lib/booking-api";
-import { formatDay, formatDuration, formatTime, toMin } from "../lib/booking-time";
-import { bookingWords, fill, type BookingWords } from "../lib/booking-text";
+import { addisMoment, formatDay, formatDuration, formatTime, timeLines, toMin } from "../lib/booking-time";
+import { fill, pageWords, type PageWords } from "../lib/booking-page-text";
 import { useSite } from "../lib/context";
 import { formatPrice, localePath } from "../lib/i18n";
 import type { Lang, Text } from "../lib/types";
@@ -9,14 +9,18 @@ import type { Lang, Text } from "../lib/types";
 /* The booking page's live part: loaded in its own chunk on that page only. */
 
 /** What the page says about the booking now (also read out after a refresh). */
-export function bookingNext(b: TrackedBooking, w: BookingWords): string {
-  if (b.status === "cancelled") return b.cancelledBy === "customer" ? w.next.cancelledCustomer : w.next.cancelledOwner;
-  return w.next[b.status];
+export function bookingNext(b: TrackedBooking, w: PageWords, business: string): string {
+  const next = b.status === "cancelled" ? (b.cancelledBy === "customer" ? w.next.cancelledCustomer : w.next.cancelledOwner) : w.next[b.status];
+  return fill(next, { business });
 }
+
+/** While a request waits for the business, the page looks again every minute it is on screen. */
+const POLL_MS = 60_000;
 
 export default function MyBooking() {
   const { site, lang, page, text } = useSite();
-  const w = bookingWords(lang);
+  const w = pageWords(lang);
+  const business = text(site.name);
   const [which, setWhich] = useState(() => bookingFromLocation(window.location));
   const [state, setState] = useState<{ booking?: TrackedBooking; error?: "not_found" | "down"; at?: Date; loading: boolean }>({ loading: Boolean(which) });
   const [asking, setAsking] = useState(false);
@@ -41,6 +45,16 @@ export default function MyBooking() {
     void load();
   }, [load]);
 
+  // Waiting to be confirmed: look again every minute while the page is visible.
+  const waiting = state.booking?.status === "requested";
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, POLL_MS);
+    return () => clearInterval(id);
+  }, [waiting, load]);
+
   async function cancel() {
     if (!which) return;
     const r = await cancelBooking(which.number, which.token);
@@ -49,23 +63,24 @@ export default function MyBooking() {
       setState({ booking: r.booking, at: new Date(), loading: false });
       setNote({ text: w.cancelled });
     } else {
-      setNote({ text: r.kind === "late" ? w.tooLate : w.failed, alert: true });
+      setNote({ text: r.kind === "late" ? fill(w.tooLate, { business }) : w.failed, alert: true });
       if (r.kind === "late") void load();
     }
     requestAnimationFrame(() => nextRef.current?.focus());
   }
 
-  const clock = (d: Date) => new Intl.DateTimeFormat(lang === "am" ? "am-ET" : "en-GB", { timeStyle: "short" }).format(d);
+  const clock = (d: Date) => new Intl.DateTimeFormat(lang === "am" ? "am-ET" : "en-GB", { timeStyle: "short", timeZone: "Africa/Addis_Ababa" }).format(d);
   const b = state.booking;
   const phone = site.business.phone;
+  const tel = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : null;
   const ways = (
     <div className="flex flex-wrap gap-x-5 gap-y-2">
       <a className="arrow-link" href={localePath("/", lang, site)}>
         {w.home}
       </a>
-      {phone && (
-        <a className="arrow-link" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
-          {w.callShop}: {phone}
+      {tel && (
+        <a className="arrow-link" href={tel}>
+          {fill(w.callShop, { business })}: {phone}
         </a>
       )}
     </div>
@@ -80,6 +95,7 @@ export default function MyBooking() {
       </>
     );
 
+  const open = b && (b.status === "requested" || b.status === "confirmed");
   return (
     <>
       <h1 className="font-heading text-3xl font-bold tabular-nums">{fill(w.booking, { number: which.number })}</h1>
@@ -94,7 +110,7 @@ export default function MyBooking() {
           {state.error === "not_found" && ways}
         </div>
       )}
-      {b && <Details booking={b} lang={lang} w={w} nextRef={nextRef} />}
+      {b && <Details booking={b} lang={lang} w={w} business={business} nextRef={nextRef} />}
       {b?.canCancel && (
         <div className="grid gap-2">
           {asking ? (
@@ -104,7 +120,10 @@ export default function MyBooking() {
                 <button type="button" className="btn btn-outline" onClick={() => void cancel()}>
                   {w.cancelYes}
                 </button>
-                <button type="button" className="btn btn-outline" onClick={() => {
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => {
                     setAsking(false);
                     requestAnimationFrame(() => cancelRef.current?.focus());
                   }}
@@ -114,11 +133,20 @@ export default function MyBooking() {
               </div>
             </div>
           ) : (
-            <button ref={cancelRef} type="button" className="arrow-link justify-self-start" onClick={() => setAsking(true)}>
-              {w.cancel}
-            </button>
+            <>
+              <button ref={cancelRef} type="button" className="arrow-link justify-self-start" onClick={() => setAsking(true)}>
+                {w.cancel}
+              </button>
+              <p className="text-sm text-muted">{fill(w.cancelHint, { n: b.cancelHours })}</p>
+            </>
           )}
         </div>
+      )}
+      {/* Past the cut-off: changes and cancels go through the business. */}
+      {open && !b.canCancel && tel && (
+        <a className="btn btn-outline justify-self-start" href={tel}>
+          {fill(w.callToChange, { business })}
+        </a>
       )}
       <p role={note?.alert ? "alert" : "status"} className={note?.alert ? "font-semibold" : "sr-only"}>
         {note?.text}
@@ -138,9 +166,10 @@ export default function MyBooking() {
   );
 }
 
-function Details({ booking: b, lang, w, nextRef }: { booking: TrackedBooking; lang: Lang; w: BookingWords; nextRef: RefObject<HTMLParagraphElement | null> }) {
+function Details({ booking: b, lang, w, business, nextRef }: { booking: TrackedBooking; lang: Lang; w: PageWords; business: string; nextRef: RefObject<HTMLParagraphElement | null> }) {
   const say = (t: Text) => t[lang] || t.en || t.am || "";
   const open = b.status === "requested" || b.status === "confirmed";
+  const t = timeLines(toMin(b.time), lang);
   return (
     <>
       <p className="booking-status" data-status={b.status}>
@@ -148,13 +177,16 @@ function Details({ booking: b, lang, w, nextRef }: { booking: TrackedBooking; la
       </p>
       <div className="booking-next">
         <p ref={nextRef} tabIndex={-1} className="booking-next-text font-semibold focus:outline-none">
-          {bookingNext(b, w)}
+          {bookingNext(b, w, business)}
         </p>
+        {b.status === "requested" && b.expiresAt && <p>{fill(w.expiry, { when: addisMoment(b.expiresAt, lang) })}</p>}
       </div>
       <dl className="booking-facts" data-past={!open || undefined}>
         <dt>{w.when}</dt>
-        <dd>
-          {formatDay(b.date, lang)}, {formatTime(toMin(b.time), lang)}
+        <dd aria-label={`${formatDay(b.date, lang)}, ${formatTime(toMin(b.time), lang)}`}>
+          <span className="block">{formatDay(b.date, lang)}</span>
+          <span className="block font-semibold">{t.main}</span>
+          {t.sub && <span className="block text-sm font-normal">{t.sub}</span>}
         </dd>
         <dt>{w.what}</dt>
         <dd>

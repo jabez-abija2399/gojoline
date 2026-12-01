@@ -2,6 +2,7 @@ import { lazy, Suspense, useRef, useState } from "react";
 import { SectionHead } from "../components/SectionHead";
 import { formatDuration } from "../lib/booking-time";
 import { serviceKey } from "../lib/booking-keys";
+import { startSlotsFetch } from "../lib/booking-early";
 import { useSite } from "../lib/context";
 import { formatPrice } from "../lib/i18n";
 import type { BookingSection, Lang } from "../lib/types";
@@ -14,8 +15,8 @@ import type { BookingSection, Lang } from "../lib/types";
  */
 
 const WORDS = {
-  en: { book: "Book", bookService: "Book {service}", choose: "Choose a time" },
-  am: { book: "ይያዙ", bookService: "{service} ይያዙ", choose: "ሰዓት ይምረጡ" },
+  en: { book: "Book", bookService: "Book {service}", choose: "Choose a time", loading: "Loading…" },
+  am: { book: "ይያዙ", bookService: "{service} ይያዙ", choose: "ሰዓት ይምረጡ", loading: "በመጫን ላይ…" },
 } satisfies Record<Lang, Record<string, string>>;
 
 // The sheet and the API code it uses are fetched together, not one after the other.
@@ -29,12 +30,19 @@ export function Booking({ section }: { section: BookingSection }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
+  // The tapped button says it is loading until the sheet's code has arrived (slow connections).
+  const [pending, setPending] = useState<number | null>(null);
   const services = section.services ?? [];
-  const start = (key: string, el: HTMLElement) => {
+  const start = (key: string, el: HTMLElement, which: number) => {
     opener.current = el;
+    setPending(which);
+    // Open times are asked for now, while the sheet's code downloads.
+    startSlotsFetch(key);
+    void loadSheet().then(() => setPending(null), () => setPending(null));
     setChosen(key);
     setOpen(true);
   };
+  const busy = (which: number) => (pending === which ? { "aria-busy": true as const } : {});
   return (
     <section id={section.id ?? "book"} className="section">
       <div className="container-site flex flex-col gap-8 md:gap-10">
@@ -53,8 +61,8 @@ export function Booking({ section }: { section: BookingSection }) {
                       {s.price && <span className="font-semibold text-[var(--site-text)]"> · {formatPrice(s.price, lang)}</span>}
                     </p>
                   </div>
-                  <button type="button" className="btn btn-outline booking-book" onClick={(e) => start(serviceKey(s), e.currentTarget)} onPointerEnter={() => void loadSheet()} aria-label={w.bookService.replace("{service}", name)} aria-haspopup="dialog">
-                    {w.book}
+                  <button type="button" className="btn btn-outline booking-book" onClick={(e) => start(serviceKey(s), e.currentTarget, i)} onPointerEnter={() => void loadSheet()} aria-label={pending === i ? w.loading : w.bookService.replace("{service}", name)} aria-haspopup="dialog" {...busy(i)}>
+                    {pending === i ? w.loading : w.book}
                   </button>
                 </li>
               );
@@ -62,8 +70,8 @@ export function Booking({ section }: { section: BookingSection }) {
           </ul>
         )}
         <div>
-          <button type="button" className="btn btn-primary" onClick={(e) => start(services[0] ? serviceKey(services[0]) : "", e.currentTarget)} onPointerEnter={() => void loadSheet()} aria-haspopup="dialog">
-            {w.choose}
+          <button type="button" className="btn btn-primary" onClick={(e) => start(services[0] ? serviceKey(services[0]) : "", e.currentTarget, -1)} onPointerEnter={() => void loadSheet()} aria-haspopup="dialog" {...busy(-1)}>
+            {pending === -1 ? w.loading : w.choose}
           </button>
         </div>
       </div>
