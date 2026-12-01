@@ -25,7 +25,8 @@ const WORDS = {
  */
 export function PayTransfer({ methods, receiptTelegram, lang = "en", className }: { methods: PayMethod[]; /** The shop's Telegram username, for the receipt. */ receiptTelegram?: string; lang?: "am" | "en"; className?: string }) {
   const w = WORDS[lang];
-  const tg = receiptTelegram?.trim().replace(/^@/, "");
+  // "@shop", "shop" or "https://t.me/shop": the bare username, only if it's a real one.
+  const tg = receiptTelegram?.trim().replace(/^https?:\/\/t\.me\//, "").replace(/^@/, "");
   return (
     <div className={cn("flex flex-col gap-3", className)} lang={lang}>
       <ul className="grid gap-3 sm:grid-cols-2">

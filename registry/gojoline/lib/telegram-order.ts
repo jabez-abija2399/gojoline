@@ -12,12 +12,19 @@ export function formatMoney(minor: number, lang: "am" | "en" = "en", currency = 
   return lang === "am" ? `${whole} ብር` : `${whole} Birr`;
 }
 
+/** Lines that count: a whole, positive quantity and a whole, non-negative price (anything else is dropped). */
+export function validLines(lines: OrderLine[]): OrderLine[] {
+  return lines.filter((l) => Number.isInteger(l.quantity) && l.quantity > 0 && Number.isInteger(l.unitMinor) && l.unitMinor >= 0);
+}
+
 /** The message: a greeting, one line per item, the total, and an optional note. */
 export function orderMessage(lines: OrderLine[], opts: { shop: string; lang?: "am" | "en"; currency?: string; note?: string }): string {
   const lang = opts.lang ?? "en";
-  const total = lines.reduce((sum, l) => sum + l.quantity * l.unitMinor, 0);
+  // The total is the sum of exactly the lines shown: a hidden negative line can't lower it.
+  const shown = validLines(lines);
+  const total = shown.reduce((sum, l) => sum + l.quantity * l.unitMinor, 0);
   const head = lang === "am" ? `ሰላም ${opts.shop}! ማዘዝ የምፈልገው፦` : `Hello ${opts.shop}! I'd like to order:`;
-  const items = lines.filter((l) => l.quantity > 0).map((l) => `• ${l.quantity} × ${l.name} (${formatMoney(l.quantity * l.unitMinor, lang, opts.currency)})`);
+  const items = shown.map((l) => `• ${l.quantity} × ${l.name} (${formatMoney(l.quantity * l.unitMinor, lang, opts.currency)})`);
   const sum = lang === "am" ? `ጠቅላላ፦ ${formatMoney(total, lang, opts.currency)}` : `Total: ${formatMoney(total, lang, opts.currency)}`;
   return [head, ...items, sum, ...(opts.note?.trim() ? [opts.note.trim()] : [])].join("\n");
 }

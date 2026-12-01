@@ -8,6 +8,10 @@ describe("telegram order", () => {
     expect(orderMessage(lines, { shop: "ሰላም ቡና", lang: "am", note: "Delivery to Bole" })).toContain("ጠቅላላ፦ 300 ብር\nDelivery to Bole");
     expect(formatMoney(125050)).toBe("1,250.5 Birr");
   });
+  it("never lets a hidden negative, fractional or broken line change the total", () => {
+    const tricky = [{ name: "Phone", quantity: 1, unitMinor: 1_000_000 }, { name: "x", quantity: -1, unitMinor: 900_000 }, { name: "y", quantity: 0.5, unitMinor: 100 }, { name: "z", quantity: Number.NaN, unitMinor: 100 }];
+    expect(orderMessage(tricky, { shop: "Shop" })).toBe("Hello Shop! I'd like to order:\n• 1 × Phone (10,000 Birr)\nTotal: 10,000 Birr");
+  });
   it("makes safe links only for real usernames and numbers", () => {
     expect(telegramUsername("@selam_coffee")).toBe("selam_coffee");
     expect(telegramUsername("https://t.me/selamcoffee")).toBe("selamcoffee");

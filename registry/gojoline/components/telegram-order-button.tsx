@@ -1,7 +1,7 @@
 "use client";
 
 import { Send } from "lucide-react";
-import { orderLinks, orderMessage, type OrderLine } from "@/registry/gojoline/lib/telegram-order";
+import { orderLinks, orderMessage, validLines, type OrderLine } from "@/registry/gojoline/lib/telegram-order";
 import { cn } from "@/lib/utils";
 
 /**
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  * is empty or the username isn't valid.
  */
 export function TelegramOrderButton({ lines, shop, telegram, lang = "en", note, className, label }: { lines: OrderLine[]; shop: string; telegram: string; lang?: "am" | "en"; note?: string; className?: string; label?: string }) {
-  if (!lines.some((l) => l.quantity > 0)) return null;
+  if (validLines(lines).length === 0) return null;
   const href = orderLinks(orderMessage(lines, { shop, lang, note }), { telegram }).telegram;
   if (!href) return null;
   return (

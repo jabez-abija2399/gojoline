@@ -60,7 +60,7 @@ export default async function Page({ params }: PageProps<"/[lang]/components">) 
             </div>
             <div className="flex flex-col gap-2">
               <p className="text-sm font-semibold text-ink-muted">{c.install}</p>
-              <CopyCommand command={`npx shadcn@latest add ${base}/registry/${id}.json`} copy={c.copy} copied={c.copied} />
+              <CopyCommand command={`npx shadcn@4.23.0 add ${base}/registry/${id}.json`} copy={c.copy} copied={c.copied} />
             </div>
           </section>
         ))}
