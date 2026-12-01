@@ -176,7 +176,7 @@ test("business info: saved without AI and served by the public Data API", async 
   const res = await page.request.get(`/api/public/sites/${projectId}/info?key=${encodeURIComponent(siteKey)}`, { headers: { Origin: origin } });
   expect(res.status()).toBe(200);
   expect(res.headers()["access-control-allow-origin"]).toBe(origin);
-  expect(res.headers()["cache-control"]).toContain("max-age=60");
+  expect(res.headers()["cache-control"]).toContain("max-age=30");
   const body = await res.json();
   expect(body).toEqual({
     offline: false,
@@ -213,7 +213,7 @@ test("sold out: one switch per item, shown by the public Data API at once, back 
 
   await panel.getByText("Macchiato", { exact: true }).click();
   await expect(macchiato).toBeChecked();
-  await expect(panel.getByText("Macchiato is marked sold out. Your site shows it within a minute.")).toBeVisible();
+  await expect(panel.getByText("Macchiato is marked sold out. Your site shows it in a minute or two.")).toBeVisible();
   await expect(panel.getByText("1 sold out")).toBeVisible();
   // The live site's answer has it at once (the server's copy was dropped): only the key.
   expect((await infoApi()).soldOut).toEqual(["macchiato"]);

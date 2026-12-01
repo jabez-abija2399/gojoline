@@ -125,7 +125,7 @@ export const dashboardEn = {
   },
   soldOut: {
     title: "Sold out today",
-    intro: "Mark what has run out. Your site shows “Sold out” within a minute and customers can't order it. No AI needed.",
+    intro: "Mark what has run out. Your site shows “Sold out” in a minute or two and customers can't order it. No AI needed.",
     count: "{n} sold out",
     none: "Everything is available",
     available: "Available",
@@ -133,7 +133,7 @@ export const dashboardEn = {
     switchLabel: "{item}: sold out",
     notLive: "Publish your site, then you can mark items sold out here.",
     empty: "Your site has no items with prices yet. Ask the AI to add your menu or products.",
-    savedOut: "{item} is marked sold out. Your site shows it within a minute.",
+    savedOut: "{item} is marked sold out. Your site shows it in a minute or two.",
     savedBack: "{item} is available again.",
     failed: "Couldn't save that. Please try again.",
     full: "Too many items are marked sold out. Mark some available first.",

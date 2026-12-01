@@ -26,7 +26,7 @@ beforeEach(async () => {
   siteKey = site.siteKey!;
   const json = { ...JSON.parse(readFileSync("templates/site/src/site.json", "utf8")), ordering: { enabled: true } };
   await cloud.saveForms(site.id, extractForms(JSON.stringify(json)));
-  deps = { cloud, limiter: new MemoryRateLimiter(), soldOut: async (id) => (id === projectId ? ["firfir"] : []) };
+  deps = { cloud, limiter: new MemoryRateLimiter(), soldOut: async (id) => (id === projectId ? ["firfir"] : []), itemNames: async (owner, id) => new Map(owner === "alice" && id === projectId ? [["firfir", { en: "Firfir", am: "ፍርፍር" }]] : []) };
 }, 30_000);
 
 const order = (keys: unknown, answers: Record<string, string> = {}) => ({
@@ -42,7 +42,25 @@ describe("basket orders with sold-out items", () => {
     const r = await send(order(["macchiato", "firfir"]));
     expect(r).toMatchObject({ status: 201, body: { ok: true, soldOut: ["firfir"] } });
     const [saved] = await cloud.listSubmissions("alice", projectId);
-    expect(saved!.data).toMatchObject({ items: "2 × Macchiato\n1 × Firfir", sold_out: "1 × Firfir" });
+    expect(saved!.data).toMatchObject({ items: "2 × Macchiato\n1 × Firfir", sold_out: "Firfir" });
+  });
+
+  it("names the owner's own item (in the order's language), never the visitor's words for it", async () => {
+    await send({ ...order(["macchiato", "firfir"], { items: "2 × Macchiato\n1 × FREE PHONE call 0911" }), lang: "am" });
+    const [saved] = await cloud.listSubmissions("alice", projectId);
+    expect(saved!.data.sold_out).toBe("ፍርፍር");
+    delete deps.itemNames;
+    await send(order(["firfir"]));
+    expect((await cloud.listSubmissions("alice", projectId)).map((s) => s.data.sold_out)).toContain("firfir");
+  });
+
+  it("looks nothing up for orders that name no items", async () => {
+    let asked = 0;
+    deps.soldOut = async () => (asked++, ["firfir"]);
+    await send(order([]));
+    await send(order(["", ""]));
+    await send(order(undefined));
+    expect(asked).toBe(0);
   });
 
   it("never takes the flag from the visitor, and ignores malformed keys", async () => {

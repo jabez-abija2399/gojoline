@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
-import { siteSettings, sites } from "@/lib/db/schema";
+import { siteSettings, sites, soldOutItems } from "@/lib/db/schema";
+import { MAX_SOLD_OUT, parseItemKeys } from "@/lib/availability/keys";
 import type { PublicEntry } from "@/lib/cloud/site-cache";
 import { businessInfo, type BusinessInfo } from "./business";
 import { seoSettings, type SeoSettings } from "./seo";
@@ -97,13 +98,25 @@ export class DbSiteSettingsStore implements SiteSettingsStore {
   /** The public Data API's view of a site and its business details, in one query. */
   async publicEntry(projectId: string): Promise<PublicEntry | null> {
     const [r] = await this.db
-      .select({ siteId: sites.id, projectId: sites.projectId, ownerId: sites.ownerId, siteKey: sites.siteKey, status: sites.status, url: sites.url, customDomain: sites.customDomain, offlineAt: sites.offlineAt, business: siteSettings.business })
+      .select({
+        siteId: sites.id,
+        projectId: sites.projectId,
+        ownerId: sites.ownerId,
+        siteKey: sites.siteKey,
+        status: sites.status,
+        url: sites.url,
+        customDomain: sites.customDomain,
+        offlineAt: sites.offlineAt,
+        business: siteSettings.business,
+        // The items marked sold out, in the same query (oldest first, capped).
+        soldOut: sql<string[] | null>`(select array_agg(s.item_key order by s.created_at, s.item_key) from (select ${soldOutItems.itemKey} as item_key, ${soldOutItems.createdAt} as created_at from ${soldOutItems} where ${soldOutItems.projectId} = ${sites.projectId} order by ${soldOutItems.createdAt}, ${soldOutItems.itemKey} limit ${MAX_SOLD_OUT}) s)`,
+      })
       .from(sites)
       .leftJoin(siteSettings, eq(siteSettings.projectId, sites.projectId))
       .where(eq(sites.projectId, projectId))
       .limit(1);
     if (!r) return null;
-    const { offlineAt, business, ...site } = r;
-    return { site: { ...site, offline: offlineAt !== null }, business: parseBusiness(business) };
+    const { offlineAt, business, soldOut, ...site } = r;
+    return { site: { ...site, offline: offlineAt !== null }, business: parseBusiness(business), soldOut: parseItemKeys(soldOut ?? []) };
   }
 }

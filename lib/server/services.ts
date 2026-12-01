@@ -337,13 +337,10 @@ export function services(): Services {
     }
     const settingsDb = svc.siteSettings instanceof DbSiteSettingsStore ? svc.siteSettings : null;
     svc.publicSites = new PublicSiteCache(async (id) => {
-      const soldOut = svc.availability.publicSoldOut(id);
-      if (settingsDb) {
-        const [entry, keys] = await Promise.all([settingsDb.publicEntry(id), soldOut]);
-        return entry ? { ...entry, soldOut: keys } : null;
-      }
+      // One query with the database (site, details and sold-out keys together).
+      if (settingsDb) return settingsDb.publicEntry(id);
       const site = await svc.publish?.cloud?.publicSite(id);
-      return site ? { site, business: await svc.siteSettings.publicBusiness(id), soldOut: await soldOut } : null;
+      return site ? { site, business: await svc.siteSettings.publicBusiness(id), soldOut: await svc.availability.publicSoldOut(id) } : null;
     });
     svc.visits = pickVisits(process.env, async (id) => (await svc.publish?.cloud?.publicSite(id))?.ownerId ?? null);
     if (svc.publish) {

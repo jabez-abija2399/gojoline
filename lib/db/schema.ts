@@ -275,7 +275,7 @@ export const siteSettings = pgTable("site_settings", {
 
 /**
  * Items the owner marked sold out on their live site (one row each; deleting it is "back in
- * stock"). `item_key` is the template's stable key (templates/site/src/lib/items.ts). Publishing
+ * stock"). Owner access goes through `projects.owner_id` (no copied owner column). `item_key` is the template's stable key (templates/site/src/lib/items.ts). Publishing
  * removes rows for items the new version no longer has.
  */
 export const soldOutItems = pgTable(
@@ -284,7 +284,6 @@ export const soldOutItems = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    ownerId: text("owner_id").notNull(),
     itemKey: text("item_key").notNull(),
     createdAt: createdAt(),
   },

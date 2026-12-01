@@ -44,5 +44,5 @@ export async function GET(request: Request, ctx: Ctx) {
   const key = q.data.key ?? request.headers.get("x-site-key");
   if (!allowed || !e.site.siteKey || key !== e.site.siteKey) return Response.json({ error: "forbidden" }, { status: 403, headers: { ...cors(allowed, "GET"), ...noStore } });
   const body = { offline: e.site.offline, ...publicPatch(e.site.offline ? null : e.business, infoLabels()), ...soldOutPatch(e.site.offline ? [] : e.soldOut) };
-  return Response.json(body, { headers: { ...cors(allowed, "GET"), "Cache-Control": "private, max-age=60" } });
+  return Response.json(body, { headers: { ...cors(allowed, "GET"), "Cache-Control": "private, max-age=30" } });
 }

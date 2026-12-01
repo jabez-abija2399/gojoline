@@ -57,6 +57,8 @@ export function scanForms(siteJson: string): FormScan {
       const parsed = formDef.safeParse(section);
       const id = (section as { id?: unknown }).id;
       if (!parsed.success) invalid.push(typeof id === "string" ? id : "?");
+      // Reserved for the basket's orders (its fields, and the server-only sold-out flag).
+      else if (parsed.data.id === ORDER_FORM.id) invalid.push(parsed.data.id);
       else if (forms.some((f) => f.id === parsed.data.id)) invalid.push(parsed.data.id);
       else forms.push(parsed.data);
     }

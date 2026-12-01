@@ -14,6 +14,8 @@ export interface SubmitDeps {
   entitlements?: (userId: string) => Promise<{ answersPerMonth: number; telegramNotify: boolean }>;
   /** Item keys the owner has marked sold out (basket orders with one are flagged). */
   soldOut?: (projectId: string) => Promise<string[]>;
+  /** The live site's item names by key, for the flag the owner reads. */
+  itemNames?: (ownerId: string, projectId: string) => Promise<Map<string, Partial<Record<"en" | "am", string>>>>;
 }
 
 export interface SubmitInput {
@@ -106,12 +108,19 @@ export async function handleSubmission(deps: SubmitDeps, input: SubmitInput): Pr
 
   // A basket order with an item the owner has since marked sold out is kept (the chat message
   // has gone already) and flagged, so the owner sees it before confirming. Orders v2 will refuse.
-  const flagged = order && deps.soldOut ? soldOutLines(body.keys, await deps.soldOut(site.projectId)) : [];
-  if (flagged.length) {
-    const lines = (checked.data.items ?? "").split("\n");
-    checked.data.sold_out = flagged.map((f) => lines[f.index]?.trim() || f.key).join("\n").slice(0, 2000);
-  }
+  // Only looked up when the order names items (sites published before keys send none).
+  const named = Array.isArray(body.keys) && body.keys.some((k) => typeof k === "string" && k !== "");
+  const flagged = order && named && deps.soldOut ? soldOutLines(body.keys, await deps.soldOut(site.projectId)) : [];
   const lang = body.lang === "am" || body.lang === "en" ? body.lang : null;
+  if (flagged.length) {
+    // The owner sees their own item names (from the live site), never the visitor's words.
+    const names = deps.itemNames ? await deps.itemNames(site.ownerId, site.projectId) : new Map<string, Partial<Record<"en" | "am", string>>>();
+    const said = (key: string) => {
+      const n = names.get(key);
+      return (lang && n?.[lang]) || n?.en || n?.am || key;
+    };
+    checked.data.sold_out = [...new Set(flagged.map((f) => f.key))].map(said).join("\n").slice(0, 2000);
+  }
   const submission = await deps.cloud.addSubmission({
     siteId: site.siteId,
     projectId: site.projectId,

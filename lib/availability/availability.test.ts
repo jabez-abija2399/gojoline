@@ -4,6 +4,8 @@ import { DbProjectStore } from "@/lib/projects/db-store";
 import { MemoryProjectStore } from "@/lib/projects/memory-store";
 import { MemorySiteStore } from "@/lib/sites/memory-store";
 import { makeUser, testDb } from "@/test/db";
+import { DbSiteStore } from "@/lib/sites/db-store";
+import { DbSiteSettingsStore } from "@/lib/site-info/store";
 import { formatPrice } from "@/templates/site/src/lib/i18n";
 import { siteCatalog } from "./catalog";
 import { itemKey, MAX_SOLD_OUT, parseItemKeys } from "./keys";
@@ -134,4 +136,25 @@ describe("owner switches", () => {
     await keepPublishedItems(deps.store, "alice", projectId, starter.replace('"en": "Firfir"', '"en": "Kinche"'));
     expect(await deps.store.publicSoldOut(projectId)).toEqual(["macchiato"]);
   });
+});
+
+describe("database: cap and the public entry", () => {
+  it("refuses past the cap in one statement, and the public entry carries the keys in the same query", async () => {
+    const db = await testDb();
+    await makeUser(db, "alice");
+    const p = await new DbProjectStore(db).createProject("alice", { name: "Selam", locale: "en" });
+    const store = new DbAvailabilityStore(db);
+    for (let i = 0; i < MAX_SOLD_OUT; i++) expect(await store.set("alice", p.id, `item-${i}`, true)).toBe("ok");
+    expect(await store.set("alice", p.id, "one-more", true)).toBe("full");
+    // Already marked: fine even at the cap.
+    expect(await store.set("alice", p.id, "item-3", true)).toBe("ok");
+    await store.keepOnly("alice", p.id, ["item-1", "item-2"]);
+    const sites = new DbSiteStore(db);
+    await sites.reserve("alice", p.id, "selam", "memory");
+    await sites.savePublished("alice", { projectId: p.id, slug: "selam", provider: "memory", providerProjectId: "x", url: "https://selam.example", publishedVersion: 1, lastDeploymentId: "d", publishedAt: new Date() });
+    const entry = await new DbSiteSettingsStore(db).publicEntry(p.id);
+    expect(entry?.soldOut).toEqual(["item-1", "item-2"]);
+    await store.keepOnly("alice", p.id, []);
+    expect((await new DbSiteSettingsStore(db).publicEntry(p.id))?.soldOut).toEqual([]);
+  }, 30_000);
 });

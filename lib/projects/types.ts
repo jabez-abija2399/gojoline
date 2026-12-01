@@ -51,6 +51,8 @@ export interface ProjectStore {
   /** How many versions and when the newest was saved (one small query). */
   versionStats(ownerId: string, projectId: string): Promise<{ count: number; lastAt: Date | null }>;
   getVersion(ownerId: string, projectId: string, number: number): Promise<Version | null>;
+  /** One file of a version, without loading the others (null when missing or not this owner's). */
+  versionFile(ownerId: string, projectId: string, number: number, path: string): Promise<string | null>;
   latestVersion(ownerId: string, projectId: string): Promise<Version | null>;
   /** Each of the owner's projects with a version: its newest version number (one query). */
   latestNumbers(ownerId: string): Promise<Map<string, number>>;

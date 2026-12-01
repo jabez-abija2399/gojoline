@@ -1,5 +1,5 @@
 {
-  "id": "9e03cbd1-a7fa-4d21-a625-e692ac78ff2d",
+  "id": "d8c1696f-70af-4644-baec-07f9c93b5634",
   "prevId": "490930c1-77e2-4b00-814b-be5f233cd823",
   "version": "7",
   "dialect": "postgresql",
@@ -3186,12 +3186,6 @@
         "project_id": {
           "name": "project_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "text",
           "primaryKey": false,
           "notNull": true
         },

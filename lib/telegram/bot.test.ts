@@ -232,10 +232,10 @@ describe("TelegramNotifier", () => {
 });
 
 describe("/soldout", () => {
-  async function live() {
+  async function live(json = starter) {
     await linked();
     const p = await builder.store.createProject("alice", { name: "Bole Buna", locale: "en" });
-    await builder.store.addVersion("alice", { projectId: p.id, summary: "v1", files: { "src/site.json": starter } });
+    await builder.store.addVersion("alice", { projectId: p.id, summary: "v1", files: { "src/site.json": json } });
     const changed: string[] = [];
     const availability = new MemoryAvailabilityStore();
     deps.availability = { store: availability, sites: publish.sites, projects: builder.store };
@@ -252,22 +252,52 @@ describe("/soldout", () => {
     await publishSite(publish, { id: "alice", verified: true }, p.id, "bole-buna");
     await handleUpdate(deps, msg("/soldout"));
     expect(last()).toContain("Bole Buna");
+    expect(last()).toContain("stays until you switch it back");
     expect(last()).toContain("2. ✅ Macchiato, 50 Birr: available");
   });
 
-  it("switches the items named by number, both ways, and tells the site at once", async () => {
+  it("marks the numbered items sold out and puts them back with 'back' (sets, never flips)", async () => {
     const { p, availability, changed } = await live();
     await publishSite(publish, { id: "alice", verified: true }, p.id, "bole-buna");
     await handleUpdate(deps, msg("/soldout 2 4"));
     expect(last()).toContain("2. ❌ Macchiato, 50 Birr: sold out");
     expect(await availability.publicSoldOut(p.id)).toEqual(["macchiato", "firfir"]);
     expect(changed).toEqual([p.id]);
+    // Sending the same numbers again keeps them sold out.
     await handleUpdate(deps, msg("/soldout 2"));
+    expect(await availability.publicSoldOut(p.id)).toEqual(["macchiato", "firfir"]);
+    await handleUpdate(deps, msg("/soldout back 2"));
+    expect(last()).toContain("2. ✅ Macchiato, 50 Birr: available");
     expect(await availability.publicSoldOut(p.id)).toEqual(["firfir"]);
     await handleUpdate(deps, msg("/soldout 99"));
     expect(last()).toContain("There's no item 99");
     await handleUpdate(deps, msg("/soldout <b>"));
     expect(last()).toContain("&lt;b&gt;");
     expect(await availability.publicSoldOut(p.id)).toEqual(["firfir"]);
+  });
+
+  it("keeps every reply under Telegram's limit, with long names and many items", async () => {
+    const site = JSON.parse(starter);
+    const menu = site.pages.flatMap((pg: { sections: { type: string }[] }) => pg.sections).find((s: { type: string }) => s.type === "menu");
+    menu.categories = [{ name: { en: "All" }, items: Array.from({ length: 80 }, (_, i) => ({ id: `item-${i}`, name: { en: `${"<&>".repeat(1300)}${i}` }, price: { amountMinor: 100, currency: "ETB" } })) }];
+    const { p } = await live(JSON.stringify(site));
+    await publishSite(publish, { id: "alice", verified: true }, p.id, "bole-buna");
+    await handleUpdate(deps, msg("/soldout"));
+    expect(last().length).toBeLessThan(4096);
+    expect(last()).toMatch(/and \d+ more/);
+    await handleUpdate(deps, msg(`/soldout ${Array.from({ length: 20 }, (_, i) => i + 1).join(" ")}`));
+    expect(last().length).toBeLessThan(4096);
+  });
+
+  it("reports what was saved before a later item failed, and still updates the site", async () => {
+    const { p, availability, changed } = await live();
+    await publishSite(publish, { id: "alice", verified: true }, p.id, "bole-buna");
+    const set = availability.set.bind(availability);
+    availability.set = async (o, id, key, out) => (key === "firfir" ? "full" : set(o, id, key, out));
+    await handleUpdate(deps, msg("/soldout 2 4"));
+    expect(last()).toContain("Macchiato");
+    expect(last()).toContain("Too many items");
+    expect(await availability.publicSoldOut(p.id)).toEqual(["macchiato"]);
+    expect(changed).toEqual([p.id]);
   });
 });

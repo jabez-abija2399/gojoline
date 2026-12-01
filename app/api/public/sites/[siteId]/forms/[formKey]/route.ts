@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { allowedOrigin, cors } from "@/lib/cloud/cors";
+import { itemNames as liveItemNames } from "@/lib/availability/service";
 import { handleSubmission } from "@/lib/cloud/submit";
 import { clientIp } from "@/lib/server/request";
 import { services } from "@/lib/server/services";
@@ -19,6 +20,13 @@ export async function OPTIONS(request: Request, ctx: Ctx) {
   return new Response(null, { status: allowed ? 204 : 403, headers: cors(allowed, "POST") });
 }
 
+/** From the minute-long public cache (what the site itself shows), not a fresh query per order. */
+const soldOutNow = async (projectId: string) => (await services().publicSites.get(projectId))?.soldOut ?? [];
+const itemNames = async (ownerId: string, projectId: string) => {
+  const svc = services();
+  return svc.publish && svc.builder ? liveItemNames({ sites: svc.publish.sites, projects: svc.builder.store }, ownerId, projectId) : new Map();
+};
+
 export async function POST(request: Request, ctx: Ctx) {
   const params = ids.safeParse(await ctx.params);
   const cloud = services().cloud;
@@ -33,7 +41,7 @@ export async function POST(request: Request, ctx: Ctx) {
     body = null;
   }
   const result = await handleSubmission(
-    { cloud, limiter: services().rateLimiter, notifier: services().notifier ?? undefined, entitlements: services().entitlements, soldOut: (id) => services().availability.publicSoldOut(id) },
+    { cloud, limiter: services().rateLimiter, notifier: services().notifier ?? undefined, entitlements: services().entitlements, soldOut: soldOutNow, itemNames },
     {
       projectId: params.data.siteId,
       formKey: params.data.formKey,
