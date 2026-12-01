@@ -107,7 +107,18 @@ test("orders: placed on the site, paid by transfer, confirmed by the owner, foll
     // Focus follows to what the page now says.
     await expect(customer.locator(".order-next-text")).toBeFocused();
     await expectNoHorizontalScroll(customer);
+    // The phone call bar is fixed to the bottom of the screen: after focus scrolled the next step
+    // into view, whatever sits behind it at that moment counts as covered (axe target-size; seen in
+    // CI as Refresh). Check the page as it opens, and check separately that Refresh, brought into
+    // view as the keyboard does, stops above the bar (scroll-padding on the order page).
+    await customer.evaluate(() => window.scrollTo(0, 0));
     await expectNoSeriousA11yIssues(customer);
+    const refresh = customer.getByRole("button", { name: "Refresh" });
+    await refresh.focus();
+    expect(await refresh.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.bottom - 4) === b;
+    })).toBe(true);
 
     // The browser's total is never trusted: the server priced it from the published menu.
     const url = new URL(customer.url());

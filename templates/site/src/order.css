@@ -377,6 +377,11 @@
   }
 }
 
+/* The order page: what the keyboard (or a script) brings into view stops above the phone call bar. */
+html:has(.order-track) {
+  scroll-padding-bottom: 6rem;
+}
+
 /* Room under the footer while the basket pill shows (unlayered, so it wins over the call-bar padding). */
 html[data-basket] .site-root {
   padding-bottom: 6rem;
