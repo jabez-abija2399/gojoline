@@ -246,7 +246,8 @@ test("sold out: one switch per item, shown by the public Data API at once, back 
   await expect(am.getByRole("switch", { name: "ማኪያቶ፦ አልቋል" })).toBeChecked();
   await expect(am.getByText("1 አልቀዋል")).toBeVisible();
   await expectNoHorizontalScroll(page);
-  expect((await infoApi()).soldOut).toEqual(["macchiato"]);
+  // The switch moves at once (optimistic); the save follows.
+  await expect.poll(async () => (await infoApi()).soldOut).toEqual(["macchiato"]);
 });
 
 test("settings: take the site offline and put it back, and restore an earlier version", async ({ page }, info) => {
