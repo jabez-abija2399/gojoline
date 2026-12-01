@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "check": "tsc --noEmit && node --experimental-strip-types scripts/validate.ts",
-    "build": "npm run check && vite build && vite build --mode utility && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs && node --experimental-strip-types --no-warnings scripts/custom-budget.mjs",
+    "check": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/gojoline/tsc.tsbuildinfo && node --experimental-strip-types scripts/validate.ts",
+    "build": "npm run check && node scripts/vite-builds.mjs && node scripts/prerender.mjs && node --experimental-strip-types --no-warnings scripts/custom-budget.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run"
   },

@@ -8,7 +8,10 @@ WORKDIR /site
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund && npm cache clean --force
 COPY . .
-RUN chown -R node:node /site
+# The template's type check is incremental (package.json "check"): run it once here so a new
+# workspace's first build only re-checks what the site changed (about 5 s instead of 15 s on 1 CPU).
+RUN npx tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/gojoline/tsc.tsbuildinfo \
+ && chown -R node:node /site
 USER node
 EXPOSE 5173
 CMD ["node", "node_modules/vite/bin/vite.js", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
