@@ -1,5 +1,6 @@
 import { BUILD_DONE, MOMENTS, REPLIED, STEPS, THOUGHT, TYPED, buildView, compactStep, followOffset, stepState } from "@/components/landing/build-timeline";
 import type { LiteSite } from "../data";
+import { flagAttr as attr, setAttr, setHidden, setText, setTransform } from "./dom";
 import { lessMotion } from "./motion";
 
 const RISE = "animate-[rise-in_0.5s_ease-out]";
@@ -40,8 +41,6 @@ function typer(el: HTMLElement) {
     },
   };
 }
-
-const attr = (el: Element, name: string, on: boolean) => (on ? el.setAttribute(name, "") : el.removeAttribute(name));
 
 /**
  * The hero's live build (box-live-build.tsx) on the server's markup: the same moments from
@@ -93,18 +92,18 @@ export function liveBuild(root: HTMLElement, sites: LiteSite[], onInteract: () =
       working: !v.done,
       "thinking-phone": ms < REPLIED,
     };
-    for (const el of all("[data-lb-show]")) el.hidden = !shows[el.dataset.lbShow ?? ""];
-    for (const el of all("[data-lb-title]")) el.textContent = v.done ? s.address : s.name;
+    for (const el of all("[data-lb-show]")) setHidden(el, !shows[el.dataset.lbShow ?? ""]);
+    for (const el of all("[data-lb-title]")) setText(el, v.done ? s.address : s.name);
     for (const el of all("[data-lb-publish]")) attr(el, "data-on", v.done);
     for (const el of all("[data-lb-toast]")) attr(el, "data-on", v.booked);
-    for (const el of all("[data-lb-progress]")) el.style.transform = `scaleX(${v.stepsDone / STEPS})`;
+    for (const el of all("[data-lb-progress]")) setTransform(el, `scaleX(${v.stepsDone / STEPS})`);
     for (const ol of all("[data-lb-steps]"))
       [...ol.children].forEach((li, i) => {
-        (li as HTMLElement).dataset.s = stepState(i, v);
-        if (ol.dataset.lbSteps === "compact") (li as HTMLElement).hidden = i !== compactStep(v);
+        setAttr(li, "data-s", stepState(i, v));
+        if (ol.dataset.lbSteps === "compact") setHidden(li, i !== compactStep(v));
       });
-    for (const b of all("[data-lb-size]")) b.setAttribute("aria-pressed", String((b.dataset.lbSize === "m") === phoneView));
-    for (const f of all("[data-lb-frame]")) f.hidden = (f.dataset.lbFrame === "m") !== phoneView;
+    for (const b of all("[data-lb-size]")) setAttr(b, "aria-pressed", String((b.dataset.lbSize === "m") === phoneView));
+    for (const f of all("[data-lb-frame]")) setHidden(f, (f.dataset.lbFrame === "m") !== phoneView);
     const loaded = document.readyState === "complete";
     for (const col of all("[data-lb-sections]")) {
       const width = col.dataset.lbSections as "d" | "m";
@@ -112,14 +111,14 @@ export function liveBuild(root: HTMLElement, sites: LiteSite[], onInteract: () =
       const ratios = s.sections.map((x) => (x[width].height / x[width].width) * 100);
       const offset = followOffset(ratios, v.built, col.hasAttribute("data-lb-follows") && v.built < 99);
       const column = col.querySelector<HTMLElement>("[data-lb-column]");
-      if (column) column.style.transform = `translateY(calc(${-offset} * 1cqw))`;
+      if (column) setTransform(column, `translateY(calc(${-offset} * 1cqw))`);
       [...(column?.children ?? [])].forEach((w, i) => {
         const shown = i < v.built && (i === 0 || !preload || loaded);
         attr(w, "data-on", shown);
         const img = w.querySelector("img");
         if (!img) return;
-        img.hidden = !shown;
-        img.classList.toggle(RISE, run > 0);
+        setHidden(img, !shown);
+        if (img.classList.contains(RISE) !== run > 0) img.classList.toggle(RISE, run > 0);
       });
     }
     const still = lessMotion();
@@ -133,8 +132,10 @@ export function liveBuild(root: HTMLElement, sites: LiteSite[], onInteract: () =
       onInteract();
       apply();
     });
-  // Pictures below the phone's first one wait for the page to finish loading.
-  if (document.readyState !== "complete") addEventListener("load", apply, { once: true });
+  // Pictures below the phone's first one wait for the page to finish loading (and, here, for a
+  // quiet moment after it: they sit below the phone's fold).
+  const afterLoad = () => ("requestIdleCallback" in window ? requestIdleCallback(apply, { timeout: 2000 }) : setTimeout(apply, 200));
+  if (document.readyState !== "complete") addEventListener("load", afterLoad, { once: true });
 
   return {
     /** Plays the build for business `i` (reduced motion: shows it finished). */

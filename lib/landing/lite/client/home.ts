@@ -19,10 +19,19 @@ function registerServiceWorker() {
   else addEventListener("load", register, { once: true });
 }
 
-for (const part of [countPostVisit, trackClicks, header, install, stage, inView, countUp, marquee, features, registerServiceWorker]) {
-  try {
-    part();
-  } catch (err) {
-    console.error(err);
+function run(parts: (() => void)[]) {
+  for (const part of parts) {
+    try {
+      part();
+    } catch (err) {
+      console.error(err);
+    }
   }
 }
+
+// The first screen at once; the parts further down when the browser is next idle (they are
+// out of reach until the visitor scrolls), so starting up stays one short task.
+run([countPostVisit, trackClicks, header, install, stage]);
+const later = () => run([inView, countUp, marquee, features, registerServiceWorker]);
+if ("requestIdleCallback" in window) requestIdleCallback(later, { timeout: 1000 });
+else setTimeout(later, 200);
