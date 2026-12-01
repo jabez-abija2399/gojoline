@@ -112,7 +112,10 @@
     background: var(--site-primary);
     color: var(--site-on-primary);
   }
-  .booking-choice:has(input:checked) .text-muted {
+  .booking-choice-meta {
+    color: var(--site-muted);
+  }
+  .booking-choice:has(input:checked) .booking-choice-meta {
     color: inherit;
   }
   .booking-choice:has(input:focus-visible),

@@ -22,6 +22,8 @@ test("bookings: the owner sets hours, a customer books a time, the owner confirm
   await expectNoHorizontalScroll(page);
   await setup.getByRole("button", { name: "Save booking settings" }).click();
   await expect(setup.getByRole("status")).toHaveText("Saved. Your site shows the new times now.");
+  // As the page opens (whatever sits under a fixed bar after scrolling counts as covered for axe).
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoSeriousA11yIssues(page);
 
   const cleanup = await serveSite(page.context(), info, { origin, siteKey, siteJson, projectId });

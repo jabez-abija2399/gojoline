@@ -217,7 +217,7 @@ export default function BookingSheet({ open, service, section, onClose }: { open
                       <label key={s.key} className="booking-choice">
                         <input type="radio" name={`${titleId}-service`} checked={svc === s.key} onChange={() => void load(s.key, day)} />
                         <span className="font-semibold">{text(s.name)}</span>
-                        <span className="text-sm text-muted">
+                        <span className="booking-choice-meta text-sm">
                           {formatDuration(s.durationMin, lang)}
                           {s.price ? ` · ${formatPrice(s.price, lang)}` : ""}
                         </span>
