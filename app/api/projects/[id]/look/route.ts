@@ -12,7 +12,7 @@ const body = z.object({ look: z.enum(LOOK_IDS as [LookId, ...LookId[]]), keepCol
 export async function POST(request: Request, ctx: RouteContext<"/api/projects/[id]/look">) {
   const { id } = await ctx.params;
   if (!z.uuid().safeParse(id).success) return json(404, { error: "not_found" });
-  const g = await guardBuilder({ mutating: true, limit: { name: "look", perHour: 30 } });
+  const g = await guardBuilder({ mutating: true, limit: { name: "free-build", perHour: 40 } });
   if (!g.ok) return g.response;
   if (g.builder.paused) return json(503, { error: "paused" });
   const raw = await readJsonCapped(request, 500);

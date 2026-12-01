@@ -59,7 +59,8 @@ export function LooksDialog({ t, locale, projectId, open, onClose, onApplied }: 
     const data = (await res.json()) as { versions: unknown; version: { number: number }; ownColours: boolean };
     setCurrent(look);
     onApplied(data, { name: t.lookNames[look], ownColours: data.ownColours, keepColours: keep });
-    onClose();
+    // Closed here and now: focus goes back to the button that opened it, then the parent moves it on (the close event tells the parent).
+    ref.current?.close();
   }
 
   return (
