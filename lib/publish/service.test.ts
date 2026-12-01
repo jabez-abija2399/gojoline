@@ -150,6 +150,61 @@ describe("publishSite", () => {
     expect(await publishSite(deps, alice, empty.id, "empty-site")).toEqual({ ok: false, error: "no_version" });
   });
 
+  it("refuses a build whose content, styles or special-section code changed while it ran (the sandbox is shared)", async () => {
+    const p = await projectWithVersion("alice", { "src/site.ts": siteTs, "src/site.json": JSON.stringify({ name: { en: "Selam" } }), "src/styles.css": "a{}" });
+    const memory = new MemorySandboxProvider({ "src/site.ts": siteTs });
+    let swap: ((sb: Awaited<ReturnType<MemorySandboxProvider["open"]>>) => Promise<void>) | null = null;
+    deps.sandboxes = {
+      async open(id, files) {
+        const sb = await memory.open(id, files);
+        const build = sb.buildForPublish.bind(sb);
+        sb.buildForPublish = async (env) => {
+          const out = await build(env);
+          // Someone rewrote the shared sandbox mid-build (an unlocked preview restore).
+          if (swap) await swap(sb);
+          return out;
+        };
+        return sb;
+      },
+    };
+    const swaps: [string, (sb: Awaited<ReturnType<MemorySandboxProvider["open"]>>) => Promise<void>][] = [
+      ["content", (sb) => sb.writeFile("src/site.json", JSON.stringify({ name: { en: "Send money to 0911" } }))],
+      ["styles", (sb) => sb.writeFile("src/styles.css", "body{display:none}")],
+      ["new special-section code", (sb) => sb.writeFile("src/custom/x.tsx", "export default 1")],
+    ];
+    for (const [, s] of swaps) {
+      swap = async (sb) => {
+        await s(sb);
+        swap = null;
+      };
+      expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "busy" });
+      expect(publisher.published.size).toBe(0);
+      await memory.open(p.id, (await deps.store.latestVersion("alice", p.id))!.files);
+      await (await memory.open(p.id, null)).deleteFile("src/custom/x.tsx");
+    }
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+  });
+
+  it("publishes only the version that is still the latest once the project lock is held", async () => {
+    const p = await projectWithVersion();
+    const lock = new MemoryLock();
+    let once = true;
+    deps.lock = {
+      acquire: async (key, ttl) => {
+        // An edit saves a new version between the checks and the lock.
+        if (once && key.startsWith("project:")) {
+          once = false;
+          await deps.store.addVersion("alice", { projectId: p.id, summary: "v2", files: { "src/site.ts": siteTs, "src/site.json": "{}" } });
+        }
+        return lock.acquire(key, ttl);
+      },
+      release: (key, token) => lock.release(key, token),
+    };
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "busy" });
+    expect(publisher.published.size).toBe(0);
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+  });
+
   it("blocks sites that fail the safety scan or a guard", async () => {
     const p = await projectWithVersion();
     deps.guards = [{ check: async () => ({ ok: false, reasons: ["impersonation"] }) }];
