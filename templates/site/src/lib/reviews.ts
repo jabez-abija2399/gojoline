@@ -4,12 +4,13 @@ import type { ReviewsShown, ShownReview, Site } from "./types";
  * Locked: customer reviews as the site shows them. Customers write a review on the site; the owner
  * approves it in Gojoline; approved reviews are baked into the pages at the next publish
  * (VITE_REVIEWS, read only by the prerender and the live preview, never shipped in the page
- * script). Shared with Gojoline's server, which builds and checks what is baked.
+ * script). Shared with Gojoline's server, which builds and checks what is baked. Never marked up
+ * for search engines: the owner chooses which reviews show (DECISIONS 2026-12-01).
  */
 
 /** Newest approved reviews baked into a site. */
 export const MAX_SHOWN = 30;
-/** An average is shown (and marked up for search engines) only from this many rated reviews. */
+/** An average is shown only from this many ratings. */
 export const MIN_RATED = 3;
 export const MAX_REVIEW_TEXT = 600;
 export const MAX_REVIEW_NAME = 60;
@@ -52,7 +53,8 @@ export function cleanShown(raw: unknown): ReviewsShown {
     return [{ name, text, date, ...(rating ? { rating } : {}), ...(r.lang === "en" || r.lang === "am" ? { lang: r.lang } : {}), ...(reply ? { reply } : {}) }];
   }).slice(0, MAX_SHOWN);
   const count = Math.max(items.length, whole(v.count, 0, 1_000_000) ?? 0);
-  const rated = Math.max(items.filter((i) => i.rating).length, whole(v.rated, 0, count) ?? 0);
+  // Ratings of hidden reviews count too, so there can be more ratings than approved reviews.
+  const rated = Math.max(items.filter((i) => i.rating).length, whole(v.rated, 0, 1_000_000) ?? 0);
   const avg = typeof v.average === "number" && v.average >= 1 && v.average <= 5 && rated >= MIN_RATED ? Math.round(v.average * 10) / 10 : null;
   return { items, count, rated, average: avg };
 }
@@ -77,28 +79,6 @@ export function withReviews(site: Site, shown: ReviewsShown): Site {
 export function pageReviews(sections: Site["pages"][number]["sections"]): ReviewsShown | null {
   const s = sections.find((x) => x.type === "reviews");
   return s?.type === "reviews" ? (s.shown ?? EMPTY_SHOWN) : null;
-}
-
-const RATING = { "@type": "Rating", bestRating: 5, worstRating: 1 } as const;
-
-/**
- * schema.org review data for search engines: only approved reviews that are baked in, and an
- * AggregateRating only with an average (MIN_RATED rated reviews). Never anything else: the
- * publish check refuses any other review markup (lib/reviews/markup.ts on the server).
- */
-export function reviewsLd(shown: ReviewsShown): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  if (shown.average !== null && shown.rated >= MIN_RATED) out.aggregateRating = { "@type": "AggregateRating", ratingValue: shown.average, bestRating: 5, worstRating: 1, ratingCount: shown.rated, reviewCount: shown.count };
-  if (shown.items.length)
-    out.review = shown.items.map((r) => ({
-      "@type": "Review",
-      author: { "@type": "Person", name: r.name },
-      datePublished: r.date,
-      reviewBody: r.text,
-      ...(r.lang ? { inLanguage: r.lang } : {}),
-      ...(r.rating ? { reviewRating: { ...RATING, ratingValue: r.rating } } : {}),
-    }));
-  return out;
 }
 
 /** "4.6" (Amharic pages use the same digits); the same on every computer, so hydration matches. */

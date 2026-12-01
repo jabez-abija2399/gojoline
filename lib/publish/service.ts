@@ -115,6 +115,8 @@ export type PublishError =
   | "disk_full"
   | "review_pending"
   | "review_rejected"
+  /** The built pages tell search engines about reviews or ratings (the issues say the page and section). */
+  | "review_markup"
   | "failed";
 
 export type PublishOutcome =
@@ -262,9 +264,13 @@ async function deployLocked(
       console.warn("publish build failed", projectId, build.output.slice(-1500));
       return { ok: false, error: build.changed ? "busy" : "build_failed" };
     }
-    // Review markup must be exactly the approved reviews baked into this build (lib/reviews/markup.ts).
-    const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...reviewMarkupIssues(build.files, build.reviews), ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
-    if (issues.length) return { ok: false, error: "blocked", issues };
+    // No review or rating markup for search engines at all (lib/reviews/markup.ts); the owner is told where it is.
+    const markup = reviewMarkupIssues(build.files);
+    const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...markup, ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
+    if (issues.length) {
+      if (markup.length) await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: ["review_markup"], where: markup.slice(0, 5).map((i) => `${i.page ?? ""}#${i.section ?? ""} ${i.detail}`), version: latest.number } }).catch(() => undefined);
+      return { ok: false, error: markup.length === issues.length ? "review_markup" : "blocked", issues };
+    }
     for (const guard of deps.guards ?? []) {
       const verdict = await guard.check({ files: build.files, source: latest.files, projectId, ownerId: user.id });
       if (!verdict.ok) {

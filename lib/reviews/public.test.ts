@@ -103,6 +103,23 @@ describe("POST /reviews: guards", () => {
     expect(LINK.test("ጥሩ ቡና፣ ደስ የሚል ቦታ።")).toBe(false);
     expect(LINK.test("Open 7 a.m. to 9 p.m., great service.")).toBe(false);
   });
+
+  it("refuses phone numbers and long digit runs in the name or words (the contact has its own private field)", async () => {
+    deps.limits = { perIpPerMinute: 100 };
+    for (const text of ["Call me on 0911 22 33 44", "Call +251-911-223344", "Account 1000123456", "ref 123456", "ስልክ ፩ 0911223344"]) expect((await send({ text })).body.error, text).toBe("numbers");
+    expect((await send({ name: "Abebe 0911223344" })).body.error).toBe("numbers");
+    // Full-width digits count too.
+    expect((await send({ text: "call ０９１１２２３３４４" })).body.error).toBe("numbers");
+    expect(await stored()).toHaveLength(0);
+    // Prices, years, times and dates are fine.
+    expect((await send({ text: "Lunch for 2 was 450 birr in 2026, open 7:30 to 21:00 on 12/05." })).status).toBe(201);
+  });
+
+  it("refuses words written like page markup (they could never be read as markup, but nothing needs them)", async () => {
+    deps.limits = { perIpPerMinute: 100 };
+    for (const text of ["nice typeof='Review'", "itemprop = review", "ITEMTYPE=x", "property=og:title", "vocab=x"]) expect((await send({ text })).body.error, text).toBe("content");
+    expect((await send({ text: "Lovely property, the typeface of the menu is nice." })).status).toBe(201);
+  });
 });
 
 describe("POST /reviews: limits", () => {
@@ -153,5 +170,22 @@ describe("POST /reviews: limits", () => {
     expect(third.status).toBe(429);
     expect(third.body.error).toBe("too_many");
     expect(await stored()).toHaveLength(2);
+  });
+
+  it("a sender who already has one waiting spends none of the site's allowance", async () => {
+    deps.limits = { perIpPerMinute: 100, perIpPerDay: 100, perSitePerDay: 2 };
+    expect((await send({}, { ip: "10.0.1.1" })).status).toBe(201);
+    for (let i = 0; i < 5; i++) expect((await send({}, { ip: "10.0.1.1" })).body.error).toBe("already_pending");
+    expect((await send({}, { ip: "10.0.1.2" })).status).toBe(201);
+  });
+
+  it("refuses new reviews while more than 50 wait for the owner (told plainly), and takes them again once read", async () => {
+    deps.limits = { perIpPerMinute: 1000, perIpPerDay: 1000, perSitePerDay: 1000 };
+    for (let i = 0; i < 51; i++) expect((await send({}, { ip: `10.1.${i}.1` })).status).toBe(201);
+    const full = await send({}, { ip: "10.2.0.1" });
+    expect(full.status).toBe(429);
+    expect(full.body.error).toBe("full");
+    await store.act("alice", PROJECT, 1, "approve");
+    expect((await send({}, { ip: "10.2.0.1" })).status).toBe(201);
   });
 });

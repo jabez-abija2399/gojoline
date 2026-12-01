@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "../src/App";
-import { averageOf, bakedReviews, cleanShown, EMPTY_SHOWN, initials, MAX_SHOWN, pageReviews, reviewsLd, withReviews } from "../src/lib/reviews";
+import { averageOf, bakedReviews, cleanShown, EMPTY_SHOWN, initials, MAX_SHOWN, pageReviews, withReviews } from "../src/lib/reviews";
 import { siteSchema } from "../src/lib/schema";
 import type { Lang, ReviewsSection, ReviewsShown, Site } from "../src/lib/types";
 import { sectionRegistry } from "../src/sections/registry";
@@ -37,15 +37,32 @@ describe("reviews section", () => {
     expect(schema.safeParse({ ...section, rating: 5 }).success).toBe(false);
   });
 
+  it("can't share its anchor with another section on the page (a message the AI can act on)", () => {
+    const site = cafe();
+    const t = site.pages[0]!.sections.find((s) => s.type === "testimonials")!;
+    expect(t.id).toBe("testimonials");
+    (t as { id?: string }).id = "reviews";
+    const r = siteSchema.safeParse(site);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.message).join("\n")).toContain('Page /: the testimonials and reviews sections both have the id "reviews". Give one of them another id');
+  });
+
   it("shows approved reviews, their average, replies and the trust line in English", () => {
     const html = home(cafe(shown));
     expect(html).toContain("The best macchiato on Bole Road.");
     expect(html).toContain("4.6 out of 5");
-    expect(html).toContain("12 reviews");
+    // Labelled honestly: the average of every rating, hidden reviews' too.
+    expect(html).toContain("Average of 9 ratings");
     expect(html).toContain("Reply from Bole Buna House");
     expect(html).toContain("Thank you, Abebe!");
-    expect(html).toContain("Reviews are from customers and approved by Bole Buna House.");
+    expect(html).toContain("Reviews are from customers; Bole Buna House chooses which ones show here. The average counts every rating customers gave, including reviews not shown.");
     expect(html).toContain('aria-label="5 out of 5 stars"');
+    // Each rating visible as a number too, with empty stars as outlines; the look styles the cards.
+    expect(html).toContain("4/5");
+    expect(html).toContain('<span aria-hidden="true" class="text-muted">☆</span>');
+    expect(html).toContain('class="review-list grid items-start');
+    // Short reviews keep their own height (no stretched cards).
+    expect(html).toContain('class="review flex flex-col gap-3 rounded-site');
     expect(html).toContain("30 November 2026");
     // Escaped like any text, never markup.
     expect(html).toContain("Friendly &lt;b&gt;people&lt;/b&gt;");
@@ -55,22 +72,42 @@ describe("reviews section", () => {
   it("in Amharic: its own words and the Ethiopian date", () => {
     const html = home(cafe(shown), "am");
     expect(html).toContain("ግምገማ ይጻፉ");
-    expect(html).toContain("ግምገማዎቹ ከደንበኞች የመጡ ሲሆን");
+    expect(html).toContain("ግምገማዎቹ ከደንበኞች የመጡ ናቸው");
+    expect(html).toContain("4.6 ከ5");
+    expect(html).toContain('aria-label="5 ከ5 ኮከቦች"');
     expect(html).toContain("ኅዳር 21 ቀን 2019 ዓ.ም.");
     expect(html).not.toContain("Write a review");
   });
 
-  it("with no approved reviews (or none baked, as in the preview) it invites the first one and shows no average", () => {
+  it("with no approved reviews (or none baked, as in the preview) it invites the first one in a card with the button, and shows no average", () => {
     for (const site of [cafe(), cafe(EMPTY_SHOWN)]) {
       const html = home(site);
-      expect(html).toContain("No reviews yet. Be the first to write one.");
+      expect(html).toMatch(/<div class="flex max-w-xl[^"]*border[^"]*"><p>No reviews yet\. Be the first to write one\.<\/p><button[^>]*>Write a review<\/button><\/div>/);
       expect(html).not.toContain("out of 5");
+      expect(html).not.toContain("The average counts");
     }
   });
 
   it("no average under 3 rated reviews", () => {
     const html = home(cafe({ ...shown, rated: 2, average: null }));
     expect(html).not.toContain("out of 5</span>");
+  });
+
+  it("shows the newest 6 first, the rest behind “Show all reviews” (already in the page)", () => {
+    const many: ReviewsShown = { items: Array.from({ length: 8 }, (_, i) => ({ name: `N${i}`, text: `Review number ${i}`, date: "2026-11-01" })), count: 8, rated: 0, average: null };
+    const html = home(cafe(many));
+    expect(html).toContain("Review number 5");
+    expect(html).not.toContain("Review number 6");
+    expect(html).toContain("Show all 8 reviews");
+    expect(home(cafe(shown))).not.toContain("Show all");
+  });
+
+  it("is never marked up for search engines: the page's data names the business only", async () => {
+    const { render } = await import("../src/entry-server");
+    const page = render("/");
+    expect(page?.head).toContain("application/ld+json");
+    const ld = /<script type="application\/ld\+json">([^<]*)<\/script>/.exec(page?.head ?? "")?.[1] ?? "";
+    expect(ld).not.toMatch(/review|rating/i);
   });
 });
 
@@ -85,6 +122,8 @@ describe("baked reviews", () => {
     expect(c.average).toBeNull();
     expect(cleanShown({ items: [], count: 10, rated: 3, average: 4.44 }).average).toBe(4.4);
     expect(cleanShown({ items: [], count: 10, rated: 3, average: 9 }).average).toBeNull();
+    // Hidden reviews' ratings count too: more ratings than approved reviews is fine.
+    expect(cleanShown({ items: [], count: 2, rated: 7, average: 3.1 })).toMatchObject({ count: 2, rated: 7, average: 3.1 });
     expect(cleanShown("nope")).toEqual(EMPTY_SHOWN);
     expect(bakedReviews("{not json")).toEqual(EMPTY_SHOWN);
     expect(bakedReviews(undefined)).toEqual(EMPTY_SHOWN);
@@ -105,20 +144,6 @@ describe("baked reviews", () => {
     expect(initials("  ")).toBe("?");
     expect(averageOf([5, 4])).toBeNull();
     expect(averageOf([5, 4, 4])).toBe(4.3);
-  });
-});
-
-describe("review data for search engines", () => {
-  it("marks up exactly the baked reviews, with an AggregateRating only from 3 rated ones", () => {
-    const ld = reviewsLd(shown);
-    expect(ld.aggregateRating).toEqual({ "@type": "AggregateRating", ratingValue: 4.6, bestRating: 5, worstRating: 1, ratingCount: 9, reviewCount: 12 });
-    const reviews = ld.review as Record<string, unknown>[];
-    expect(reviews).toHaveLength(3);
-    expect(reviews[0]).toEqual({ "@type": "Review", author: { "@type": "Person", name: "Abebe K." }, datePublished: "2026-11-30", reviewBody: "The best macchiato on Bole Road.", inLanguage: "en", reviewRating: { "@type": "Rating", bestRating: 5, worstRating: 1, ratingValue: 5 } });
-    // No rating: no reviewRating.
-    expect(reviews[1]).not.toHaveProperty("reviewRating");
-    expect(reviewsLd({ ...shown, rated: 2, average: null })).not.toHaveProperty("aggregateRating");
-    expect(reviewsLd(EMPTY_SHOWN)).toEqual({});
   });
 });
 

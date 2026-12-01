@@ -54,6 +54,11 @@ export class MemoryReviewStore implements ReviewStore {
     return { ok: true as const, review: this.copy(row) };
   }
 
+  async senderCheck(projectId: string, senderHash: string, senderDay: string, cap: number) {
+    const waiting = this.rows.filter((r) => r.projectId === projectId && r.status === "pending");
+    return { pendingToday: waiting.some((r) => r.senderHash === senderHash && r.senderDay === senderDay), waiting: Math.min(waiting.length, Math.max(1, cap)) };
+  }
+
   async list(ownerId: string, projectId: string, opts: { statuses?: readonly ReviewStatus[]; limit?: number } = {}) {
     if (!(await this.owns(ownerId, projectId))) return [];
     return this.rows
@@ -100,9 +105,11 @@ export class MemoryReviewStore implements ReviewStore {
   }
 
   async approved(ownerId: string, projectId: string, limit: number) {
-    const all = (await this.owns(ownerId, projectId)) ? this.rows.filter((r) => r.projectId === projectId && r.status === "approved") : [];
+    const mine = (await this.owns(ownerId, projectId)) ? this.rows.filter((r) => r.projectId === projectId) : [];
+    const all = mine.filter((r) => r.status === "approved");
     const newest = [...all].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.seq - a.seq);
-    const ratings = all.flatMap((r) => (r.rating ? [r.rating] : []));
+    // The average counts hidden reviews' ratings too, so hiding a bad review never lifts it.
+    const ratings = mine.flatMap((r) => ((r.status === "approved" || r.status === "hidden") && r.rating ? [r.rating] : []));
     return {
       items: newest.slice(0, Math.max(0, limit)).map((r) => ({ name: r.name, initialsOnly: r.initialsOnly, rating: r.rating, text: r.text, lang: r.lang, reply: r.reply, createdAt: r.createdAt })),
       count: all.length,

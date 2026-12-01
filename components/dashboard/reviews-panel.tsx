@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, EyeOff, Star } from "lucide-react";
+import { Check, EyeOff, Loader2, Mail, Phone, Star } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 import { format } from "@/lib/i18n/format";
+import { phoneLinks } from "@/lib/dashboard/phone";
 import type { OwnerReviewJson, OwnerReviewList } from "@/lib/reviews/owner";
+import type { TakeOffResult } from "@/lib/reviews/republish";
 import { postDates } from "@/templates/site/src/lib/posts";
 import { MAX_REPLY } from "@/templates/site/src/lib/reviews";
 import { Confirm } from "./dialog";
@@ -15,29 +17,37 @@ type T = Messages["dashboard"]["reviews"];
 type TP = Pick<Messages["dashboard"], "publishNow" | "publishing" | "publishedNow" | "publishFailed" | "publishPaused">;
 type View = keyof T["views"];
 type Action = OwnerReviewJson["actions"][number];
+/** What happened to one review, shown inside its own item (on screen where the owner acted). */
+type Note = { number: string; text: string; alert?: boolean; progress?: boolean; publish?: boolean };
 
 const VIEWS: View[] = ["all", "pending", "approved", "hidden"];
 const chip = "inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium transition-colors lg:min-h-9";
 const button = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold aria-disabled:opacity-60";
+const outline = `${button} border border-line bg-white font-medium text-ink hover:bg-sunken`;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
  * Reviews customers wrote on the live site, waiting ones first: each with its stars, words, name
- * (and how the site shows it), the private contact, Approve / Hide / Delete (delete asks first) and
- * a short reply. What the owner approves or hides changes on the site at the next publish, offered
- * right here. Rendered only once the site has a review, with its first page from the server.
+ * (and how the site shows it), the private contact (call or email in one tap), Approve / Hide /
+ * Delete (delete asks first) and a short reply. What happened shows inside the review itself, with
+ * Publish now after an approval; hiding or deleting a review that is on the live site takes it off
+ * at once (the server publishes the live version again) and says how that went. Rendered only
+ * once the site has a review, with its first page from the server.
  */
-export function ReviewsPanel({ t, tp, locale, projectId, initial, live }: { t: T; tp: TP; locale: Locale; projectId: string; initial: OwnerReviewList; live: boolean }) {
+export function ReviewsPanel({ t, tp, errors, locale, projectId, initial, live }: { t: T; tp: TP; errors?: Record<string, string>; locale: Locale; projectId: string; initial: OwnerReviewList; live: boolean }) {
   const [view, setView] = useState<View>("all");
+  // The view the list on screen belongs to (kept while another one loads).
+  const [shownView, setShownView] = useState<View>("all");
   const [list, setList] = useState(initial.reviews);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<{ text: string; alert?: boolean } | null>(null);
-  // Approving or hiding changes the site at the next publish: offered once something changed.
-  const [changed, setChanged] = useState(false);
+  const [note, setNote] = useState<Note | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const first = useRef(true);
+  const listRef = useRef<HTMLUListElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (first.current) {
@@ -52,6 +62,8 @@ export function ReviewsPanel({ t, tp, locale, projectId, initial, live }: { t: T
         if (cancelled) return;
         setError(false);
         setList(d.reviews);
+        setShownView(view);
+        setNote(null);
       })
       .catch(() => !cancelled && setError(true))
       .finally(() => !cancelled && setLoading(false));
@@ -60,30 +72,47 @@ export function ReviewsPanel({ t, tp, locale, projectId, initial, live }: { t: T
     };
   }, [projectId, view, attempt]);
 
-  async function send(number: string, body: { action: Action } | { reply: string }): Promise<{ ok: true; review: OwnerReviewJson } | { ok: false; error: string }> {
-    const res = await fetch(`/api/projects/${projectId}/reviews/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-    const data = res ? ((await res.json().catch(() => ({}))) as { review?: OwnerReviewJson; error?: string }) : {};
-    return res?.ok && data.review ? { ok: true, review: data.review } : { ok: false, error: data.error ?? "failed" };
+  /** Focus after an action: the review's first button left, else its note; after a delete the next review, else the heading. */
+  function focusAfter(number: string, deleted: boolean) {
+    setTimeout(() => {
+      const items = [...(listRef.current?.querySelectorAll<HTMLElement>(":scope > li[data-number]") ?? [])];
+      const at = items.findIndex((li) => li.dataset.number === number);
+      if (!deleted) {
+        const item = items[at];
+        return (item?.querySelector<HTMLElement>("[data-actions] button:not([aria-disabled])") ?? item?.querySelector<HTMLElement>("[data-note]"))?.focus();
+      }
+      const next = items.slice(at + 1).find((li) => li.dataset.status !== "deleted") ?? items.slice(0, Math.max(at, 0)).reverse().find((li) => li.dataset.status !== "deleted");
+      (next?.querySelector<HTMLElement>("[data-actions] button") ?? headingRef.current)?.focus();
+    }, 60);
   }
 
-  function replace(review: OwnerReviewJson) {
-    // A deleted review leaves the list; others stay where they are, with their new status.
-    setList((l) => (review.status === "deleted" ? l.filter((x) => x.number !== review.number) : l.map((x) => (x.number === review.number ? review : x))));
+  async function send(number: string, body: { action: Action } | { reply: string }): Promise<{ ok: true; review: OwnerReviewJson; site?: TakeOffResult } | { ok: false; error: string }> {
+    const res = await fetch(`/api/projects/${projectId}/reviews/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    const data = res ? ((await res.json().catch(() => ({}))) as { review?: OwnerReviewJson; error?: string; site?: TakeOffResult }) : {};
+    return res?.ok && data.review ? { ok: true, review: data.review, site: data.site } : { ok: false, error: data.error ?? "failed" };
   }
+
+  // A deleted review stays as a short line with its note until the list is loaded again.
+  const replace = (review: OwnerReviewJson) => setList((l) => l.map((x) => (x.number === review.number ? review : x)));
 
   async function act(number: string, action: Action) {
     if (busy) return;
+    const before = list.find((x) => x.number === number);
+    // An approved review hidden or deleted leaves the live site now: say so while it happens.
     setBusy(number);
-    setNote(null);
+    setNote(live && before?.status === "approved" && action !== "approve" ?{ number, text: format(t.removing[action], { number }), progress: true } : null);
     const r = await send(number, { action });
     setBusy(null);
     setDeleting(null);
     if (r.ok) {
       replace(r.review);
-      setNote({ text: format(t.saved[action], { number }) });
-      if (action !== "delete") setChanged(true);
-    } else setNote({ text: r.error === "content" ? t.content : r.error === "wrong_status" ? t.changed : t.failed, alert: true });
-    if (!r.ok && r.error === "wrong_status") setAttempt((a) => a + 1);
+      const text = r.site === "done" ? format(t.removed, { number }) : r.site === "failed" ? format(t.removeFailed, { number }) : format(t.saved[action], { number });
+      setNote({ number, text, alert: r.site === "failed", publish: (action === "approve" && live) || r.site === "failed" });
+    } else {
+      setNote({ number, text: r.error === "content" ? t.content : r.error === "wrong_status" ? t.changed : t.failed, alert: true });
+      if (r.error === "wrong_status") setAttempt((a) => a + 1);
+    }
+    focusAfter(number, r.ok && r.review.status === "deleted");
   }
 
   async function saveReply(number: string, reply: string) {
@@ -93,20 +122,31 @@ export function ReviewsPanel({ t, tp, locale, projectId, initial, live }: { t: T
     const r = await send(number, { reply });
     setBusy(null);
     if (!r.ok) {
-      setNote({ text: r.error === "content" ? t.replyContent : t.failed, alert: true });
+      setNote({ number, text: r.error === "content" ? t.replyContent : t.failed, alert: true });
       return false;
     }
     replace(r.review);
-    setNote({ text: format(reply.trim() ? t.replySaved : t.replyRemoved, { number }) });
-    if (r.review.status === "approved") setChanged(true);
+    setNote({ number, text: format(reply.trim() ? t.replySaved : t.replyRemoved, { number }), publish: r.review.status === "approved" && live });
+    focusAfter(number, false);
     return true;
   }
 
   const dates = (d: string) => postDates(d, locale)[0];
+  const visible = list.filter((r) => r.status !== "deleted" || note?.number === r.number);
+
+  const noteView = (n: Note) => (
+    <div className="flex flex-col gap-3 rounded-xl border border-line bg-paper p-3">
+      <p data-note tabIndex={-1} className={`flex items-center gap-2 ${n.alert ? "font-semibold text-danger" : ""}`}>
+        {n.progress && <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />}
+        {n.text}
+      </p>
+      {n.publish && (live ? <PublishNow t={tp} projectId={projectId} errors={errors} /> : <p className="text-sm text-ink-muted">{t.notLive}</p>)}
+    </div>
+  );
 
   return (
     <section aria-labelledby="dash-reviews-title" aria-busy={loading || undefined} className="flex flex-col gap-4 rounded-2xl border border-line bg-white p-4 sm:p-6">
-      <h2 id="dash-reviews-title" className="text-base font-semibold">{t.title}</h2>
+      <h2 id="dash-reviews-title" ref={headingRef} tabIndex={-1} className="text-base font-semibold focus:outline-none">{t.title}</h2>
       <p className="text-ink-muted">{t.intro}</p>
       <div role="group" aria-label={t.viewLabel} className="chips-scroll -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         {VIEWS.map((v) => (
@@ -115,69 +155,75 @@ export function ReviewsPanel({ t, tp, locale, projectId, initial, live }: { t: T
           </button>
         ))}
       </div>
-      <div role={note?.alert ? "alert" : "status"} className={note ? "flex flex-col gap-3 rounded-xl border border-line p-3" : "sr-only"}>
-        {note && <p className={note.alert ? "text-danger" : ""}>{note.text}</p>}
-        {note && !note.alert && changed && (live ? <PublishNow t={tp} projectId={projectId} /> : <p className="text-sm text-ink-muted">{t.notLive}</p>)}
-      </div>
+      {/* Fixed live regions (never re-rendered with another role): what happened is read out; it shows inside the review. */}
+      <p aria-live="polite" className="sr-only">{note && !note.alert ? note.text : ""}</p>
+      <p aria-live="assertive" className="sr-only">{note?.alert ? note.text : ""}</p>
       {error ? (
-        <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line p-4">
-          <p>{t.loadFailed}</p>
-          <button type="button" onClick={() => setAttempt((a) => a + 1)} className={`${button} border border-line font-medium`}>{t.retry}</button>
+        <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line p-4">
+          <p className="font-semibold">{t.loadFailed}</p>
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className={outline}>{t.retry}</button>
         </div>
-      ) : list.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line p-4 text-ink-muted">{t.emptyViews[view]}</p>
+      ) : visible.length === 0 ? (
+        <p className={`rounded-xl border border-dashed border-line p-4 text-ink-muted ${loading ? "opacity-60" : ""}`}>{t.emptyViews[shownView]}</p>
       ) : (
-        <ul className={`flex flex-col divide-y divide-line transition-opacity ${loading ? "opacity-60" : ""}`}>
-          {list.map((r) => (
-            <li key={r.number} className={`flex flex-col gap-2 py-3 ${r.status === "pending" ? "border-s-4 border-s-coral ps-3" : ""}`} aria-labelledby={`review-${r.number}-head`}>
-              <div id={`review-${r.number}-head`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-semibold tabular-nums">{r.number}</span>
-                <Badge status={r.status} t={t} />
-                {r.rating ? (
-                  <span role="img" aria-label={format(t.stars, { n: r.rating })} className="inline-flex text-ink">
-                    {Array.from({ length: 5 }, (_, i) => (
-                      <Star key={i} aria-hidden="true" className={`size-4 ${i < r.rating! ? "fill-current" : "opacity-30"}`} />
-                    ))}
-                  </span>
-                ) : (
-                  <span className="text-sm text-ink-muted">{t.noRating}</span>
-                )}
-                <time dateTime={r.date} className="text-sm text-ink-muted">{dates(r.date)}</time>
-              </div>
-              <p lang={r.lang ?? undefined} className="whitespace-pre-line [overflow-wrap:anywhere]">{r.text}</p>
-              <p className="text-sm">
-                <span className="font-semibold [overflow-wrap:anywhere]">{r.name}</span>
-                {r.shownName && r.shownName !== r.name && <span className="text-ink-muted"> · {format(t.shownAs, { name: r.shownName })}</span>}
-              </p>
-              {r.contact && <p className="text-sm [overflow-wrap:anywhere]"><span className="text-ink-muted">{t.contact}: </span>{r.contact}</p>}
-              {r.reply && (
-                <div className="border-s-2 border-line ps-3 text-sm">
-                  <p className="font-semibold">{t.yourReply}</p>
-                  <p className="whitespace-pre-line text-ink-muted [overflow-wrap:anywhere]">{r.reply}</p>
+        <ul ref={listRef} className={`flex flex-col divide-y divide-line transition-opacity ${loading ? "opacity-60" : ""}`}>
+          {visible.map((r) =>
+            r.status === "deleted" ? (
+              <li key={r.number} data-number={r.number} data-status="deleted" className="py-3">
+                {note?.number === r.number && noteView(note)}
+              </li>
+            ) : (
+              <li key={r.number} data-number={r.number} data-status={r.status} className={`flex flex-col gap-2 py-3 ${r.status === "pending" ? "border-s-4 border-s-coral ps-3" : ""}`} aria-labelledby={`review-${r.number}-head`}>
+                <div id={`review-${r.number}-head`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-semibold tabular-nums">{r.number}</span>
+                  <Badge status={r.status} t={t} />
+                  {r.rating ? (
+                    <span role="img" aria-label={format(t.stars, { n: r.rating })} className="inline-flex text-ink">
+                      {Array.from({ length: 5 }, (_, i) => (
+                        <Star key={i} aria-hidden="true" className={`size-4 ${i < r.rating! ? "fill-current" : "opacity-30"}`} />
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="text-sm text-ink-muted">{t.noRating}</span>
+                  )}
+                  <time dateTime={r.date} className="text-sm text-ink-muted">{dates(r.date)}</time>
                 </div>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
-                {r.actions.includes("approve") && (
-                  <button type="button" onClick={() => void act(r.number, "approve")} aria-disabled={busy !== null || undefined} aria-label={format(t.actionFor, { action: t.actions.approve, number: r.number })} className={`${button} bg-ink text-white hover:bg-ink-hover`}>
-                    <Check aria-hidden="true" className="size-4" />
-                    {t.actions.approve}
-                  </button>
+                <p lang={r.lang ?? undefined} className="whitespace-pre-line [overflow-wrap:anywhere]">{r.text}</p>
+                <p className="text-sm">
+                  <span className="font-semibold [overflow-wrap:anywhere]">{r.name}</span>
+                  {r.shownName && r.shownName !== r.name && <span className="text-ink-muted"> · {format(t.shownAs, { name: r.shownName })}</span>}
+                </p>
+                {r.contact && <Contact t={t} contact={r.contact} />}
+                {r.reply && (
+                  <div className="border-s-2 border-line ps-3 text-sm">
+                    <p className="font-semibold">{t.yourReply}</p>
+                    <p className="whitespace-pre-line text-ink-muted [overflow-wrap:anywhere]">{r.reply}</p>
+                  </div>
                 )}
-                {r.actions.includes("hide") && (
-                  <button type="button" onClick={() => void act(r.number, "hide")} aria-disabled={busy !== null || undefined} aria-label={format(t.actionFor, { action: t.actions.hide, number: r.number })} className={`${button} border border-line bg-white font-medium text-ink hover:bg-sunken`}>
-                    <EyeOff aria-hidden="true" className="size-4" />
-                    {t.actions.hide}
-                  </button>
-                )}
-                <ReplyEditor t={t} review={r} busy={busy !== null} onSave={(reply) => saveReply(r.number, reply)} />
-                {r.actions.includes("delete") && (
-                  <button type="button" onClick={() => setDeleting(r.number)} aria-label={format(t.actionFor, { action: t.actions.delete, number: r.number })} className={`${button} font-medium text-danger underline underline-offset-4 sm:ms-auto`}>
-                    {t.actions.delete}
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
+                <div data-actions className="flex flex-wrap items-center gap-2">
+                  {r.actions.includes("approve") && (
+                    <button type="button" onClick={() => void act(r.number, "approve")} aria-disabled={busy !== null || undefined} aria-label={format(t.actionFor, { action: t.actions.approve, number: r.number })} className={`${button} bg-ink text-white hover:bg-ink-hover`}>
+                      <Check aria-hidden="true" className="size-4" />
+                      {t.actions.approve}
+                    </button>
+                  )}
+                  {r.actions.includes("hide") && (
+                    <button type="button" onClick={() => void act(r.number, "hide")} aria-disabled={busy !== null || undefined} aria-label={format(t.actionFor, { action: t.actions.hide, number: r.number })} className={outline}>
+                      <EyeOff aria-hidden="true" className="size-4" />
+                      {t.actions.hide}
+                    </button>
+                  )}
+                  <ReplyEditor t={t} review={r} busy={busy !== null} onSave={(reply) => saveReply(r.number, reply)} />
+                  {r.actions.includes("delete") && (
+                    <button type="button" onClick={() => setDeleting(r.number)} aria-disabled={busy !== null || undefined} aria-label={format(t.actionFor, { action: t.actions.delete, number: r.number })} className={`${button} font-medium text-danger underline underline-offset-4 sm:ms-auto`}>
+                      {t.actions.delete}
+                    </button>
+                  )}
+                </div>
+                {note?.number === r.number && noteView(note)}
+              </li>
+            ),
+          )}
         </ul>
       )}
       <p className="text-sm text-ink-muted">{t.publishHint}</p>
@@ -198,6 +244,32 @@ export function ReviewsPanel({ t, tp, locale, projectId, initial, live }: { t: T
   );
 }
 
+/** The private contact, with a one-tap call or email (as orders and bookings). */
+function Contact({ t, contact }: { t: T; contact: string }) {
+  const phone = phoneLinks(contact);
+  const email = !phone && EMAIL.test(contact) ? `mailto:${contact}` : null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      <p className="[overflow-wrap:anywhere]">
+        <span className="text-ink-muted">{t.contact}: </span>
+        {contact}
+      </p>
+      {phone && (
+        <a href={phone.tel} className={outline}>
+          <Phone aria-hidden="true" className="size-4" />
+          {t.call}
+        </a>
+      )}
+      {email && (
+        <a href={email} className={outline}>
+          <Mail aria-hidden="true" className="size-4" />
+          {t.email}
+        </a>
+      )}
+    </div>
+  );
+}
+
 /** The owner's short public reply under a review: opens in place, saves through the content checks. */
 function ReplyEditor({ t, review, busy, onSave }: { t: T; review: OwnerReviewJson; busy: boolean; onSave: (reply: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
@@ -205,7 +277,7 @@ function ReplyEditor({ t, review, busy, onSave }: { t: T; review: OwnerReviewJso
   const id = `review-${review.number}-reply`;
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} aria-controls={id} className={`${button} border border-line bg-white font-medium text-ink hover:bg-sunken`}>
+      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} aria-controls={id} className={outline}>
         {t.reply}
         <span className="sr-only"> {review.number}</span>
       </button>
@@ -219,7 +291,7 @@ function ReplyEditor({ t, review, busy, onSave }: { t: T; review: OwnerReviewJso
       <div className="flex flex-wrap gap-2">
         <button type="button" aria-disabled={busy || undefined} onClick={() => void onSave(value).then((ok) => ok && setOpen(false))} className={`${button} bg-ink text-white hover:bg-ink-hover`}>{t.replySave}</button>
         {review.reply && (
-          <button type="button" aria-disabled={busy || undefined} onClick={() => void onSave("").then((ok) => ok && (setValue(""), setOpen(false)))} className={`${button} border border-line bg-white font-medium text-ink hover:bg-sunken`}>{t.replyRemove}</button>
+          <button type="button" aria-disabled={busy || undefined} onClick={() => void onSave("").then((ok) => ok && (setValue(""), setOpen(false)))} className={outline}>{t.replyRemove}</button>
         )}
         <button type="button" onClick={() => setOpen(false)} className={`${button} font-medium text-ink underline underline-offset-4`}>{t.close}</button>
       </div>

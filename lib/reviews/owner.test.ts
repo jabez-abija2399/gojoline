@@ -65,4 +65,53 @@ describe("the owner's reviews", () => {
     for (const bad of [null, {}, { action: "publish" }, { action: "approve", reply: "x" }, { reply: 5 }]) expect((await ownerAct(deps(), "alice", "p1", 1, bad)).status, JSON.stringify(bad)).toBe(400);
     expect((await store.get("alice", "p1", 1))?.status).toBe("pending");
   });
+
+  it("refuses replies written like page markup", async () => {
+    await send();
+    expect(await ownerAct(deps(), "alice", "p1", 1, { reply: "Thanks itemprop=review" })).toEqual({ status: 422, body: { error: "content" } });
+  });
+});
+
+describe("taking an approved review off the live site", () => {
+  let takeOffs: string[];
+  let audits: { action: string; data?: Record<string, unknown> }[];
+  const withTakeOff = (result: "done" | "failed" | "not_live" = "done") => ({
+    ...deps(),
+    takeOff: async (ownerId: string, projectId: string) => (takeOffs.push(`${ownerId}:${projectId}`), result),
+    audit: async (e: { action: string; data?: Record<string, unknown> }) => void audits.push(e),
+  });
+  beforeEach(() => {
+    takeOffs = [];
+    audits = [];
+  });
+
+  it("hiding or deleting an approved review publishes the live version again without it, and says how it went", async () => {
+    await send();
+    await send();
+    await store.act("alice", "p1", 1, "approve");
+    await store.act("alice", "p1", 2, "approve");
+    const hidden = await ownerAct(withTakeOff(), "alice", "p1", 1, { action: "hide" });
+    expect(hidden.body.site).toBe("done");
+    const deleted = await ownerAct(withTakeOff("failed"), "alice", "p1", 2, { action: "delete" });
+    expect(deleted.body.site).toBe("failed");
+    expect(takeOffs).toEqual(["alice:p1", "alice:p1"]);
+  });
+
+  it("not for reviews that weren't on the site (waiting or hidden), nor for approving", async () => {
+    await send();
+    await send();
+    await store.act("alice", "p1", 2, "approve");
+    await store.act("alice", "p1", 2, "hide");
+    expect((await ownerAct(withTakeOff(), "alice", "p1", 1, { action: "hide" })).body.site).toBeUndefined();
+    expect((await ownerAct(withTakeOff(), "alice", "p1", 2, { action: "delete" })).body.site).toBeUndefined();
+    await send();
+    expect((await ownerAct(withTakeOff(), "alice", "p1", 3, { action: "approve" })).body.site).toBeUndefined();
+    expect(takeOffs).toEqual([]);
+  });
+
+  it("every delete is recorded (who, which review, its rating and status), without the words or the contact", async () => {
+    await send({ rating: 1 });
+    await ownerAct(withTakeOff(), "alice", "p1", 1, { action: "delete" });
+    expect(audits).toEqual([{ actorId: "alice", action: "review.deleted", targetType: "project", targetId: "p1", data: { number: "R-1", rating: 1, was: "pending" } }]);
+  });
 });

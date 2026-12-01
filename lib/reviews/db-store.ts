@@ -78,6 +78,16 @@ export class DbReviewStore implements ReviewStore {
     return row ? { ok: true as const, review: toReview(row) } : { ok: false as const, reason: "pending" as const };
   }
 
+  async senderCheck(projectId: string, senderHash: string, senderDay: string, cap: number) {
+    const r = rowsOf(
+      await this.db.execute(sql`
+        select
+          exists(select 1 from reviews where project_id = ${projectId} and status = 'pending' and sender_hash = ${senderHash} and sender_day = ${senderDay}::date) as "pendingToday",
+          (select count(*)::int from (select 1 from reviews where project_id = ${projectId} and status = 'pending' limit ${Math.max(1, cap)}) w) as waiting`),
+    )[0];
+    return { pendingToday: r?.pendingToday === true || r?.pendingToday === "t", waiting: Number(r?.waiting ?? 0) };
+  }
+
   async list(ownerId: string, projectId: string, opts: { statuses?: readonly ReviewStatus[]; limit?: number } = {}) {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
     const statuses = opts.statuses?.length ? sql` and status in (${inList(opts.statuses)})` : sql` and status <> 'deleted'`;
@@ -127,7 +137,8 @@ export class DbReviewStore implements ReviewStore {
   async approved(ownerId: string, projectId: string, limit: number): Promise<ApprovedReviews> {
     const [items, stats] = await Promise.all([
       this.db.execute(sql`select name, initials_only as "initialsOnly", rating, text, lang, reply, created_at as "createdAt" from reviews where ${this.owned(ownerId, projectId)} and status = 'approved' order by created_at desc, seq desc limit ${Math.max(0, limit)}`),
-      this.db.execute(sql`select count(*)::int as count, count(rating)::int as rated, avg(rating)::float8 as mean from reviews where ${this.owned(ownerId, projectId)} and status = 'approved'`),
+      // The average counts hidden reviews' ratings too, so hiding a bad review never lifts it.
+      this.db.execute(sql`select count(*) filter (where status = 'approved')::int as count, count(rating)::int as rated, avg(rating)::float8 as mean from reviews where ${this.owned(ownerId, projectId)} and status in ('approved', 'hidden')`),
     ]);
     const s = rowsOf(stats)[0] ?? {};
     return {

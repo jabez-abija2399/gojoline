@@ -2,7 +2,9 @@ import type { PublicSite } from "@/lib/cloud/types";
 import type { ProjectStore } from "@/lib/projects/types";
 import type { RateLimiter } from "@/lib/rate-limit";
 import { formatReviewNumber, parseReviewNumber } from "@/lib/reviews/status";
+import type { TakeOffResult } from "@/lib/reviews/republish";
 import type { Review, ReviewStore } from "@/lib/reviews/types";
+import { initials } from "@/templates/site/src/lib/reviews";
 import { escapeHtml, type TelegramClient } from "./client";
 import { botText, fill } from "./messages";
 import { reviewBotText } from "./review-messages";
@@ -16,10 +18,15 @@ const cut = (v: string, n: number) => {
 };
 const stars = (n: number | null) => (n ? `${"★".repeat(n)}${"☆".repeat(5 - n)} (${n}/5)` : "—");
 
-/** The review as the owner reads it in Telegram (the private contact included: the chat is the owner's). */
+/**
+ * The review as the owner reads it in Telegram (the private contact included: the chat is the
+ * owner's). The customer's words are labelled and quoted, so they can never pass for the bot's own.
+ */
 export function reviewSummary(r: Review, lang: Lang): string {
   const t = reviewBotText[lang];
-  const out = [`${t.name}: ${cut(r.name ?? "—", 60)}`, `${t.rating}: ${stars(r.rating)}`, cut(r.text ?? "", 600)];
+  const out = [`${t.name}: ${cut(r.name ?? "—", 60)}`];
+  if (r.initialsOnly && r.name) out.push(fill(t.shownAs, { name: cut(initials(r.name), 20) }));
+  out.push(`${t.rating}: ${stars(r.rating)}`, `${t.review}:`, `<blockquote>${cut(r.text ?? "", 600)}</blockquote>`);
   if (r.contact) out.push(`${t.contact}: ${cut(r.contact, 120)}`);
   return out.join("\n");
 }
@@ -55,7 +62,15 @@ const ACTIONS = { approve: "approve", ok: "approve", hide: "hide" } as const;
  * checks as the dashboard; the review shows on the site after the next publish.
  */
 export async function reviewCommand(
-  deps: { reviews: ReviewStore; limiter: RateLimiter; checkText: (texts: string[], ctx: { userId: string; projectId: string }) => Promise<{ ok: boolean }> },
+  deps: {
+    reviews: ReviewStore;
+    limiter: RateLimiter;
+    checkText: (texts: string[], ctx: { userId: string; projectId: string }) => Promise<{ ok: boolean }>;
+    /** Publishes the live version again without a hidden approved review (lib/reviews/republish.ts). */
+    takeOff?: (ownerId: string, projectId: string) => Promise<TakeOffResult>;
+    /** A second message, sent once it is known (how that publish went). */
+    followUp?: (message: Promise<string>) => void;
+  },
   owner: { userId: string; locale: Lang },
   sites: { active: { id: string; name: string }; all: { id: string; name: string }[] },
   command: "reviews" | "review",
@@ -90,6 +105,12 @@ export async function reviewCommand(
   if (!(await deps.limiter.hit(`reviews:o:${owner.userId}`, 300, 3_600_000)).allowed) return botText[lang].tooMany;
   if (action === "approve" && !(await deps.checkText([got.name ?? "", got.text ?? "", got.reply ?? ""], { userId: owner.userId, projectId })).ok) return fill(t.content, { number });
   const r = await deps.reviews.act(owner.userId, projectId, seq, action);
+  // An approved review hidden: it leaves the live site now (the answer says so; a second message says how it went).
+  if (r.ok && got.status === "approved" && action === "hide" && deps.takeOff && deps.followUp) {
+    const going = deps.takeOff(owner.userId, projectId);
+    deps.followUp(going.then((res) => fill(t.takeOff[res], { number, site: siteName })));
+    return fill(t.hideLive, { number, site: siteName });
+  }
   if (r.ok) return fill(t.done[action], { number, site: siteName });
   if (r.error === "not_found") return fill(t.notFound, { number });
   return fill(t.wrongStatus, { number, site: siteName, status: r.status ? t.status[r.status] : "—" });

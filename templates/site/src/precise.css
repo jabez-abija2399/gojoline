@@ -253,11 +253,11 @@
   background: var(--site-background);
   color: var(--site-text);
 }
-[data-style="precise"] .testimonial {
+[data-style="precise"] :is(.testimonial, .review) {
   border: 1px solid var(--site-line);
   background: var(--site-surface);
 }
-[data-style="precise"] .testimonial figcaption > :last-child {
+[data-style="precise"] :is(.testimonial, .review) figcaption > :last-child {
   color: var(--site-muted);
   opacity: 1;
 }

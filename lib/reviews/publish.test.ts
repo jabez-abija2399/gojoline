@@ -6,8 +6,7 @@ import { MemorySandboxProvider } from "@/lib/providers/sandbox/memory";
 import type { SandboxProvider } from "@/lib/providers/sandbox/types";
 import { publishSite, type PublishDeps } from "@/lib/publish/service";
 import { MemorySiteStore } from "@/lib/sites/memory-store";
-import { bakedReviews, reviewsLd } from "@/templates/site/src/lib/reviews";
-import type { ReviewsShown } from "@/templates/site/src/lib/types";
+import { bakedReviews } from "@/templates/site/src/lib/reviews";
 import { bakeReviews } from "./bake";
 import { reviewMarkupIssues } from "./markup";
 import { MemoryReviewStore } from "./memory-store";
@@ -56,7 +55,8 @@ async function review(projectId: string, text: string, approve: boolean, rating:
   if (r.ok && approve) await reviews.act("alice", projectId, r.review.seq, "approve");
 }
 
-const ld = (data: unknown) => `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify(data)}</script></head><body></body></html>`;
+const ldBlock = (data: unknown) => `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+const ld = (data: unknown) => `<!doctype html><html><head>${ldBlock(data)}</head><body></body></html>`;
 
 describe("publishing a site with customer reviews", () => {
   it("bakes exactly the approved reviews into the build (never pending or hidden ones, never a contact)", async () => {
@@ -87,52 +87,77 @@ describe("publishing a site with customer reviews", () => {
     expect(envs[0]!.VITE_REVIEWS).toBeUndefined();
   });
 
-  it("refuses a build that marks up reviews nobody approved (e.g. testimonials as Review JSON-LD)", async () => {
+  it("refuses a build with any review or rating markup (e.g. testimonials as Review JSON-LD), saying where", async () => {
     const id = await site([testimonials]);
-    extraPage = ld({ "@context": "https://schema.org", "@type": "LocalBusiness", name: "Selam", review: [{ "@type": "Review", author: { "@type": "Person", name: "Owner's friend" }, reviewBody: "Best coffee in town", reviewRating: { "@type": "Rating", ratingValue: 5 } }], aggregateRating: { "@type": "AggregateRating", ratingValue: 4.9, reviewCount: 312 } });
+    extraPage = ld({ "@context": "https://schema.org", "@type": "LocalBusiness", name: "Selam", review: [{ "@type": "Review", reviewBody: "Best coffee in town" }] });
     const r = await publishSite(deps, alice, id, "selam");
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.error).toBe("blocked");
-    expect(!r.ok && r.issues?.map((i) => i.rule)).toEqual(["review-markup", "review-markup"]);
+    expect(!r.ok && r.error).toBe("review_markup");
+    expect(!r.ok && r.issues?.map((i) => [i.rule, i.page])).toEqual([["review-markup", "/more"]]);
   });
 
-  it("publishes a build whose review markup is exactly the approved reviews", async () => {
+  it("bakes approved reviews, and the average counts the ratings of hidden reviews too (not deleted or waiting ones)", async () => {
     const id = await site([reviewsSection]);
-    for (const t of ["One", "Two", "Three"]) await review(id, t, true, 4);
-    const shown = await bakeReviews(reviews, "alice", id);
-    extraPage = ld({ "@context": "https://schema.org", "@type": "LocalBusiness", name: "Selam", ...reviewsLd(shown) });
+    for (const [t, rating] of [["One", 5], ["Two", 5], ["Three", 5], ["Four", 1]] as const) await review(id, t, true, rating);
+    await reviews.act("alice", id, 4, "hide");
+    await review(id, "Deleted", true, 1);
+    await reviews.act("alice", id, 5, "delete");
+    await review(id, "Waiting", false, 1);
     expect((await publishSite(deps, alice, id, "selam")).ok).toBe(true);
-    // One review more than approved: refused.
-    extraPage = ld({ "@type": "LocalBusiness", ...reviewsLd({ ...shown, items: [...shown.items, { name: "Fake", text: "Fake praise", date: "2026-12-01", rating: 5 }] }) });
-    expect((await publishSite(deps, alice, id, "selam")).ok).toBe(false);
+    const baked = bakedReviews(envs[0]!.VITE_REVIEWS);
+    expect(baked.items.map((i) => i.text)).toEqual(["Three", "Two", "One"]);
+    // Hiding the 1-star review doesn't lift the average: 5, 5, 5 and 1.
+    expect([baked.count, baked.rated, baked.average]).toEqual([3, 4, 4]);
   });
 });
 
-describe("review markup check", () => {
-  const shown: ReviewsShown = { items: [{ name: "Abebe", rating: 5, text: "Great", date: "2026-12-01" }], count: 3, rated: 3, average: 4.7 };
-  const page = (html: string) => [{ path: "index.html", data: Buffer.from(html) }];
+describe("review markup check (fails closed)", () => {
+  const page = (html: string, path = "index.html") => [{ path, data: Buffer.from(html) }];
+  const doc = (head: string, body = "") => `<!doctype html><html><head>${head}</head><body>${body}</body></html>`;
+  const issues = (html: string) => reviewMarkupIssues(page(html));
 
-  it("accepts exactly the baked reviews and average, in any key order", () => {
-    const data = reviewsLd(shown);
-    const reordered = { aggregateRating: data.aggregateRating, "@type": "LocalBusiness", review: (data.review as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).reverse())) };
-    expect(reviewMarkupIssues(page(ld(reordered)), shown)).toEqual([]);
-    expect(reviewMarkupIssues(page(ld({ "@type": "LocalBusiness", name: "No reviews" })), null)).toEqual([]);
+  it("accepts the template's own head, plain business data and review words as text", () => {
+    const hydration = `<script type="application/json" id="site-data">{"pages":[{"sections":[{"type":"reviews","shown":{"items":[{"rating":5,"text":"typeof='Review' itemprop=review"}]}}]}]}</script>`;
+    const head = `<meta property="og:title" content="Selam"><meta property="og:locale:alternate" content="am_ET"><meta name="twitter:card" content="summary">${hydration}${ldBlock({ "@context": "https://schema.org", "@type": "LocalBusiness", name: "Selam", telephone: "+251911223344" })}`;
+    expect(issues(doc(head))).toEqual([]);
+    // Review words in the page (escaped by React) are text, not markup: one review can't block every publish.
+    expect(issues(doc("", `<section id="reviews"><blockquote>typeof=&#x27;Review&#x27; itemprop=&quot;review&quot; &lt;div itemscope&gt;</blockquote></section>`))).toEqual([]);
+    expect(issues(doc("", "<!-- <div itemprop=review> -->"))).toEqual([]);
   });
 
-  it("refuses a changed rating or text, a made-up average, a stray rating, microdata and unreadable review data", () => {
-    const data = reviewsLd(shown);
-    const review = (data.review as Record<string, unknown>[])[0]!;
+  it("refuses every way around it the security review listed", () => {
     const cases = [
-      ld({ review: [{ ...review, reviewRating: { "@type": "Rating", bestRating: 5, worstRating: 1, ratingValue: 4 } }] }),
-      ld({ review: [{ ...review, reviewBody: "Great!!!" }] }),
-      ld({ aggregateRating: { ...(data.aggregateRating as object), ratingValue: 5 } }),
-      ld({ "@type": "Product", ratingValue: 5 }),
-      ld({ "@graph": [{ "@type": ["Thing", "Review"], reviewBody: "x" }] }),
-      `<div itemscope itemtype="https://schema.org/Review"><span itemprop="reviewBody">x</span></div>`,
+      // Structured data, however its type is written, that mentions reviews or ratings anywhere.
+      `<script type=" application/ld+json">{"@type":"Review"}</script>`,
+      `<script type="APPLICATION/LD+JSON ">{"@type":"UserReview"}</script>`,
+      `<script type="application/ld&#43;json">{"@type":"CriticReview"}</script>`,
+      `<script type=application/ld+json>{"@type":"EmployerAggregateRating"}</script>`,
+      ldBlock({ "@type": "https://schema.org/Review" }),
+      ldBlock({ "@type": "schema:Review" }),
+      ldBlock({ "@context": { s: "https://schema.org/", R: "s:Revi" + "ew" }, "@type": "R" }),
+      ldBlock({ "@context": "https://schema.org", "@type": "Organization", "@reverse": { itemReviewed: { "@type": "Thing" } } }),
+      `<script type="application/ld+json">{"@type":"\\u0052eview"}</script>`,
       `<script type="application/ld+json">{"@type":"Review", oops</script>`,
+      `<script type="text/plain">{"@type":"Review"}</script>`,
+      // Microdata and RDFa attributes, however they are written.
+      `<div itemscope itemtype="https://schema.org/Rating"><meta itemprop="bestRating" content="5"><meta itemprop="ratingCount" content="9"></div>`,
+      `<div itemprop=review>x</div>`,
+      `<div ITEMPROP="name">x</div>`,
+      `<div/itemprop="review">x</div>`,
+      `<span itemprop="&#114;eview">x</span>`,
+      `<div vocab="https://schema.org/" typeof="Review"><span property="reviewBody">x</span></div>`,
+      `<meta property="og:rating" content="5">`,
+      `<meta property="rating" content="5">`,
+      `<span property="og:title">x</span>`,
+      `<div title="a>b" itemprop="review">x</div>`,
     ];
-    for (const html of cases) expect(reviewMarkupIssues(page(html), shown).length, html).toBeGreaterThan(0);
-    // No reviews baked: any review markup at all is refused.
-    expect(reviewMarkupIssues(page(ld({ "@type": "LocalBusiness", ...data })), null).length).toBeGreaterThan(0);
+    for (const html of cases) expect(issues(doc("", html)).length, html).toBeGreaterThan(0);
+  });
+
+  it("says which page and section the markup is in", () => {
+    const found = reviewMarkupIssues(page(doc("", `<section id="menu"><div><span itemprop="ratingValue">5</span></div></section><section id="reviews"></section>`), "menu/index.html"));
+    expect(found.map((i) => [i.page, i.section])).toEqual([["/menu", "menu"]]);
+    const head = reviewMarkupIssues(page(ld({ "@type": "Review" })));
+    expect(head.map((i) => [i.page, i.section])).toEqual([["/", undefined]]);
   });
 });

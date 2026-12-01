@@ -6,6 +6,7 @@ import { keywordCheck } from "@/lib/safety/keywords";
 import { addisDate } from "@/templates/site/src/lib/booking-time";
 import { MAX_REVIEW_NAME, MAX_REVIEW_TEXT } from "@/templates/site/src/lib/reviews";
 import type { Review, ReviewStore } from "./types";
+import { MARKUP_WORDS, NUMBERS } from "./words";
 
 /**
  * The public review API a published site calls ("Write a review"). Same guards as orders and
@@ -35,6 +36,9 @@ const PHONE = /^[+\d][\d\s\-()]{5,20}$/;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@]{2,20}$/;
 /** Links and web addresses: reviews are words about the business, never a way to send visitors elsewhere. */
 export const LINK = /(https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(com|net|org|et|io|co|info|biz|xyz|top|me|ly|app|site|online|shop)\b|t\.me\/|@[a-z0-9_]{5,}\b)/i;
+
+/** More reviews than this waiting for the owner: new ones are refused until the owner reads some. */
+export const MAX_WAITING = 50;
 
 /** Text people wrote, without control characters (line breaks kept, at most two in a row). */
 const clean = (s: string) => s.replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁠-⁤﻿]/g, "").replace(/\n{3,}/g, "\n\n").trim();
@@ -73,7 +77,8 @@ export async function submitReview(deps: PublicReviewDeps, input: PublicInput & 
   // The words go to the owner and, once approved, onto the site: the fast checks owners' own words get, and no links.
   const words = [b.name, b.text].join("\n");
   if (LINK.test(words)) return deny(422, "links", allowOrigin);
-  if (keywordCheck([words, b.contact ?? ""].join("\n")).length) return deny(422, "content", allowOrigin);
+  if (NUMBERS.test(words)) return deny(422, "numbers", allowOrigin);
+  if (MARKUP_WORDS.test(words) || keywordCheck([words, b.contact ?? ""].join("\n")).length) return deny(422, "content", allowOrigin);
 
   // Allowances, counted only for reviews that passed every check above.
   const L = deps.limits ?? {};
@@ -83,6 +88,14 @@ export async function submitReview(deps: PublicReviewDeps, input: PublicInput & 
     deps.limiter.hit(`review:ipmonth:${site.siteId}:${ip}`, L.perIpPerMonth ?? 10, 30 * 86_400_000),
   ]);
   if (!day.allowed || !month.allowed) return deny(429, "too_many", allowOrigin);
+
+  // Before the site's allowance is spent: a sender with one waiting today, or a site whose owner
+  // has many unread, is refused without using up what other customers can send.
+  const senderHash = senderHmac(SENDER_LABEL, input.ip, senderSecretOf(deps.senderSecret));
+  const senderDay = addisDate(now);
+  const check = await deps.store.senderCheck(site.projectId, senderHash, senderDay, MAX_WAITING + 1);
+  if (check.pendingToday) return deny(429, "already_pending", allowOrigin);
+  if (check.waiting > MAX_WAITING) return deny(429, "full", allowOrigin);
   const [siteDay, siteMonth] = await Promise.all([
     deps.limiter.hit(`review:site:${site.siteId}`, L.perSitePerDay ?? 30, 86_400_000),
     deps.limiter.hit(`review:sitemonth:${site.siteId}`, L.perSitePerMonth ?? 300, 30 * 86_400_000),
@@ -97,9 +110,10 @@ export async function submitReview(deps: PublicReviewDeps, input: PublicInput & 
     text: b.text,
     lang: b.lang ?? null,
     contact: b.contact || null,
-    senderHash: senderHmac(SENDER_LABEL, input.ip, senderSecretOf(deps.senderSecret)),
-    senderDay: addisDate(now),
+    senderHash,
+    senderDay,
   });
+  // Only two tries from one sender at the same moment get here (the check above passed for both).
   if (!r.ok) return deny(429, "already_pending", allowOrigin);
   deps.notify?.(r.review, site);
   // Nothing about the stored review goes back: the site only says thank you.

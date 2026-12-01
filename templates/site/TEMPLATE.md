@@ -163,10 +163,12 @@ When the owner wants customers to book a time ("let customers book a haircut", "
 
 ## Customer reviews (real ones only)
 
-When the owner wants customers to leave reviews ("let customers review us", "ratings", "what people say about us"), add a `reviews` section (once per site, usually on the home page after the main offer): `{ "type": "reviews", "heading": { "en": "What our customers say" } }`. Visitors write a review with "Write a review" (name or initials, an optional 1 to 5 rating, up to 600 characters); the owner approves each one in the dashboard or on Telegram, and approved reviews appear on the site after the next publish, with their average once three have a rating. Gojoline fills the section with those reviews at publish.
+When the owner wants customers to leave reviews ("let customers review us", "ratings", "what people say about us"), add a `reviews` section (once per site, usually on the home page after the main offer): `{ "type": "reviews", "heading": { "en": "What our customers say" } }`. Visitors write a review with "Write a review" (name or initials, an optional 1 to 5 rating, up to 600 characters); the owner approves each one in the dashboard or on Telegram, and approved reviews appear on the site after the next publish, with the average of every rating customers gave (hidden reviews' too) once three have one. Gojoline fills the section with those reviews at publish.
 
 - Never write, invent, translate or "improve" a review, a reviewer's name, a rating, a review count or an average, here or anywhere else on the site. The section shows real reviews only; with none yet it invites the first one.
-- A `testimonials` section holds quotes the owner gave you, in their words; it is never marked up as reviews for search engines and never gets stars or an average.
+- A `testimonials` section holds quotes the owner gave you, in their words; it never gets stars or an average.
+- Nothing on the site tells search engines about reviews or ratings: no `Review`, `Rating` or `AggregateRating` data, no `itemprop`/`itemtype`/`typeof`/`property` attributes (not even for customer reviews, because the owner chooses which ones show). A publish with any of it is refused and the owner is told the page and section; remove it when asked.
+- The reviews section takes the id `reviews` and a `testimonials` section `testimonials`: never give another section either id on the same page.
 
 ## Sold out (the owner's switch, not content)
 

@@ -39,12 +39,13 @@ export type SubmitResult = { ok: true; review: Review } | { ok: false; reason: "
 
 export type ActResult = { ok: true; review: Review } | { ok: false; error: "not_found" | "wrong_status"; status?: ReviewStatus };
 
-/** What a publish bakes: the newest approved reviews and the counts over all approved ones. */
+/** What a publish bakes: the newest approved reviews, how many are approved, and the ratings' average. */
 export interface ApprovedReviews {
   items: Pick<Review, "name" | "initialsOnly" | "rating" | "text" | "lang" | "reply" | "createdAt">[];
   count: number;
+  /** Ratings of approved and hidden reviews (hiding a review never changes the average; deleting is for abuse and audited). */
   rated: number;
-  /** Mean of every approved rating (unrounded), or null without one. */
+  /** Mean of those ratings (unrounded), or null without one. */
   mean: number | null;
 }
 
@@ -55,6 +56,11 @@ export interface ApprovedReviews {
 export interface ReviewStore {
   /** Stores a pending review with the site's next number, unless this sender already has one pending today (checked by the insert). */
   submit(input: SubmitReview): Promise<SubmitResult>;
+  /**
+   * Before any site allowance is spent: whether this sender already has a review waiting today, and
+   * how many reviews wait on the site (counted up to `cap`).
+   */
+  senderCheck(projectId: string, senderHash: string, senderDay: string, cap: number): Promise<{ pendingToday: boolean; waiting: number }>;
   list(ownerId: string, projectId: string, opts?: { statuses?: readonly ReviewStatus[]; limit?: number }): Promise<Review[]>;
   get(ownerId: string, projectId: string, seq: number): Promise<Review | null>;
   /** Approve / hide / delete (a delete clears the words, the contact and the reply). */

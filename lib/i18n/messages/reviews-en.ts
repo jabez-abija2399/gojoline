@@ -16,10 +16,19 @@ export const reviewsEn = {
   actionFor: "{action} review {number}",
   saved: {
     approve: "Review {number} approved. It will appear on your site after you publish.",
-    hide: "Review {number} hidden. If it was on your site, it goes after you publish.",
+    hide: "Review {number} hidden. It won't show on your site.",
     delete: "Review {number} deleted.",
   },
-  publishHint: "Approved and hidden reviews change on your site when you publish.",
+  /** An approved review hidden or deleted: it leaves the live site now (published again, no AI). */
+  removing: {
+    hide: "Review {number} hidden. Removing it from your live site now…",
+    delete: "Review {number} deleted. Removing it from your live site now…",
+  },
+  removed: "Review {number} is gone from your live site.",
+  removeFailed: "Review {number} is still on your live site: publishing again didn't work. Press Publish now to try again.",
+  call: "Call",
+  email: "Email",
+  publishHint: "Approved reviews show on your site after you publish. Hiding or deleting one that is on your site removes it right away.",
   notLive: "Publish your site to show approved reviews.",
   deleteTitle: "Delete review {number}?",
   deleteBody: "Its words and the customer's contact are removed for good. To keep it but not show it, hide it instead.",

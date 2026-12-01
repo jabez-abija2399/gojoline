@@ -325,7 +325,7 @@
         },
         {
           "type": "testimonials",
-          "id": "reviews",
+          "id": "testimonials",
           "eyebrow": { "en": "Clients say", "am": "ደንበኞች ምን ይላሉ" },
           "heading": { "en": "Why they come back", "am": "ለምን ይመለሳሉ" },
           "items": [

@@ -4,6 +4,9 @@ import { text } from "./schema-parts.ts";
 import { sectionSchemas } from "../sections/registry.ts";
 import { missingLanguages } from "./custom-content.ts";
 
+/** The id a section takes on the page when it has none of its own (checked for clashes). */
+const DEFAULT_ANCHORS: Partial<Record<string, string>> = { reviews: "reviews", testimonials: "testimonials" };
+
 /** Custom sections a site may have (pilot): each is code to check, build and keep up. */
 export const MAX_CUSTOM_SECTIONS = 3;
 
@@ -111,6 +114,18 @@ export const siteSchema = z
       }),
     );
     if (new Set(customIds).size !== customIds.length) ctx.addIssue({ code: "custom", message: "Custom section ids must be unique across the site", path: ["pages"] });
+    // A section's id is its anchor on the page (#reviews): two the same and links and screen readers land on the wrong one.
+    site.pages.forEach((p, pi) => {
+      const seen = new Map<string, string>();
+      for (const sec of p.sections) {
+        const own = "id" in sec && typeof sec.id === "string" ? sec.id : undefined;
+        const anchor = own ?? DEFAULT_ANCHORS[sec.type];
+        if (!anchor) continue;
+        const other = seen.get(anchor);
+        if (other) ctx.addIssue({ code: "custom", message: `Page ${p.path}: the ${other} and ${sec.type} sections both have the id "${anchor}". Give one of them another id (a ${sec.type} section without an id takes "${DEFAULT_ANCHORS[sec.type] ?? anchor}")`, path: ["pages", pi, "sections"] });
+        else seen.set(anchor, sec.type);
+      }
+    });
     if (customIds.length > MAX_CUSTOM_SECTIONS) ctx.addIssue({ code: "custom", message: `At most ${MAX_CUSTOM_SECTIONS} custom sections per site`, path: ["pages"] });
     for (const p of paths) {
       if (site.languages.some((l) => p === `/${l}` || p.startsWith(`/${l}/`))) {

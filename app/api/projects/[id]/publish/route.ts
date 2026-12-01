@@ -40,5 +40,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/projects/[i
   // Scan details stay on the server; the owner gets a plain reason.
   if (outcome.issues) console.warn("publish blocked by scan", id, outcome.issues.map((i) => `${i.rule}:${i.file}`).join(","));
   const status = outcome.error === "not_found" ? 404 : outcome.error === "failed" ? 502 : 409;
-  return json(status, { error: outcome.error });
+  // Review markup: the owner is told the page and section it is in (no other scan detail).
+  const at = outcome.error === "review_markup" ? outcome.issues?.[0] : undefined;
+  return json(status, { error: outcome.error, ...(at ? { where: { page: at.page ?? "/", ...(at.section ? { section: at.section.slice(0, 60) } : {}) } } : {}) });
 }

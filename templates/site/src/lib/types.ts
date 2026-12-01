@@ -481,14 +481,18 @@ export interface ShownReview {
   reply?: string;
 }
 
-/** The approved reviews baked in at publish: the newest (up to 30), how many there are, and their average once 3 have a rating. */
+/**
+ * The reviews baked in at publish: the newest approved ones (up to 30), how many are approved, and
+ * the average of every rating customers gave (approved and hidden reviews, so hiding one can't lift
+ * it) once 3 have one.
+ */
 export interface ReviewsShown {
   items: ShownReview[];
   /** All approved reviews (more than the newest shown). */
   count: number;
-  /** Approved reviews with a rating. */
+  /** Ratings in the average: every review with a rating that isn't deleted or waiting (approved or hidden). */
   rated: number;
-  /** Average rating, one decimal; null under 3 rated reviews. */
+  /** Average of those ratings, one decimal; null under 3 of them. */
   average: number | null;
 }
 

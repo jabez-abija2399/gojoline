@@ -3,8 +3,16 @@ export const reviewBotText = {
   en: {
     newReview: "⭐ New review {number} on “{site}”",
     name: "Name",
+    shownAs: "Shows as: {name}",
     rating: "Rating",
+    review: "Review (the customer's words)",
     contact: "Contact (private)",
+    hideLive: "{number} on “{site}” is hidden. Removing it from your live site now; I'll tell you when it's done.",
+    takeOff: {
+      done: "{number} is gone from your live site “{site}”.",
+      failed: "Your site “{site}” couldn't be published again without {number}. Open your dashboard and press Publish now.",
+      not_live: "{number} on “{site}” is hidden.",
+    },
     commands: "Approve: <code>/review {number} approve</code>\nHide: <code>/review {number} hide</code>",
     list: "Reviews waiting on “{site}”:",
     listEmpty: "No reviews waiting on “{site}”.",
@@ -25,8 +33,16 @@ export const reviewBotText = {
   am: {
     newReview: "⭐ አዲስ ግምገማ {number} በ«{site}»",
     name: "ስም",
+    shownAs: "የሚታየው፦ {name}",
     rating: "ደረጃ",
+    review: "ግምገማ (የደንበኛው ቃላት)",
     contact: "መገናኛ (ለእርስዎ ብቻ)",
+    hideLive: "{number} በ«{site}» ተደብቋል። አሁን ከቀጥታ ድረ-ገጽዎ እያስወገድነው ነው፤ ሲጨርስ እነግርዎታለሁ።",
+    takeOff: {
+      done: "{number} ከቀጥታ ድረ-ገጽዎ «{site}» ተወግዷል።",
+      failed: "ድረ-ገጽዎ «{site}» ያለ {number} እንደገና መታተም አልቻለም። ዳሽቦርድዎን ከፍተው «አሁን ያትሙ»ን ይጫኑ።",
+      not_live: "{number} በ«{site}» ተደብቋል።",
+    },
     commands: "ለማጽደቅ፦ <code>/review {number} approve</code>\nለመደበቅ፦ <code>/review {number} hide</code>",
     list: "በ«{site}» የሚጠብቁ ግምገማዎች፦",
     listEmpty: "«{site}» ላይ የሚጠብቅ ግምገማ የለም።",

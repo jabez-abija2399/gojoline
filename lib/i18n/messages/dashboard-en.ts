@@ -41,6 +41,8 @@ export const dashboardEn = {
   kpiAbout: "about {n}",
   kpiMessages: "Messages",
   kpiWaiting: "Waiting for an answer",
+  /** The Messages tab's count: messages, orders, bookings and reviews together. */
+  tabWaiting: "waiting for you",
   kpiWaitingHint: "Answer them in Messages",
   kpiWaitingNone: "All answered",
   trendUp: "up {n} from the week before",

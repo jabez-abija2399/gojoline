@@ -28,9 +28,11 @@ const WORDS = {
     cancel: "Cancel",
     required: "Please fill this in.",
     contactBad: "Enter a phone number or an email address, or leave it empty.",
-    sent: "Thank you! {business} reads every review. Yours appears here once they approve it.",
+    sent: "Thank you! Your review was sent to {business}. If they approve it, it will appear on this page.",
     preview: "Reviews can be sent once the site is published.",
     already: "You've already sent a review today. Thank you!",
+    full: "{business} has many reviews waiting to be read. Please try again in a few days.",
+    numbers: "Please leave out phone numbers and long numbers. To be contacted, use the private field below.",
     tooMany: "Too many reviews from here right now. Please try again later.",
     content: "Your review can't be sent as written. Please change it and try again.",
     links: "Please leave out links and web addresses.",
@@ -53,9 +55,11 @@ const WORDS = {
     cancel: "ይቅር",
     required: "እባክዎ ይህን ይሙሉ።",
     contactBad: "ስልክ ቁጥር ወይም ኢሜይል ያስገቡ፤ ወይም ባዶ ይተዉት።",
-    sent: "እናመሰግናለን! {business} እያንዳንዱን ግምገማ ያነባል። ሲያጸድቀው እዚህ ይታያል።",
+    sent: "እናመሰግናለን! ግምገማዎ ለ{business} ተልኳል። ካጸደቁት በዚህ ገጽ ላይ ይታያል።",
     preview: "ድረ-ገጹ ከታተመ በኋላ ግምገማ መላክ ይቻላል።",
     already: "ዛሬ ግምገማ ልከዋል። እናመሰግናለን!",
+    full: "{business} የሚያነባቸው ብዙ ግምገማዎች እየጠበቁ ናቸው። እባክዎ ከጥቂት ቀናት በኋላ እንደገና ይሞክሩ።",
+    numbers: "እባክዎ ስልክ ቁጥሮችንና ረጅም ቁጥሮችን አያስገቡ። እንዲያገኙዎ ከፈለጉ ከታች ያለውን የግል ቦታ ይጠቀሙ።",
     tooMany: "ከዚህ ብዙ ግምገማዎች ተልከዋል። እባክዎ ቆየት ብለው እንደገና ይሞክሩ።",
     content: "ግምገማዎ እንደተጻፈው መላክ አይችልም። እባክዎ ቀይረው እንደገና ይሞክሩ።",
     links: "እባክዎ ሊንኮችንና የድረ-ገጽ አድራሻዎችን አያስገቡ።",
@@ -69,7 +73,9 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const input = "min-h-11 w-full rounded-site border border-line bg-white px-3 py-2 text-base aria-[invalid=true]:border-2 aria-[invalid=true]:border-current";
 
 type Field = "name" | "text" | "contact";
-const FAILED: Record<Exclude<ReviewResult, { ok: true }>["kind"], keyof (typeof WORDS)["en"]> = { preview: "preview", already: "already", too_many: "tooMany", content: "content", links: "links", invalid: "down", down: "down" };
+const FAILED: Record<Exclude<ReviewResult, { ok: true }>["kind"], keyof (typeof WORDS)["en"]> = { preview: "preview", already: "already", full: "full", too_many: "tooMany", content: "content", links: "links", numbers: "numbers", invalid: "down", down: "down" };
+/** A field's or the form's problem: words first, never colour alone (as the order and booking forms). */
+const errorStyle = "text-sm font-semibold before:content-['⚠_']";
 
 export default function ReviewForm({ business, onClose }: { business: string; onClose: () => void }) {
   const { lang } = useSite();
@@ -112,7 +118,7 @@ export default function ReviewForm({ business, onClose }: { business: string; on
       setErrors({ [r.field]: r.field === "contact" ? w.contactBad : w.required });
       return formRef.current?.querySelector<HTMLElement>(`#review-${r.field}`)?.focus();
     }
-    setProblem(w[FAILED[r.kind]]);
+    setProblem(fill(w[FAILED[r.kind]], { business }));
   }
 
   if (status === "sent") {
@@ -123,7 +129,7 @@ export default function ReviewForm({ business, onClose }: { business: string; on
     );
   }
   const describe = (f: Field, hint?: string) => [errors[f] ? `review-${f}-error` : "", hint ?? ""].filter(Boolean).join(" ") || undefined;
-  const error = (f: Field) => errors[f] && <p id={`review-${f}-error`} className="font-medium">{errors[f]}</p>;
+  const error = (f: Field) => errors[f] && <p id={`review-${f}-error`} className={errorStyle}>{errors[f]}</p>;
   return (
     <form ref={formRef} onSubmit={submit} noValidate aria-labelledby="review-title" className="relative flex w-full max-w-xl flex-col gap-4 rounded-site border border-line bg-surface p-4 sm:p-6">
       <h3 id="review-title" ref={titleRef} tabIndex={-1} className="font-heading text-xl font-semibold focus:outline-none">{w.title}</h3>
@@ -150,8 +156,8 @@ export default function ReviewForm({ business, onClose }: { business: string; on
       <div className="flex flex-col gap-1">
         <label htmlFor="review-text" className="font-medium">{w.text}</label>
         <textarea id="review-text" name="text" rows={5} maxLength={MAX_REVIEW_TEXT} aria-required="true" aria-invalid={errors.text ? true : undefined} aria-describedby={describe("text", "review-left")} onChange={(e) => setLength(e.currentTarget.value.length)} className={input} />
-        <p id="review-left" className="text-sm text-muted">{fill(w.left, { n: MAX_REVIEW_TEXT - length })}</p>
         {error("text")}
+        <p id="review-left" className="text-sm text-muted">{fill(w.left, { n: MAX_REVIEW_TEXT - length })}</p>
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor="review-contact" className="font-medium">{w.contact}</label>
@@ -165,7 +171,7 @@ export default function ReviewForm({ business, onClose }: { business: string; on
           <input name="_hp" tabIndex={-1} autoComplete="off" />
         </label>
       </div>
-      {problem && <p role="alert" className="font-medium">{problem}</p>}
+      {problem && <p role="alert" className={errorStyle}>{problem}</p>}
       <div className="flex flex-wrap gap-3">
         <button type="submit" className="btn btn-primary" aria-disabled={status === "sending" || undefined}>{status === "sending" ? w.sending : w.send}</button>
         <button type="button" className="btn btn-outline" onClick={onClose}>{w.cancel}</button>

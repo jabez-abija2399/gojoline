@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, Globe, Loader2, Rocket } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
+import { publishErrorText, publishWhereOf, type PublishWhere } from "@/lib/publish/error-text";
 
 // Shown only inside the open Publish dialog.
 const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.ShowcaseOptIn));
@@ -12,7 +13,7 @@ const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.Sh
 const DomainSection = dynamic(() => import("./domain-section").then((m) => m.DomainSection));
 
 type Info = { slug: string; url: string | null; status: "pending" | "published" | "taken_down" | null; publishedVersion: number | null; prefix: string; suffix: string };
-type Phase = { kind: "idle" } | { kind: "publishing" } | { kind: "done"; url: string } | { kind: "error"; code: string };
+type Phase = { kind: "idle" } | { kind: "publishing" } | { kind: "done"; url: string } | { kind: "error"; code: string; where?: PublishWhere };
 
 interface Props {
   t: Messages["builder"];
@@ -102,7 +103,7 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 429) return setPhase({ kind: "error", code: "too_many" });
-      if (!res.ok) return setPhase({ kind: "error", code: typeof data.error === "string" ? data.error : "failed" });
+      if (!res.ok) return setPhase({ kind: "error", code: typeof data.error === "string" ? data.error : "failed", where: publishWhereOf(data.where) });
       setInfo((i) => (i ? { ...i, url: data.url, slug: data.slug, status: "published", publishedVersion: data.publishedVersion } : i));
       setPhase({ kind: "done", url: data.url });
     } catch {
@@ -114,7 +115,7 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   // A site that was taken down keeps its address: the dialog must not fall back to the
   // first-time form (where the owner would be asked to choose an address again).
   const address = published ?? (info?.status === "taken_down" && info.url ? info.url : null);
-  const errorText = phase.kind === "error" ? ((t.publishErrors as Record<string, string>)[phase.code] ?? t.publishErrors.failed) : null;
+  const errorText = phase.kind === "error" ? publishErrorText(t.publishErrors as Record<string, string>, phase.code, phase.where) : null;
   const slugError = phase.kind === "error" && phase.code.startsWith("slug");
   const canOpen = hasVersion && !!info;
   const previewUrl = info ? `${info.prefix}${slug || "…"}${info.suffix}` : "";

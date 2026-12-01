@@ -72,7 +72,8 @@ describe("section registry", () => {
       // The whole site stays valid with it on the home page, before the last section.
       const site = preset("cafe");
       site.languages = languages;
-      site.pages[0]!.sections.splice(-1, 0, section);
+      // The café already has testimonials: a second one gets its own anchor, as the builder gives it (lib/template/blocks.ts).
+      site.pages[0]!.sections.splice(-1, 0, section.type === "testimonials" ? { ...section, id: "testimonials-2" } : section);
       const parsed = siteSchema.safeParse(site);
       expect(parsed.success, JSON.stringify(parsed.error?.issues.slice(0, 3))).toBe(true);
       for (const t of texts(section)) expect(Object.keys(t).sort()).toEqual([...languages].sort());

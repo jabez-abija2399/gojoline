@@ -137,9 +137,20 @@ describe("review stores", () => {
     }
   }, 30_000);
 
-  it("give a publish only approved reviews: newest first, capped, with counts and the mean over all", async () => {
+  it("tell a public send, before any allowance is spent, whether the sender has one waiting today and how many wait", async () => {
+    for (const { name, store, alice, bob } of await stores()) {
+      for (let i = 0; i < 4; i++) await store.submit(input(alice, { senderHash: `s${i}` }));
+      await store.act("alice", alice, 4, "approve");
+      expect(await store.senderCheck(alice, "s0", "2026-12-01", 51), name).toEqual({ pendingToday: true, waiting: 3 });
+      expect(await store.senderCheck(alice, "s3", "2026-12-01", 51), name).toEqual({ pendingToday: false, waiting: 3 });
+      expect(await store.senderCheck(alice, "s0", "2026-12-02", 2), name).toEqual({ pendingToday: false, waiting: 2 });
+      expect(await store.senderCheck(bob, "s0", "2026-12-01", 51), name).toEqual({ pendingToday: false, waiting: 0 });
+    }
+  }, 30_000);
+
+  it("give a publish only approved reviews (newest first, capped), their count, and the mean of approved and hidden ratings", async () => {
     for (const { name, store, alice, age } of await stores()) {
-      for (let i = 0; i < 6; i++) await store.submit(input(alice, { senderHash: `s${i}`, rating: i < 4 ? 4 + (i % 2) : null, text: `Review ${i}` }));
+      for (let i = 0; i < 6; i++) await store.submit(input(alice, { senderHash: `s${i}`, rating: i < 4 ? 4 + (i % 2) : i === 4 ? 1 : null, text: `Review ${i}` }));
       for (const seq of [1, 2, 3, 4, 5]) await store.act("alice", alice, seq, "approve");
       // R-6 stays pending; R-5 hidden after approval.
       await store.act("alice", alice, 5, "hide");
@@ -147,8 +158,9 @@ describe("review stores", () => {
       const a = await store.approved("alice", alice, 3);
       expect(a.items.map((i) => i.text), name).toEqual(["Review 3", "Review 2", "Review 1"]);
       expect(a.count, name).toBe(4);
-      expect(a.rated, name).toBe(4);
-      expect(a.mean, name).toBe(4.5);
+      // The hidden R-5's 1 star stays in the average: 4, 5, 4, 5, 1.
+      expect(a.rated, name).toBe(5);
+      expect(a.mean, name).toBeCloseTo(3.8);
       expect(a.items[0], name).not.toHaveProperty("contact");
     }
   }, 30_000);
@@ -185,7 +197,7 @@ describe("baking", () => {
     now += 1000;
     await store.submit(input("p1", { name: "Hana", rating: 3, senderHash: "b", contact: "hana@example.com" }));
     await store.submit(input("p1", { name: "Pending", senderHash: "c" }));
-    await store.submit(input("p1", { name: "Hidden", senderHash: "d" }));
+    await store.submit(input("p1", { name: "Hidden", rating: 1, senderHash: "d" }));
     await store.act("alice", "p1", 1, "approve");
     await store.act("alice", "p1", 2, "approve");
     await store.act("alice", "p1", 4, "hide");
@@ -198,13 +210,14 @@ describe("baking", () => {
         { name: "A. K.", rating: 5, text: "Late night coffee </script>", date: "2026-12-01", lang: "en" },
       ],
       count: 2,
-      rated: 2,
-      average: null,
+      // The hidden review's 1 star counts (hiding can't lift the average): 5, 3 and 1.
+      rated: 3,
+      average: 3,
     });
     expect(JSON.stringify(shown)).not.toContain("hana@example.com");
     await store.act("alice", "p1", 3, "approve");
     shown = await bakeReviews(store, "alice", "p1");
-    expect(shown.average).toBe(4.3);
+    expect([shown.rated, shown.average]).toEqual([4, 3.5]);
     expect(shown.items.map((i) => i.name)).not.toContain("Hidden");
     // Another owner bakes nothing of this site.
     expect((await bakeReviews(store, "bob", "p1")).items).toEqual([]);

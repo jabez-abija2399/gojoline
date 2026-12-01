@@ -9,7 +9,6 @@ import { withItemKeys } from "./lib/items";
 import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
 import { bookingOn } from "./lib/booking";
-import { pageReviews, reviewsLd } from "./lib/reviews";
 import { prepareCustom } from "./lib/custom";
 import { allowedFor, htmlViolations } from "./lib/custom-guard";
 import { siteHref } from "./lib/context";
@@ -131,8 +130,7 @@ export function render(url: string): RenderedPage | null {
     canonical ? `<link rel="canonical" href="${canonical}">` : "",
     alternates,
     `<meta name="theme-color" content="${escapeHtml(site.theme.primary)}">`,
-    // The business on the home page, and on a page with customer reviews (only approved, baked ones).
-    page.path === "/" || pageReviews(page.sections) ? `<script type="application/ld+json">${jsonLd(lang, base, pageReviews(page.sections))}</script>` : "",
+    page.path === "/" ? `<script type="application/ld+json">${jsonLd(lang, base)}</script>` : "",
     // The page's own content for the browser to pick up (hydration): the script bundle no
     // longer carries the whole site. Not executed; "<" is escaped so it can't close the tag.
     `<script type="application/json" id="site-data">${JSON.stringify(pageData(page.path, lang)).replace(/</g, "\\u003c")}</script>`,
@@ -171,20 +169,26 @@ export function shareImage(page: BuiltPage, lang: Lang, chosen?: string): { src:
   return null;
 }
 
-/** schema.org LocalBusiness data for search engines (only facts the owner gave, and reviews the owner approved). */
-function jsonLd(lang: Lang, base: string | undefined, reviews: ReturnType<typeof pageReviews> = null): string {
+/**
+ * Gojoline refuses any search-engine data that mentions reviews or ratings (the owner chooses which
+ * reviews show, so they are never marked up); a tagline like "Top-rated coffee" is left out of it.
+ */
+const REVIEW_WORDS = /review|rating/i;
+const plain = (v: string | undefined) => (v && !REVIEW_WORDS.test(v) ? v : undefined);
+
+/** schema.org LocalBusiness data for search engines (only facts the owner gave; never reviews or ratings). */
+function jsonLd(lang: Lang, base: string | undefined): string {
   const b = site.business;
-  const data: Record<string, unknown> = {
-    "@context": "https://schema.org",
-    "@type": "LocalBusiness",
+  const fields: Record<string, string | undefined> = {
     name: t(site.name, lang, site),
-    ...(site.tagline ? { description: t(site.tagline, lang, site) } : {}),
-    ...(base ? { url: base } : {}),
-    ...(b.phone ? { telephone: b.phone } : {}),
-    ...(b.email ? { email: b.email } : {}),
-    ...(b.address ? { address: t(b.address, lang, site) } : {}),
-    ...(reviews ? reviewsLd(reviews) : {}),
+    description: site.tagline ? t(site.tagline, lang, site) : undefined,
+    url: base,
+    telephone: b.phone,
+    email: b.email,
+    address: b.address ? t(b.address, lang, site) : undefined,
   };
+  const data: Record<string, unknown> = { "@context": "https://schema.org", "@type": "LocalBusiness" };
+  for (const [k, v] of Object.entries(fields)) if (plain(v)) data[k] = v;
   // Escape "<" so the JSON can never close the script element.
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }

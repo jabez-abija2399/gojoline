@@ -127,7 +127,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                 {count > 0 && (
                   <span className="absolute end-1 top-1 rounded-full sm:static bg-ink px-1.5 text-xs font-semibold tabular-nums text-white">
                     {count}
-                    <span className="sr-only"> {d.kpiWaiting}</span>
+                    <span className="sr-only"> {d.tabWaiting}</span>
                   </span>
                 )}
               </Link>
@@ -143,7 +143,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             {bookings && <BookingsPanel t={d.bookings} locale={lang} projectId={id} initial={bookings} />}
             {orders && <OrdersPanel t={d.orders} locale={lang} projectId={id} initial={orders} />}
             {/* Reviews too: customers writing about the business; approved ones go on the site at the next publish. */}
-            {reviews && <ReviewsPanel t={d.reviews} tp={d} locale={lang} projectId={id} initial={reviews} live={published} />}
+            {reviews && <ReviewsPanel t={d.reviews} tp={d} errors={t.builder.publishErrors} locale={lang} projectId={id} initial={reviews} live={published} />}
             <MessagesPanel t={d} locale={lang} projectId={id} />
           </div>
         )}

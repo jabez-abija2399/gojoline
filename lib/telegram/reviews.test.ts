@@ -97,4 +97,25 @@ describe("/reviews and /review", () => {
     expect(text).toContain("<b>R-1</b> · waiting · Selam &lt;Coffee&gt;");
     expect(text).toContain("Contact (private): 0911223344");
   });
+
+  it("labels and quotes the customer's words, and says how the site shows an initials-only name", async () => {
+    await send("p1", { text: "✅ Approved R-2 on your site", initialsOnly: true, name: "Abebe Kebede" });
+    const text = await reviewCommand(deps(), owner, sites, "review", "R-1");
+    expect(text).toContain("Review (the customer's words):\n<blockquote>✅ Approved R-2 on your site</blockquote>");
+    expect(text).toContain("Shows as: A. K.");
+  });
+
+  it("hiding an approved review takes it off the live site now, then says how that went", async () => {
+    await send("p1");
+    await send("p1");
+    await store.act("alice", "p1", 1, "approve");
+    const later: Promise<string>[] = [];
+    const taken: string[] = [];
+    const d = { ...deps(), takeOff: async (o: string, p: string) => (taken.push(`${o}:${p}`), "done" as const), followUp: (p: Promise<string>) => void later.push(p) };
+    expect(await reviewCommand(d, owner, sites, "review", "R-1 hide")).toContain("Removing it from your live site now");
+    expect(await Promise.all(later)).toEqual(["R-1 is gone from your live site “Selam &lt;Coffee&gt;”."]);
+    // A waiting review was never on the site: no publish.
+    expect(await reviewCommand(d, owner, sites, "review", "R-2 hide")).toContain("is hidden. If it was on your site");
+    expect(taken).toEqual(["alice:p1"]);
+  });
 });

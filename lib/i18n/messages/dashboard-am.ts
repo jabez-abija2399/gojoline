@@ -45,6 +45,7 @@ export const dashboardAm: Shape<typeof dashboardEn> = {
   kpiAbout: "ወደ {n} ገደማ",
   kpiMessages: "መልዕክቶች",
   kpiWaiting: "መልስ የሚጠብቁ",
+  tabWaiting: "እርስዎን የሚጠብቁ",
   kpiWaitingHint: "በመልዕክቶች ውስጥ ይመልሱላቸው",
   kpiWaitingNone: "ሁሉም ተመልሰዋል",
   trendUp: "ካለፈው ሳምንት በ{n} ጨምሯል",

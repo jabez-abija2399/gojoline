@@ -221,7 +221,7 @@
         },
         {
           "type": "testimonials",
-          "id": "reviews",
+          "id": "testimonials",
           "eyebrow": { "en": "Guests say", "am": "ደንበኞች ምን ይላሉ" },
           "heading": { "en": "Kind words over coffee", "am": "በቡና ላይ የተባሉ መልካም ቃላት" },
           "items": [
