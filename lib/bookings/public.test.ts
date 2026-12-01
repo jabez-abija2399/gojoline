@@ -4,7 +4,7 @@ import { MemoryRateLimiter } from "@/lib/rate-limit";
 import { addisToUtc } from "@/templates/site/src/lib/booking-time";
 import { BookingReadCache } from "./cache";
 import { MemoryBookingStore } from "./memory-store";
-import { cancelByCustomer, openTimes, requestBooking, trackBooking, type PublicBookingDeps } from "./public";
+import { cancelByCustomer, openTimes, realPhone, requestBooking, senderSecretOf, trackBooking, units, type PublicBookingDeps } from "./public";
 import { DEFAULT_SETTINGS, keyServices } from "./settings";
 import type { Booking } from "./types";
 
@@ -212,5 +212,67 @@ describe("flood protection (security review, 2026-12-01)", () => {
     deps.cache.forget(PROJECT);
     const services = (await openTimes(deps, { ...input(), query: {} })).body.services as { key: string }[];
     expect((await book({ service: services[1]!.key, phone: "0977000000" }, { ip: "10.6.0.1" })).status).toBe(201);
+  });
+});
+
+describe("pre-merge verification fixes (2026-12-01)", () => {
+  it("N1: a big party can book (one request is charged at most the day's units), but a sender is still capped across requests", async () => {
+    await store.saveSetup("alice", PROJECT, { ...DEFAULT_SETTINGS, enabled: true, capacity: 12, maxPeople: 12, leadHours: 1 }, keyServices([{ name: { en: "Braids" }, durationMin: 120 }, { name: { en: "Trim" }, durationMin: 30 }]));
+    // 6 people × 2 hours = 12 units, more than the 10 a day: still books.
+    expect((await book({ service: "braids", time: "09:00", people: 6, phone: "0912000001" }, { ip: "10.8.0.1" })).status).toBe(201);
+    // The same sender's day is then used up, even for a short one.
+    expect((await book({ service: "trim", time: "13:00", people: 1, phone: "0912000002" }, { ip: "10.8.0.1" })).body).toEqual({ error: "too_many" });
+    // 11 people × 1 hour from another sender: books too.
+    expect((await book({ service: "braids", time: "13:00", people: 6, phone: "0912000003" }, { ip: "10.8.0.2" })).status).toBe(201);
+  });
+
+  it("N2: customers' own cancels and lapsed requests don't use the monthly allowance; one sender gets a tenth of it", async () => {
+    deps.entitlements = async () => ({ answersPerMonth: 2, telegramNotify: true });
+    const a = await book({ time: "09:00", phone: "0913000001" }, { ip: "10.9.0.1" });
+    expect(a.status).toBe(201);
+    const c = await cancelByCustomer(deps, { ...input({ ip: "10.9.0.1" }), number: String(a.body.number), body: { t: String(a.body.token) } });
+    expect(c.status).toBe(200);
+    expect((await book({ time: "09:30", phone: "0913000002" }, { ip: "10.9.0.2" })).status).toBe(201);
+    expect((await book({ time: "10:00", phone: "0913000003" }, { ip: "10.9.0.3" })).status).toBe(201);
+    // Two really booked: the plan's 2 are used.
+    expect((await book({ time: "13:00", phone: "0913000004" }, { ip: "10.9.0.4" })).body).toEqual({ error: "plan_limit" });
+    // Per sender: at most max(5, a tenth of the plan) a month, even when each is cancelled again.
+    deps.entitlements = async () => ({ answersPerMonth: 20, telegramNotify: true });
+    deps.limits = { perIpPerMinute: 100, perIpPerDay: 100 };
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const r = await book({ time: "13:00", phone: `09150000${10 + i}` }, { ip: "10.9.1.1" });
+      statuses.push(r.status);
+      if (r.status === 201) await cancelByCustomer(deps, { ...input({ ip: "10.9.1.1" }), number: String(r.body.number), body: { t: String(r.body.token) } });
+    }
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
+    expect(units(30, 1)).toBe(1);
+  });
+
+  it("N3: a phone needs at least 9 digits (the caps and the block list compare the last 9)", async () => {
+    expect(realPhone("0911 22 33 44")).toBe(true);
+    expect(realPhone("+251 911 223 344")).toBe(true);
+    expect(realPhone("12-34-56")).toBe(false);
+    expect((await book({ phone: "123 456 78" }, { ip: "10.10.0.1" })).body).toMatchObject({ field: "phone" });
+  });
+
+  it("N5: a lapsed request reads as expired on the customer's page and can't be confirmed before the sweep", async () => {
+    const placed = await book({ time: "09:00", phone: "0914000001" }, { ip: "10.11.0.1" });
+    // Its hold ends at 08:00 (start minus the 1 h lead time).
+    now = addisToUtc(MON, 8 * 60 + 1);
+    const seen = await trackBooking(deps, { ...input(), number: String(placed.body.number), token: String(placed.body.token) });
+    expect(seen.body).toMatchObject({ status: "expired", canCancel: false, expiresAt: null });
+    expect(await store.act("alice", PROJECT, 1, "confirm")).toEqual({ ok: false, error: "wrong_status", status: "expired" });
+  });
+
+  it("never keys senders with the development key in production", () => {
+    const env = process.env.NODE_ENV;
+    try {
+      (process.env as Record<string, string>).NODE_ENV = "production";
+      expect(() => senderSecretOf(undefined)).toThrow(/BETTER_AUTH_SECRET/);
+      expect(senderSecretOf("s3cret")).toBe("s3cret");
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = env;
+    }
   });
 });

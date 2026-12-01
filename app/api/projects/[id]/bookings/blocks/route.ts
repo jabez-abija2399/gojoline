@@ -2,11 +2,11 @@ import { z } from "zod";
 import { json } from "@/lib/api/guard";
 import { readJsonCapped } from "@/lib/api/body";
 import { ownerRoute } from "@/lib/api/owner";
-import { phoneNorm } from "@/lib/bookings/public";
+import { phoneNorm, realPhone } from "@/lib/bookings/public";
 import { services } from "@/lib/server/services";
 
 /** The phones the owner blocked from booking on this site (last 9 digits); add or remove one. */
-const body = z.object({ phone: z.string().trim().regex(/^[+\d][\d\s\-()]{5,20}$/), on: z.boolean() }).strict();
+const body = z.object({ phone: z.string().trim().refine(realPhone), on: z.boolean() }).strict();
 
 export async function GET(_request: Request, ctx: RouteContext<"/api/projects/[id]/bookings/blocks">) {
   const { id } = await ctx.params;

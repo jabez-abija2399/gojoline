@@ -40,6 +40,8 @@ export interface PublicBookingDeps {
 
 export const SECRET_LABEL = "gojo-booking";
 const PHONE = /^[+\d][\d\s\-()]{5,20}$/;
+/** A phone the caps and the block list can tell apart: at least 9 digits (Ethiopian numbers have 9 after 0 or 251). */
+export const realPhone = (v: string) => PHONE.test(v) && v.replace(/\D/g, "").length >= 9;
 /** Two weeks of days at most per request (the sheet's day picker; "Later dates" asks again). */
 export const MAX_DAYS = 14;
 /** Open (unconfirmed) requests one sender network, or one phone, may have per site. */
@@ -54,6 +56,18 @@ export const senderHash = (ip: string, secret: string) => createHmac("sha256", `
 /** Per-sender limiter units: one per hour of the service per person (a day-long party costs more). */
 export const units = (durationMin: number, people: number) => Math.max(1, Math.ceil(durationMin / 60)) * people;
 
+/** The per-sender daily allowance in units; one request is charged at most all of it, so any real party fits once. */
+export const UNITS_PER_DAY = 10;
+
+/** The key senders' networks are hashed with: a server secret in production (never a default there). */
+export function senderSecretOf(given: string | undefined): string {
+  if (given) return given;
+  // Production (not the local e2e run, which has no APP_DOMAIN) never falls back to a known key.
+  const localTest = process.env.E2E === "1" && !process.env.APP_DOMAIN;
+  if (process.env.NODE_ENV === "production" && !localTest) throw new Error("BETTER_AUTH_SECRET is needed to key booking senders");
+  return "dev-only-booking-sender-key";
+}
+
 const slotsQuery = z.object({
   key: z.string().max(64).optional(),
   service: z.string().max(64).optional(),
@@ -67,7 +81,7 @@ const requestBody = z.object({
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   people: z.number().int().min(1).max(50),
   name: z.string().trim().min(1).max(80),
-  phone: z.string().trim().regex(PHONE),
+  phone: z.string().trim().refine(realPhone),
   note: z.string().trim().max(300).optional(),
   lang: z.enum(["en", "am"]).optional(),
 });
@@ -79,19 +93,21 @@ const clock = (deps: PublicBookingDeps) => (deps.now ?? Date.now)();
 
 /** What the booking page shows: never the customer's name, phone or note. */
 export function publicBooking(b: Booking, cancelHours: number, now: number) {
+  // A hold that has lapsed reads as expired even before the hourly job has marked it.
+  const status = b.status === "requested" && b.expiresAt && b.expiresAt.getTime() <= now ? ("expired" as const) : b.status;
   return {
     number: b.number,
-    status: b.status,
+    status,
     service: { name: b.service.name, durationMin: b.service.durationMin, ...(b.service.price ? { price: b.service.price } : {}) },
     date: b.date,
     time: b.time,
     endTime: b.endTime,
     people: b.people,
-    canCancel: HOLDING.includes(b.status) && b.startAt.getTime() > now + cancelHours * 3_600_000,
+    canCancel: status !== "expired" && HOLDING.includes(b.status) && b.startAt.getTime() > now + cancelHours * 3_600_000,
     cancelHours,
     cancelledBy: b.cancelledBy,
     /** An unconfirmed request's places go back at this moment if the business hasn't confirmed it. */
-    expiresAt: b.status === "requested" ? (b.expiresAt?.toISOString() ?? null) : null,
+    expiresAt: status === "requested" ? (b.expiresAt?.toISOString() ?? null) : null,
   };
 }
 
@@ -168,10 +184,13 @@ export async function requestBooking(deps: PublicBookingDeps, input: PublicInput
   // Only a time the sheet could have offered (hours, step, whole service inside a range, lead time, horizon, days off).
   if (!offeredStart(s, b.date, startMin, service.durationMin, now)) return deny(409, "not_open", allowOrigin);
 
-  // Weighted by how much time it takes (a long party costs more of a sender's day).
-  if (!(await deps.limiter.hit(`booking:ipday:${site.siteId}:${ip}`, deps.limits?.perIpPerDay ?? 10, 86_400_000, units(service.durationMin, b.people))).allowed) return refused(429, "too_many");
+  // Weighted by how much time it takes (a long party costs more of a sender's day), but one request
+  // is charged at most the whole allowance, so a big party can always book once. These units are
+  // spent before the room check (a sender probing full times uses up their own day).
+  const perDay = deps.limits?.perIpPerDay ?? UNITS_PER_DAY;
+  if (!(await deps.limiter.hit(`booking:ipday:${site.siteId}:${ip}`, perDay, 86_400_000, Math.min(units(service.durationMin, b.people), perDay))).allowed) return refused(429, "too_many");
 
-  // Room first, read fresh: a time that is already taken spends no allowance.
+  // Room next, read fresh: a time that is already taken spends none of the site's or the plan's allowance.
   const cap = heldCap(s, b.date);
   const { from, to } = cellRange(startMin, service.durationMin);
   const load = (await deps.store.load(site.projectId, b.date, b.date)).get(b.date);
@@ -181,6 +200,8 @@ export async function requestBooking(deps: PublicBookingDeps, input: PublicInput
   // The plan's monthly allowance counted from bookings really stored (refused ones cost nothing).
   const plan = deps.entitlements ? await deps.entitlements(site.ownerId) : null;
   if (plan && (await deps.store.countSince(site.projectId, new Date(now - 30 * 86_400_000))) >= plan.answersPerMonth) return refused(429, "plan_limit");
+  // One sender can use at most a tenth of the site's monthly bookings (as orders).
+  if (plan && !(await deps.limiter.hit(`booking:ipmonth:${site.siteId}:${ip}`, Math.max(5, Math.floor(plan.answersPerMonth / 10)), 30 * 86_400_000)).allowed) return refused(429, "too_many");
   if (!(await deps.limiter.hit(`booking:site:${site.siteId}`, deps.limits?.perSitePerDay ?? 200, 86_400_000)).allowed) return refused(429, "too_many");
 
   const { token, hash } = newSecret(SECRET_LABEL);
@@ -194,7 +215,7 @@ export async function requestBooking(deps: PublicBookingDeps, input: PublicInput
     capacity: s.capacity,
     heldCap: cap,
     expiresAt: holdUntil(s, addisToUtc(b.date, startMin), now),
-    sender: senderHash(input.ip, deps.senderSecret ?? "dev-only-booking-sender-key"),
+    sender: senderHash(input.ip, senderSecretOf(deps.senderSecret)),
     phoneNorm: phoneNorm(b.phone),
     maxOpen: deps.limits?.openPerSender ?? OPEN_PER_SENDER,
     lang: b.lang ?? null,

@@ -140,6 +140,21 @@ describe("booking stores", () => {
     }
   }, 60_000);
 
+  it("refuse to confirm a lapsed request before the sweep, and count only what was really booked this month", async () => {
+    for (const { name, store, alice } of await stores()) {
+      const lapsed = (await book(store, input(alice, token().hash, { expiresAt: new Date(Date.now() - 1000) })))!;
+      expect(await store.act("alice", alice, lapsed.seq, "confirm"), name).toEqual({ ok: false, error: "wrong_status", status: "expired" });
+      const t = token();
+      const mine = (await book(store, input(alice, t.hash, { startMin: 10 * 60 })))!;
+      await store.customerCancel(alice, mine.seq, t.hash, new Date("2027-03-14T00:00:00Z"));
+      const kept = (await book(store, input(alice, token().hash, { startMin: 11 * 60 })))!;
+      await store.act("alice", alice, kept.seq, "cancel");
+      await store.expire(new Date());
+      // The lapsed one and the customer's own cancel don't count; the owner's cancel does.
+      expect(await store.countSince(alice, new Date(Date.now() - 60_000)), name).toBe(1);
+    }
+  }, 60_000);
+
   it("drop past days' booked places (housekeeping), keeping later days", async () => {
     for (const { name, store, alice } of await stores()) {
       await book(store, input(alice, token().hash));

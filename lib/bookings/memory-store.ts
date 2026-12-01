@@ -142,7 +142,10 @@ export class MemoryBookingStore implements BookingStore {
 
   async act(ownerId: string, projectId: string, seq: number, action: OwnerBookingAction) {
     if (!(await this.owns(ownerId, projectId))) return { ok: false as const, error: "not_found" as const };
-    return this.change(this.find(projectId, seq), action, "owner");
+    const r = this.find(projectId, seq);
+    // A request whose hold has lapsed can't be confirmed, even before the hourly job marks it.
+    if (r && action === "confirm" && r.status === "requested" && r.holdUntil.getTime() <= this.clock()) return { ok: false as const, error: "wrong_status" as const, status: "expired" as const };
+    return this.change(r, action, "owner");
   }
 
   async list(ownerId: string, projectId: string, opts: { statuses?: readonly BookingStatus[]; from?: Date; to?: Date; newestFirst?: boolean; limit?: number } = {}) {
@@ -201,7 +204,7 @@ export class MemoryBookingStore implements BookingStore {
   }
 
   async countSince(projectId: string, since: Date) {
-    return this.rows.filter((r) => r.projectId === projectId && r.createdAt >= since).length;
+    return this.rows.filter((r) => r.projectId === projectId && r.createdAt >= since && r.status !== "expired" && r.cancelledBy !== "customer").length;
   }
 
   async prune(beforeDay: string) {

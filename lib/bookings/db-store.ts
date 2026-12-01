@@ -251,7 +251,10 @@ export class DbBookingStore implements BookingStore {
   }
 
   async act(ownerId: string, projectId: string, seq: number, action: OwnerBookingAction) {
-    return this.change(sql`${this.owned(ownerId, projectId)} and seq = ${seq}`, action, "owner");
+    // A request whose hold has lapsed can't be confirmed, even before the hourly job marks it.
+    const guard = action === "confirm" ? sql`(bookings.expires_at is null or bookings.expires_at > now())` : null;
+    const r = await this.change(sql`${this.owned(ownerId, projectId)} and seq = ${seq}`, action, "owner", guard);
+    return !r.ok && r.error === "too_late" ? { ok: false as const, error: "wrong_status" as const, status: "expired" as const } : r;
   }
 
   async list(ownerId: string, projectId: string, opts: { statuses?: readonly BookingStatus[]; from?: Date; to?: Date; newestFirst?: boolean; limit?: number } = {}) {
@@ -333,7 +336,7 @@ export class DbBookingStore implements BookingStore {
   }
 
   async countSince(projectId: string, since: Date) {
-    const r = rowsOf(await this.db.execute(sql`select count(*)::int as n from bookings where project_id = ${projectId} and created_at >= ${since.toISOString()}::timestamptz`))[0];
+    const r = rowsOf(await this.db.execute(sql`select count(*)::int as n from bookings where project_id = ${projectId} and created_at >= ${since.toISOString()}::timestamptz and status <> 'expired' and cancelled_by is distinct from 'customer'`))[0];
     return Number(r?.n ?? 0);
   }
 
