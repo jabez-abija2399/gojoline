@@ -34,6 +34,11 @@ import { VercelSandboxProvider } from "@/lib/providers/sandbox/vercel";
 import { MemoryRateLimiter, type RateLimiter } from "@/lib/rate-limit";
 import { DenyAllRateLimiter, UpstashRateLimiter } from "@/lib/rate-limit/upstash";
 import { templateFiles } from "@/lib/template/files";
+import { customSectionPilot } from "@/lib/custom-section/pilot";
+import { DbCustomReviewStore } from "@/lib/custom-section/db-review";
+import { e2eCustomPilot } from "@/lib/custom-section/e2e";
+import { MemoryCustomReviewStore } from "@/lib/custom-section/review";
+import { noticeReviewWaiting } from "@/lib/custom-section/review-notify";
 import { MemoryLock, RedisLock, type Lock } from "@/lib/lock";
 import { MemoryWaitlistStore, type WaitlistStore } from "@/lib/waitlist/store";
 import type { PublishDeps } from "@/lib/publish/service";
@@ -165,7 +170,7 @@ function pickPublish(env: Env, builder: BuilderDeps | null): PublishDeps | null 
   const sites = db ? new DbSiteStore(db) : new MemorySiteStore();
   const cloud: CloudStore = db ? new DbCloudStore(db) : new MemoryCloudStore(sites as MemorySiteStore);
   const appUrl = env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const base = { store: builder.store, sandboxes: builder.sandboxes, lock: builder.lock, assets: builder.assets, sites, cloud, appUrl, dataApiOrigin: env.DATA_API_ORIGIN || undefined, paused: builder.paused };
+  const base = { store: builder.store, sandboxes: builder.sandboxes, lock: builder.lock, assets: builder.assets, sites, cloud, appUrl, dataApiOrigin: env.DATA_API_ORIGIN || undefined, paused: builder.paused, customSections: builder.customSections };
   if (isE2E(env)) return { ...base, publisher: new MemoryPublishProvider() };
   const vercel = env.VERCEL_TOKEN && env.VERCEL_TEAM_ID ? new VercelPublishProvider({ token: env.VERCEL_TOKEN, teamId: env.VERCEL_TEAM_ID }) : null;
   // Our own server (deploy/server): sites on the sites volume, served by Caddy. Chosen explicitly,
@@ -344,6 +349,8 @@ export function services(): Services {
       // Claude Haiku sizes requests when an API key is set (never in e2e: the word list does).
       const key = process.env.SAYSITE_ANTHROPIC_API_KEY;
       svc.builder.sizer = key && !isE2E(process.env) ? new LLMRequestSizer(new AnthropicLLMProvider(key), usage, process.env.SIZE_MODEL || "claude-haiku-5-5") : new HeuristicSizer();
+      // Custom sections (pilot): admins and CUSTOM_SECTIONS_USERS only; never in e2e (the demo model can't write code).
+      if (!isE2E(process.env)) svc.builder.customSections = customSectionPilot(process.env, db);
     }
     // The memory store scopes by the builder's own project owners (dev and e2e).
     const projectStore = svc.builder?.store;
@@ -368,6 +375,10 @@ export function services(): Services {
       svc.publish.settings = svc.siteSettings;
       svc.publish.availability = svc.availability;
       svc.publish.countPublish = (kind) => svc.analyticsEvents.bump(addisDay(Date.now()), "publish", kind);
+      // Special sections wait for an admin's approval of their exact code and content; admins are emailed.
+      svc.publish.customReviews = { store: db ? new DbCustomReviewStore(db) : new MemoryCustomReviewStore(), waiting: (r) => noticeReviewWaiting(paymentNotices(), r) };
+      // e2e: owners join the pilot through /api/test/custom-section (publishing only; the builder never gets the tool).
+      if (isE2E(process.env)) svc.publish.customSections = e2eCustomPilot();
       // Keywords always; the AI check when an API key is set (never in e2e).
       const key = process.env.SAYSITE_ANTHROPIC_API_KEY;
       const classifier = key && !isE2E(process.env) ? new LLMContentClassifier(new AnthropicLLMProvider(key), usage, process.env.SAFETY_MODEL || "claude-haiku-5-5") : null;

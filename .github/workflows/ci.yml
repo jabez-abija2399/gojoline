@@ -114,3 +114,6 @@ jobs:
           cat first-load.json
           node -e 'const f=require("./first-load.json");for(const k of ["main","order","booking"]){if(!(f[k]<=102400)){console.error(k+" first load "+f[k]+" B is over 102,400 B");process.exit(1)}}'
           cp /tmp/site.json.bak src/site.json
+      # A custom section (pilot): prerendered in both languages, in its own small chunk, index within budget.
+      - name: Custom section build
+        run: node scripts/try-custom.mjs

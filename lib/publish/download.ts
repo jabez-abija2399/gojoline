@@ -1,4 +1,5 @@
 import { reportError } from "@/lib/observability/report";
+import { customCodeProblems, filesForEdit } from "@/lib/custom-section/guard";
 import { buildLiveFiles, type PublishDeps } from "./service";
 import { scanBuiltSite } from "./scan";
 import { createZip } from "./zip";
@@ -63,10 +64,13 @@ export async function downloadSite(deps: PublishDeps, ownerId: string, projectId
   const token = await deps.lock.acquire(`project:${projectId}`, 6 * 60_000);
   if (!token) return { ok: false, error: "busy" };
   try {
+    // Special sections are built only as publishing would build them (pilot and today's checks).
+    const pilot = deps.customSections ? await deps.customSections.enabled(ownerId).catch(() => false) : false;
+    if ((await customCodeProblems(version.files, pilot)).length) return { ok: false, error: "blocked" };
     const build = await buildLiveFiles(deps, { ownerId, projectId, locale: project.locale, files: version.files, siteKey: site.siteKey, url: site.url, slug: site.slug });
     // The preview sandbox is shared: put the owner's newest draft back for their open preview.
     const latest = await deps.store.latestVersion(ownerId, projectId);
-    if (latest && latest.number !== version.number) await deps.sandboxes.open(projectId, latest.files).catch((e: unknown) => reportError("restore after download failed", e, { projectId }));
+    if (latest && latest.number !== version.number) await deps.sandboxes.open(projectId, await filesForEdit(latest.files, pilot)).catch((e: unknown) => reportError("restore after download failed", e, { projectId }));
     if (!build.ok) {
       console.warn("download build failed", projectId, build.output.slice(-1500));
       return { ok: false, error: "build_failed" };

@@ -19,6 +19,9 @@ import type { ChatMessage, ProjectStore } from "@/lib/projects/types";
 import { biggerSize, DEFAULT_CAP_CENTS_PER_CREDIT, DEFAULT_FIRST_BUILD_CAP_CENTS, firstBuildCapNano, MAX_TURNS_BY_SIZE, sizeRank, type RequestSize } from "@/lib/billing/credits";
 import type { LedgerMeta } from "@/lib/billing/store";
 import type { RequestSizer } from "@/lib/agent/size";
+import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
+import { customSectionTool } from "@/lib/custom-section/tool";
+import { customCodeProblems, filesForEdit } from "@/lib/custom-section/guard";
 
 /** Changes and cost cap per request size (from Admin → Settings). */
 export interface SizePricing {
@@ -62,6 +65,8 @@ export interface BuilderDeps {
   };
   /** Sizes requests before they run; without it every request is small. */
   sizer?: RequestSizer;
+  /** Custom sections (pilot): offered to the owners it allows; without it nobody gets them. */
+  customSections?: CustomSectionPilot;
 }
 
 /** Without admin settings: one change per request, no confirmation, the default cap. */
@@ -149,6 +154,8 @@ export async function sendOwnerMessage(
   },
 ): Promise<void> {
   const { store } = deps;
+  // The route has 300 s; a special section must be done (or fall back) well before (lib/custom-section/tool.ts).
+  const requestStarted = Date.now();
   const project = await store.getProject(input.ownerId, input.projectId);
   if (!project) return input.onEvent({ type: "error", code: "not_found" });
   // Before any lock, AI or charge: a paused builder costs the owner nothing.
@@ -208,15 +215,21 @@ export async function sendOwnerMessage(
     const refund = () => deps.credits?.refund(input.ownerId, ref, cost, meta);
     await store.addMessage(input.ownerId, { projectId: project.id, role: "owner", text: input.text });
 
+    // The custom-section tool (pilot) for owners it is on for; it logs every try with its cost.
+    const pilot = deps.customSections && (await deps.customSections.enabled(input.ownerId).catch(() => false)) ? deps.customSections : null;
+    // Special sections' code runs in the preview only for owners in the pilot and only if it passes
+    // today's checks; otherwise the edit starts from their standard fallbacks.
+    const startFiles = latest ? await filesForEdit(latest.files, pilot !== null) : null;
     // Boot the sandbox while the model reads the request; tools wait for it.
     const photos = photoList ?? [];
-    const opening = deps.sandboxes.open(project.id, latest?.files ?? null).then(async (sb) => {
+    const opening = deps.sandboxes.open(project.id, startFiles).then(async (sb) => {
       if (deps.assets && photos.length) await sb.writeAssets(await deps.assets.files(input.ownerId, project.id));
       return sb;
     });
     opening.then((sb) => input.onEvent({ type: "preview", url: sb.previewUrl })).catch(() => undefined);
     const lazy = new LazySiteSandbox(opening, project.id);
-    const siteJson = latest?.files["src/site.json"] ?? null;
+    const siteJson = startFiles?.["src/site.json"] ?? null;
+    const extraTools = pilot ? [customSectionTool({ llm: deps.llm, model: deps.model, usage: deps.usage, log: pilot.log, context: { userId: input.ownerId, projectId: project.id }, startedAt: requestStarted })] : undefined;
 
     const result = await runAgent({
       llm: deps.llm,
@@ -240,6 +253,7 @@ export async function sendOwnerMessage(
       // A free build is the one anyone can start: its cap holds even if the prompt cache missed.
       strictBudget: free,
       maxTurns: MAX_TURNS_BY_SIZE[free || !latest ? "first_build" : size],
+      extraTools,
     });
 
     const sandbox = await opening;
@@ -339,9 +353,17 @@ async function creditsAfter(deps: BuilderDeps, ownerId: string): Promise<{ credi
 }
 
 /** Puts an older version back as a new version (history is never rewritten). */
+/** Whether the owner is in the special-sections pilot (off without one). */
+async function pilotOn(deps: BuilderDeps, ownerId: string): Promise<boolean> {
+  return deps.customSections ? deps.customSections.enabled(ownerId).catch(() => false) : false;
+}
+
 export async function restoreVersion(deps: BuilderDeps, input: { ownerId: string; projectId: string; number: number }) {
   const version = await deps.store.getVersion(input.ownerId, input.projectId, input.number);
   if (!version) return null;
+  // A special section comes back only for owners in the pilot, and only if it passes today's checks.
+  const pilot = deps.customSections ? await deps.customSections.enabled(input.ownerId).catch(() => false) : false;
+  if ((await customCodeProblems(version.files, pilot)).length) return null;
   const token = await deps.lock.acquire(`project:${input.projectId}`, LOCK_TTL_MS);
   if (!token) return null;
   try {
@@ -374,7 +396,7 @@ export async function applySiteLook(deps: BuilderDeps, input: { ownerId: string;
     if (!latest) return { ok: false as const, error: "no_version" as const };
     const next = applyLook(latest.files["src/site.json"] ?? "", input.look, input.keepColours);
     if (!next.ok) return { ok: false as const, error: next.error };
-    const files = { ...latest.files, "src/site.json": next.siteJson };
+    const files = await filesForEdit({ ...latest.files, "src/site.json": next.siteJson }, await pilotOn(deps, input.ownerId));
     const sandbox = await deps.sandboxes.open(input.projectId, files);
     const build = await sandbox.runBuild();
     if (!build.ok) return { ok: false as const, error: "build_failed" as const };
@@ -401,7 +423,7 @@ export async function addSiteBlock(deps: BuilderDeps, input: { ownerId: string; 
     const today = input.today ?? new Date().toISOString().slice(0, 10);
     const next = addBlock(latest.files["src/site.json"] ?? "", { block: input.block, page: input.page, position: input.position, today });
     if (!next.ok) return { ok: false as const, error: next.error };
-    const files = { ...latest.files, "src/site.json": next.siteJson };
+    const files = await filesForEdit({ ...latest.files, "src/site.json": next.siteJson }, await pilotOn(deps, input.ownerId));
     const sandbox = await deps.sandboxes.open(input.projectId, files);
     const build = await sandbox.runBuild();
     if (!build.ok) return { ok: false as const, error: "build_failed" as const };

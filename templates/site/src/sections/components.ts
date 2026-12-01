@@ -6,6 +6,7 @@ import { Booking } from "./Booking";
 import { Cards } from "./Cards";
 import { Contact } from "./Contact";
 import { Cta } from "./Cta";
+import { Custom } from "./Custom";
 import { Faq } from "./Faq";
 import { Form } from "./Form";
 import { Gallery } from "./Gallery";
@@ -30,7 +31,7 @@ export type SectionProps<S extends Section> = { section: S; first: boolean; eage
 
 /**
  * The component for each section type (the rest of a section's definition is in ./registry.ts,
- * which never reaches the browser). Posts and Pay are swapped for empty stand-ins in sites without
+ * which never reaches the browser). Posts, Pay and Custom are swapped for empty stand-ins in sites without
  * them (scripts/only-used-styles.ts).
  */
 export const sectionComponents: { [K in SectionType]: ComponentType<SectionProps<Extract<Section, { type: K }>>> } = {
@@ -57,4 +58,5 @@ export const sectionComponents: { [K in SectionType]: ComponentType<SectionProps
   quote: Quote,
   form: Form,
   booking: Booking,
+  custom: Custom,
 };

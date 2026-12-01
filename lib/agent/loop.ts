@@ -1,7 +1,7 @@
 import type { Effort, LLMProvider, MessageParam, SystemBlock } from "@/lib/providers/llm/types";
 import { usageRecord, type UsageLogger } from "@/lib/providers/llm/usage-log";
 import { priceOf } from "@/lib/providers/llm/pricing";
-import { agentTools, runTool } from "./tools";
+import { agentTools, runTool, type ExtraTool, type ToolOutcome } from "./tools";
 import type { Workspace } from "./workspace";
 import { SectionSpotter, type SectionType } from "./progress";
 
@@ -73,6 +73,8 @@ export interface AgentRunInput {
    * expected (cache-read) price and could otherwise never auto-fix or reply.
    */
   strictBudget?: boolean;
+  /** Tools offered on top of the standard ones (pilots, e.g. write_custom_section); their cost counts against the budget. */
+  extraTools?: ExtraTool[];
 }
 
 export interface AgentRunResult {
@@ -120,7 +122,9 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
 
   const emit = (e: AgentEvent) => input.onEvent?.(e);
   const price = priceOf(input.model);
-  const fixedChars = JSON.stringify(input.system).length + JSON.stringify(agentTools).length;
+  const extras = input.extraTools ?? [];
+  const tools = extras.length ? [...agentTools, ...extras.map((t) => t.definition)] : agentTools;
+  const fixedChars = JSON.stringify(input.system).length + JSON.stringify(tools).length;
   const fixedTokens = Math.ceil(fixedChars / CHARS_PER_TOKEN);
   let lastPromptTokens = 0;
   let lastChars = 0;
@@ -183,7 +187,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     const response = await input.llm.complete({
       model: input.model,
       system: input.system,
-      tools: agentTools,
+      tools,
       messages,
       maxTokens,
       effort: input.effort ?? "medium",
@@ -261,7 +265,20 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
         const key = path.replace(/^\.\//, "");
         if (!originals.has(key)) originals.set(key, await input.workspace.readFile(key));
       }
-      const outcome = await runTool(block.name, block.input, input.workspace);
+      const extra = extras.find((t) => t.definition.name === block.name);
+      const outcome: ToolOutcome = extra
+        ? await extra.run(block.input, input.workspace, { budgetLeftNanoUsd: budget - budgetCost, signal: input.signal })
+        : await runTool(block.name, block.input, input.workspace);
+      if (outcome.costNanoUsd) {
+        cost += outcome.costNanoUsd;
+        budgetCost += outcome.costNanoUsd;
+      }
+      // An extra tool reports each file it changed with what it held before, so a failed run can still be undone.
+      for (const [p, before] of Object.entries(outcome.originals ?? {})) {
+        if (!originals.has(p)) originals.set(p, before);
+        changed.add(p);
+        editedSinceBuild = true;
+      }
       if (outcome.changedPath) {
         changed.add(outcome.changedPath);
         editedSinceBuild = true;

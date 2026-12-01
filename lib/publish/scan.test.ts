@@ -74,7 +74,30 @@ describe("scanBuiltSite", () => {
   });
 });
 
+describe("special sections' own scripts", () => {
+  const page = { path: "index.html", data: Buffer.from('<!doctype html><script type="module" src="/assets/index-a.js"></script>') };
+  const chunk = (js: string) => ({ path: "assets/custom-roast-steps-AbC-12_x.js", data: Buffer.from(js) });
+
+  it("pass when they hold only their own code", () => {
+    expect(scanBuiltSite([page, chunk('import{a as e}from"./index-a.js";function t({content:n}){return e(n)}export{t as default};')])).toEqual([]);
+  });
+
+  it.each(["Buffer.from([104])", "new TextDecoder()", "(()=>0).constructor", 'Function("x")', "globalThis.x", "eval(1)", "a.__proto__", "process.env", "String.fromCharCode(1)", "document.body", "fetch(u)"])("trip on %s", (js) => {
+    expect(scanBuiltSite([page, chunk(js)]).map((i) => i.rule)).toContain("custom-reach");
+  });
+
+  it("leave the template's own scripts to their own rules", () => {
+    expect(scanBuiltSite([page, { path: "assets/index-a.js", data: Buffer.from("class A{constructor(){}}") }])).toEqual([]);
+  });
+});
+
 describe("publishedSiteHeaders", () => {
+  it("never allows eval or Function on published pages (no 'unsafe-eval')", () => {
+    const csp = publishedSiteHeaders().find((h) => h.key === "Content-Security-Policy")!.value;
+    expect(csp).not.toContain("unsafe-eval");
+    expect(csp).toMatch(/(^|; )script-src 'self'(;|$)/);
+  });
+
   it("is a strict CSP that only adds the Data API origin", () => {
     const csp = publishedSiteHeaders({ dataApiOrigin: "https://api.gojoline.com" }).find((h) => h.key === "Content-Security-Policy")!.value;
     expect(csp).toContain("script-src 'self';");

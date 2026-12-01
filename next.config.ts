@@ -11,7 +11,9 @@ const nextConfig: NextConfig = {
   // Explicit folders only: negated globs are ignored here, and the template's node_modules
   // (~90 MB) must never ship inside the app's functions.
   outputFileTracingIncludes: {
-    "/**": ["./templates/site/{src,public,scripts,presets}/**/*", "./templates/site/*.{json,ts,html,md}"],
+    // TypeScript's compiler and its ES library (the typed pass) for the special-section checker, which a worker thread loads from the
+    // template's script at runtime (lib/custom-section/checker.ts), so tracing can't see it.
+    "/**": ["./templates/site/{src,public,scripts,presets}/**/*", "./templates/site/*.{json,ts,html,md}", "./node_modules/typescript/package.json", "./node_modules/typescript/lib/typescript.js", "./node_modules/typescript/lib/lib.{es,decorators}*.d.ts"],
   },
   outputFileTracingExcludes: {
     "/**": ["./templates/site/node_modules/**", "./templates/site/dist*/**", "./templates/site/test/**"],

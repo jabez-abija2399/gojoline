@@ -1,5 +1,5 @@
 import "server-only";
-import type { BuildResult } from "@/lib/agent/workspace";
+import { BUILD_TIMEOUT_MS, type BuildResult } from "@/lib/agent/workspace";
 import { isVersionedPath, lockedTemplateFiles, stockFilesFor, type TemplateFile } from "@/lib/template/files";
 import { PREVIEW_PARAM, signPreview } from "@/deploy/server/runner/lib";
 import type { SandboxProvider, SiteSandbox } from "./types";
@@ -130,17 +130,17 @@ export class DockerSiteSandbox implements SiteSandbox {
     await this.syncStock();
   }
 
-  async runBuild(): Promise<BuildResult> {
+  async runBuild(opts: { timeoutMs?: number } = {}): Promise<BuildResult> {
     const started = Date.now();
     await this.syncLocked();
-    const res = await this.exec(["npm", "run", "build", "--silent"], { timeoutS: 300 });
+    const res = await this.exec(["npm", "run", "build", "--silent"], { timeoutS: Math.ceil((opts.timeoutMs ?? BUILD_TIMEOUT_MS) / 1000) });
     return { ok: res.exitCode === 0, output: tail(`${res.stdout}\n${res.stderr}`.trim(), 6000), durationMs: Date.now() - started };
   }
 
   async buildForPublish(env: Record<string, string>) {
     const started = Date.now();
     await this.syncLocked();
-    const res = await this.exec(["npm", "run", "build", "--silent"], { env, timeoutS: 300 });
+    const res = await this.exec(["npm", "run", "build", "--silent"], { env, timeoutS: BUILD_TIMEOUT_MS / 1000 });
     const output = tail(`${res.stdout}\n${res.stderr}`.trim(), 6000);
     if (res.exitCode !== 0) return { ok: false, output, durationMs: Date.now() - started, files: [] };
     const list = await this.exec(["find", "dist", "-type", "f"]);

@@ -9,6 +9,9 @@ import { withItemKeys } from "./lib/items";
 import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
 import { bookingOn } from "./lib/booking";
+import { prepareCustom } from "./lib/custom";
+import { allowedFor, htmlViolations } from "./lib/custom-guard";
+import { siteHref } from "./lib/context";
 
 /** The site as pages render it: every priced item carries its stable key (lib/items.ts) for "sold out". */
 const site = withItemKeys(source);
@@ -62,6 +65,26 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
+/**
+ * A special section shows only its own content (lib/custom-guard.ts): anything else in its
+ * prerendered HTML stops the build, with what it showed, for the writer to fix.
+ */
+function checkCustomOutput(page: BuiltPage, html: string, lang: Lang) {
+  for (const section of page.sections) {
+    if (section.type !== "custom") continue;
+    const start = html.indexOf(`data-custom="${section.id}"`);
+    if (start === -1) continue;
+    const end = html.indexOf("</section>", start);
+    const problems = htmlViolations(html.slice(html.indexOf(">", start) + 1, end === -1 ? undefined : end), allowedFor(section, (h) => siteHref(h, lang, site), site.business));
+    if (problems.length) throw new Error(`src/custom/${section.id}.tsx shows what isn't in its content on ${page.path} (${lang}): ${problems.slice(0, 3).join("; ")}. Show only text(content.x), formatPrice(...) and short numbers; links only from content, <BusinessLink> or this site's pages.`);
+  }
+}
+
+/** Loads the site's custom sections before any page is rendered (scripts/prerender.mjs). */
+export async function prepare(): Promise<void> {
+  await prepareCustom(site.pages);
+}
+
 /** Every URL the site serves: each page in each language. */
 export function routes(): string[] {
   return allPages(site).flatMap((p) => site.languages.map((l) => localePath(p.path, l, site)));
@@ -72,6 +95,7 @@ export function render(url: string): RenderedPage | null {
   const page = findBuiltPage(site, path);
   if (!page) return null;
   const html = renderToString(<App site={site} page={page} lang={lang} />);
+  checkCustomOutput(page, html, lang);
   const seo = seoMeta();
   // The owner's Google title and description (dashboard) lead on the home page; other pages keep theirs.
   const home = page.path === "/";

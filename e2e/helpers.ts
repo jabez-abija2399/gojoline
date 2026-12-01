@@ -1,8 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
-/** Fails on serious or critical WCAG 2.2 AA violations (docs/QUALITY.md). */
-export async function expectNoSeriousA11yIssues(page: Page) {
+/**
+ * Fails on serious or critical WCAG 2.2 AA violations (docs/QUALITY.md). `exclude`: selectors axe
+ * skips (a sandboxed preview frame runs no scripts, so axe can't enter it).
+ */
+export async function expectNoSeriousA11yIssues(page: Page, opts: { exclude?: string[] } = {}) {
   // Check the settled page, not a frame mid-animation (half-faded text reads as low contrast).
   await page.emulateMedia({ reducedMotion: "reduce" });
   // Sections not yet scrolled to (`content-visibility: auto`) can report stale colours (seen in
@@ -18,7 +21,9 @@ export async function expectNoSeriousA11yIssues(page: Page) {
   );
   // Next streams <title> in after the first paint: wait for it, so axe never checks a page mid-stream.
   await expect(page).toHaveTitle(/\S/);
-  const results = await new AxeBuilder({ page })
+  const builder = new AxeBuilder({ page });
+  for (const s of opts.exclude ?? []) builder.exclude(s);
+  const results = await builder
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

@@ -1,6 +1,6 @@
 // Validates src/site.json against the schema and checks theme contrast.
 // Output is written for the AI agent: one problem per line, with the path to fix.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { siteSchema, themeWarnings } from "../src/lib/schema.ts";
 import { priceConflicts } from "../src/lib/items.ts";
 import type { Site } from "../src/lib/types.ts";
@@ -45,6 +45,21 @@ if (!result.success) {
       problems.push(`Item "${c.key}" shows different prices (${c.prices.map((p) => `${p.amountMinor / 100} ${p.currency}`).join(" and ")}). Orders are charged one price: give it the same price everywhere, or give one of them its own "id".`);
     }
   }
+  const customIds = result.data.pages.flatMap((p) => p.sections.flatMap((s) => (s.type === "custom" ? [s.id] : [])));
+  // TypeScript's parser loads only for a site with special sections (most builds never pay for it).
+  if (customIds.length) problems.push(...(await customProblems(customIds)));
+}
+
+/** Custom sections: their code exists and passes the same check as on Gojoline's server, run on the very file this build compiles. */
+async function customProblems(ids: string[]): Promise<string[]> {
+  const { checkCustomSource, formatProblems } = await import("./custom-check.ts");
+  const out: string[] = [];
+  for (const id of ids) {
+    const path = new URL(`../src/custom/${id}.tsx`, import.meta.url);
+    if (!existsSync(path)) out.push(`custom section "${id}": its code src/custom/${id}.tsx is missing`);
+    else out.push(...formatProblems(`src/custom/${id}.tsx`, checkCustomSource(readFileSync(path, "utf8"))));
+  }
+  return out;
 }
 
 if (problems.length) {
