@@ -7,7 +7,12 @@
 /** Most a custom section's source may be (UTF-8 bytes). */
 export const MAX_CUSTOM_SOURCE_BYTES = 12_000;
 /** Most a custom section's own built script may be (gzip, bytes; scripts/custom-budget.mjs). */
-export const MAX_CUSTOM_CHUNK_GZIP = 6_000;
+export const MAX_CUSTOM_CHUNK_GZIP = 3_000;
+/**
+ * A page's scripts before it becomes interactive (docs/QUALITY.md: 100 KB gzip): the page script
+ * plus the special sections it shows, which load before hydration.
+ */
+export const MAX_PAGE_JS_GZIP = 102_400;
 
 /** The one module custom code imports from (besides react), as written from src/custom/<id>.tsx. */
 export const CUSTOM_API_MODULE = "../custom-api";

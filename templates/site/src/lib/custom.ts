@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { customLoaders } from "virtual:gojo-custom";
 import type { CustomSection, Page } from "./types";
 
 /**
@@ -25,9 +26,9 @@ export function customIds(pages: Pick<Page, "sections">[]): string[] {
   return [...new Set(pages.flatMap((p) => p.sections.flatMap((s) => (s.type === "custom" ? [s.id] : []))))];
 }
 
-/** Loads the given sections' scripts (those not loaded yet). A section that fails to load stays empty. */
+/** Loads the given sections' scripts (those not loaded yet). One that fails to load doesn't hold up the others. */
 export async function loadCustom(ids: string[], loaders: CustomLoaders): Promise<void> {
-  await Promise.all(
+  await Promise.allSettled(
     ids
       .filter((id) => !loaded.has(id) && loaders[id])
       .map(async (id) => {
@@ -35,4 +36,16 @@ export async function loadCustom(ids: string[], loaders: CustomLoaders): Promise
         if (typeof mod.default === "function" || (typeof mod.default === "object" && mod.default !== null)) loaded.set(id, mod.default as CustomComponent);
       }),
   );
+}
+
+/** Before prerendering: every special section the site shows. */
+export async function prepareCustom(pages: Pick<Page, "sections">[]): Promise<void> {
+  await loadCustom(customIds(pages), customLoaders);
+}
+
+/** In the browser: the page's special sections first (if any), then `go`; a failed load still goes. */
+export function whenCustomReady(pages: Pick<Page, "sections">[], go: () => void): void {
+  const ids = customIds(pages);
+  if (ids.length === 0) return go();
+  void loadCustom(ids, customLoaders).then(go, go);
 }

@@ -55,7 +55,7 @@ export const usesSection = (siteJson: string, type: string) => new RegExp(`"type
 export function usedIcons(siteJson: string, code: string[]): Set<string> {
   const used = new Set([...siteJson.matchAll(/"icon"\s*:\s*"([a-z-]+)"/g)].map((m) => m[1]!));
   for (const source of code) {
-    for (const m of source.matchAll(/<Icon\s+name=(?:"([a-z-]+)"|\{[^}]*?\?\?\s*"([a-z-]+)"\s*\})/g)) used.add((m[1] ?? m[2])!);
+    for (const m of source.matchAll(/<Icon\b[^>]*?\sname=(?:"([a-z-]+)"|\{[^}]*?\?\?\s*"([a-z-]+)"\s*\})/g)) used.add((m[1] ?? m[2])!);
   }
   return used;
 }
@@ -72,6 +72,14 @@ export function keepUsedIcons(source: string, used: Set<string>): string {
 }
 
 /** What a site with no prices gets for src/lib/availability.ts: nothing can be sold out. */
+/** What a site without special sections gets for src/lib/custom.ts: nothing to load or look up. */
+export const CUSTOM_STUB = `export function customComponent() { return undefined; }
+export function registerCustom() {}
+export function customIds() { return []; }
+export async function loadCustom() {}
+export async function prepareCustom() {}
+export function whenCustomReady(_pages, go) { go(); }`;
+
 const AVAILABILITY_STUB = `export function setSoldOut() {}
 export const soldOutNow = () => new Set();
 export const onSoldOut = () => () => {};
@@ -125,6 +133,11 @@ export function onlyUsedStyles(): Plugin {
         this.addWatchFile(siteJson);
         return usesSection(readSite(), type) ? null : `export function ${section[1]}() { return null; }`;
       }
+      // Special sections' loader: only for a site that has one.
+      if (/\/src\/lib\/custom\.ts$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return usesSection(readSite(), "custom") ? null : CUSTOM_STUB;
+      }
       // "Sold out" marks: only for a site that shows prices.
       if (/\/src\/lib\/availability\.ts$/.test(id.split("?")[0]!)) {
         this.addWatchFile(siteJson);
@@ -171,7 +184,7 @@ export function onlyUsedStyles(): Plugin {
     },
     handleHotUpdate({ file, server }) {
       if (file !== siteJson) return;
-      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx|Icon\.tsx)|lib\/availability\.ts|sections\/[A-Za-z]+\.tsx|order\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
+      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx|Icon\.tsx)|lib\/(availability|custom)\.ts|sections\/[A-Za-z]+\.tsx|order\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
     },
   };
 }

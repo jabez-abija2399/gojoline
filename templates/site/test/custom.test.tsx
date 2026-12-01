@@ -1,4 +1,5 @@
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderToString } from "react-dom/server";
@@ -12,6 +13,8 @@ import type { CustomSection, Lang, Site } from "../src/lib/types";
 import { sectionRegistry } from "../src/sections/registry";
 import { API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, checkCustomSource, codeAnchors, codeStrings } from "../scripts/custom-check";
 import { loadersModule, usedCustomIds } from "../scripts/custom-sections";
+// @ts-expect-error: a plain .mjs build script without types.
+import { budgetProblems } from "../scripts/custom-budget.mjs";
 import Sample from "./fixtures/custom-sample";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -186,8 +189,24 @@ describe("custom section checker", () => {
     expect(codeAnchors(wrap('  return <><a href="#menu" /><a href={formHref("booking")} /><a href="/x#y" /></>;', 'import { formHref, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'))).toEqual(["menu", "booking"]);
   });
 
-  it("the build's chunk budget is the checker's", () => {
-    expect(read("../scripts/custom-budget.mjs")).toContain(`const MAX_GZIP = ${MAX_CUSTOM_CHUNK_GZIP.toLocaleString("en-US").replace(/,/g, "_")};`);
+  it("the build reads its budgets from the rules, and checks each page's scripts with its special sections", () => {
+    expect(read("../scripts/custom-budget.mjs")).toContain('from "./custom-rules.ts"');
+    expect(MAX_CUSTOM_CHUNK_GZIP).toBe(3_000);
+    const dist = mkdtempSync(join(tmpdir(), "dist-"));
+    mkdirSync(join(dist, "assets"));
+    mkdirSync(join(dist, "am"));
+    // Random bytes don't compress: the sizes stay what they are.
+    writeFileSync(join(dist, "assets", "index-AbCd1234.js"), randomBytes(2_000));
+    writeFileSync(join(dist, "assets", "custom-roast-steps-Ab-d1234.js"), randomBytes(1_500));
+    const page = (preload: boolean) => `<script type="module" crossorigin src="/assets/index-AbCd1234.js"></script>${preload ? '<link rel="modulepreload" crossorigin href="/assets/custom-roast-steps-Ab-d1234.js">' : ""}`;
+    writeFileSync(join(dist, "index.html"), page(true));
+    writeFileSync(join(dist, "am", "index.html"), page(false));
+    expect(budgetProblems(dist, { chunk: 3_000, page: 10_000 })).toEqual([]);
+    expect(budgetProblems(dist, { chunk: 1_000, page: 10_000 })[0]).toContain("src/custom/roast-steps.tsx");
+    // Only the page that shows the section counts it.
+    const over = budgetProblems(dist, { chunk: 3_000, page: 3_000 });
+    expect(over).toHaveLength(1);
+    expect(over[0]).toMatch(/^\/: its scripts are \d+ bytes/);
   });
 
   it("names exactly what src/custom-api.ts exports", () => {

@@ -2,7 +2,6 @@
 // Output is written for the AI agent: one problem per line, with the path to fix.
 import { existsSync, readFileSync } from "node:fs";
 import { siteSchema, themeWarnings } from "../src/lib/schema.ts";
-import { checkCustomSource, formatProblems } from "./custom-check.ts";
 
 // A path may be given to check another file (a preset); the default is the site itself.
 const raw = readFileSync(process.argv[2] ?? new URL("../src/site.json", import.meta.url), "utf8");
@@ -38,11 +37,14 @@ if (!result.success) {
     Object.values(v).forEach(walk);
   };
   walk(result.data);
-  problems.push(...customProblems(result.data.pages.flatMap((p) => p.sections.flatMap((s) => (s.type === "custom" ? [s.id] : [])))));
+  const customIds = result.data.pages.flatMap((p) => p.sections.flatMap((s) => (s.type === "custom" ? [s.id] : [])));
+  // TypeScript's parser loads only for a site with special sections (most builds never pay for it).
+  if (customIds.length) problems.push(...(await customProblems(customIds)));
 }
 
 /** Custom sections: their code exists and passes the same check as on Gojoline's server, run on the very file this build compiles. */
-function customProblems(ids: string[]): string[] {
+async function customProblems(ids: string[]): Promise<string[]> {
+  const { checkCustomSource, formatProblems } = await import("./custom-check.ts");
   const out: string[] = [];
   for (const id of ids) {
     const path = new URL(`../src/custom/${id}.tsx`, import.meta.url);

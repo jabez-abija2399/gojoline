@@ -8,8 +8,7 @@ import { withBase } from "./lib/base";
 import { withItemKeys } from "./lib/items";
 import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
-import { customIds, loadCustom } from "./lib/custom";
-import { customLoaders } from "virtual:gojo-custom";
+import { prepareCustom } from "./lib/custom";
 
 /** The site as pages render it: every priced item carries its stable key (lib/items.ts) for "sold out". */
 const site = withItemKeys(source);
@@ -28,7 +27,7 @@ function escapeHtml(s: string): string {
 
 /** Loads the site's custom sections before any page is rendered (scripts/prerender.mjs). */
 export async function prepare(): Promise<void> {
-  await loadCustom(customIds(site.pages), customLoaders);
+  await prepareCustom(site.pages);
 }
 
 /** Every URL the site serves: each page in each language. */

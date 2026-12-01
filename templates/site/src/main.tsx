@@ -9,8 +9,7 @@ import type { Text } from "./lib/types";
 import { styleString, themeVariables } from "./lib/theme";
 import type { Lang, Site } from "./lib/types";
 import type { BuiltPage } from "./lib/details";
-import { customIds, loadCustom } from "./lib/custom";
-import { customLoaders } from "virtual:gojo-custom";
+import { whenCustomReady } from "./lib/custom";
 import "./styles.css";
 // Locked (not owner-editable): motion and depth shared by every site, old and new.
 import "./motion.css";
@@ -96,18 +95,12 @@ function start(site: Site, prerendered: boolean, find: (site: Site, path: string
   }
 }
 
-/** This page's custom sections (their own small scripts) before React starts, so it renders what was prerendered. */
-function withCustom(site: Site, go: () => void) {
-  const ids = customIds(site.pages);
-  if (ids.length === 0) return go();
-  void loadCustom(ids, customLoaders).catch(() => undefined).then(go);
-}
-
 const data = document.getElementById("site-data")?.textContent;
 if (container.firstElementChild && data) {
   // Published page: its own content is in the page, so the script doesn't carry the whole site.
   const site = JSON.parse(data) as Site;
-  withCustom(site, () => start(site, true));
+  // This page's special sections (their own small scripts) first, so it renders what was prerendered.
+  whenCustomReady(site.pages, () => start(site, true));
   if (document.readyState === "complete") countVisit();
   else addEventListener("load", countVisit, { once: true });
 } else if (import.meta.env.DEV) {
@@ -116,7 +109,7 @@ if (container.firstElementChild && data) {
   // Cards' own pages are built from the whole site here, as the published build does.
   void Promise.all([import("./site"), import("./lib/details"), import("./lib/items")]).then(([{ site }, { findBuiltPage }, { withItemKeys }]) => {
     const full = withItemKeys(site);
-    withCustom(full, () => start(full, false, findBuiltPage));
+    whenCustomReady(full.pages, () => start(full, false, findBuiltPage));
   });
   // Words still to be filled ("[your question]") are marked in the preview, never on a published site.
   void import("./lib/placeholder-marks").then((m) => m.markPlaceholders());
