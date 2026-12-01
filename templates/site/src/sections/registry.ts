@@ -452,6 +452,31 @@ export const sectionRegistry = {
     z.object({ type: z.literal("quote"), id, quote: text, name: text.optional(), role: text.optional(), image: image.optional() }).strict(),
     { name: { en: "Big quote", am: "ትልቅ ጥቅስ" }, purpose: { en: "One strong sentence in large type", am: "በትልቅ ፊደል አንድ ጠንካራ ዓረፍተ ነገር" }, category: "story", blocks: [] },
   ),
+  booking: entry(
+    "booking",
+    z.object({ type: z.literal("booking"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), services: z.array(z.object({ id: itemId.optional(), name: text, description: text.optional(), duration: z.number().int().min(5).max(480).multipleOf(5, "duration: minutes, a multiple of 5"), price: price.optional() }).strict()).max(20).optional() }).strict(),
+    {
+      name: { en: "Bookings", am: "ቀጠሮ ማስያዣ" },
+      purpose: { en: "Customers pick a service, a day and a free time", am: "ደንበኞች አገልግሎት፣ ቀንና ክፍት ሰዓት ይመርጣሉ" },
+      category: "contact",
+      // Not "booking": booking forms are usually `"id": "booking"`, and two sections can't share an id.
+      anchor: "book",
+      blocks: [
+        {
+          id: "booking",
+          name: { en: "Bookings", am: "ቀጠሮ ማስያዣ" },
+          purpose: { en: "Customers pick a service, a day and a free time; you confirm", am: "ደንበኞች አገልግሎት፣ ቀንና ክፍት ሰዓት ይመርጣሉ፤ እርስዎ ያረጋግጣሉ" },
+          category: "contact",
+          starter: (c) => ({
+            type: "booking",
+            heading: say(c, "Book a time", "ቀጠሮ ይያዙ"),
+            intro: say(c, "[what customers can book, in one line]", "[ደንበኞች ምን ማስያዝ እንደሚችሉ በአንድ መስመር]"),
+            services: [{ name: say(c, "[service name]", "[የአገልግሎቱ ስም]"), duration: 30 }],
+          }),
+        },
+      ],
+    },
+  ),
   form: entry("form", formSectionSchema, {
     name: { en: "Form", am: "ቅጽ" },
     purpose: { en: "Bookings, orders or messages sent to your dashboard", am: "ወደ ዳሽቦርድዎ የሚላኩ ቦታ ማስያዣዎች፣ ትዕዛዞች ወይም መልዕክቶች" },

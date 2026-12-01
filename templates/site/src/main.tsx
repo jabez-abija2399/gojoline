@@ -14,6 +14,7 @@ import "./styles.css";
 import "./motion.css";
 import "./design.css";
 import "./order.css";
+import "./booking.css";
 import "./posts.css";
 import "./detail.css";
 import "./grand.css";
@@ -40,7 +41,8 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     // The order page shows no business details or prices: it has its own request.
-    if (page.track) return;
+    // So does the booking page.
+    if (page.track || page.myBooking) return;
     void fetchLive().then((live) => {
       if (!live) return;
       if (live.offline && !publishMeta.restAtHost) return setOffline(true);
@@ -54,7 +56,7 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
       if (change.business || dropped) setShown(mergeLive(site, { business: change.business ?? site.business, ...(dropped ? { announcement: change.keep } : {}) }));
       setLate(change.late);
     });
-  }, [site, page.track]);
+  }, [site, page.track, page.myBooking]);
   if (offline) {
     return (
       <main id="main" className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">

@@ -451,6 +451,22 @@ export interface FormSection {
   successMessage: Text;
 }
 
+/**
+ * Bookings with real open times: visitors pick a service, a day and a free time, and get a booking
+ * number and their own booking page; the owner confirms. Opening hours, slot length, how many at
+ * once and the bookable services are the owner's (dashboard → Business info → Bookings), read live.
+ * `services` lists what the site shows here (from the site's own services or cards; `duration` in
+ * minutes) and is what the owner's setup starts from. Never write booking code; just add this.
+ */
+export interface BookingSection {
+  type: "booking";
+  id?: string;
+  eyebrow?: Text;
+  heading: Text;
+  intro?: Text;
+  services?: { id?: string; name: Text; description?: Text; duration: number; price?: Price }[];
+}
+
 /** Experience, education or milestones, newest first: CVs, portfolios, "our story". */
 export interface TimelineSection {
   type: "timeline";
@@ -534,6 +550,7 @@ export type Section =
   | FaqSection
   | CtaSection
   | FormSection
+  | BookingSection
   | CardsSection
   | StatsSection
   | StepsSection

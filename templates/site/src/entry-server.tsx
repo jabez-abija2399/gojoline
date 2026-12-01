@@ -8,6 +8,7 @@ import { withBase } from "./lib/base";
 import { withItemKeys } from "./lib/items";
 import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
+import { bookingOn } from "./lib/booking";
 
 /** The site as pages render it: every priced item carries its stable key (lib/items.ts) for "sold out". */
 const site = withItemKeys(source);
@@ -18,8 +19,22 @@ export interface RenderedPage {
   html: string;
   head: string;
   htmlAttrs: { lang: string; style: string };
-  /** Not for search engines or the sitemap (the order tracking page). */
+  /** Not for search engines or the sitemap (the order tracking page, the booking page). */
   noindex?: boolean;
+  /** Which page's own chunks and early request its HTML preloads (scripts/prerender.mjs). */
+  preload?: "order" | "booking";
+}
+
+/**
+ * The booking page's first request, as its own tiny script (like the order page's): it asks for
+ * the booking in the link while the page's main script is still loading; the secret goes in a
+ * header. Null without a Data API or without a booking section.
+ */
+export function bookingEarlyScript(): string | null {
+  const { dataApiUrl, siteId, siteKey } = publishMeta;
+  if (!dataApiUrl || !siteId || !siteKey || !bookingOn(site)) return null;
+  const api = JSON.stringify(`${dataApiUrl}/api/public/sites/${siteId}/bookings/`);
+  return `(function(){try{var p=new URLSearchParams(location.hash.slice(1)),n=(p.get("n")||"").toUpperCase(),t=p.get("t")||"";if(/^B-\\d{4,6}$/.test(n)&&/^[\\w-]{43}$/.test(t))window.__gojoBooking={n:n,r:fetch(${api}+n,{headers:{"X-Site-Key":${JSON.stringify(siteKey)},"X-Booking-Token":t},cache:"no-store"}).catch(function(){return null})}}catch(e){}})();\n`;
 }
 
 /**
@@ -63,7 +78,7 @@ export function render(url: string): RenderedPage | null {
     .join("");
   const head = [
     `<title>${escapeHtml(title)}</title>`,
-    page.track ? `<meta name="robots" content="noindex">` : "",
+    page.track || page.myBooking ? `<meta name="robots" content="noindex">` : "",
     description ? `<meta name="description" content="${escapeHtml(description)}">` : "",
     `<meta property="og:title" content="${escapeHtml(title)}">`,
     description ? `<meta property="og:description" content="${escapeHtml(description)}">` : "",
@@ -99,7 +114,8 @@ export function render(url: string): RenderedPage | null {
     html,
     head,
     htmlAttrs: { lang, style: styleString(themeVariables(site.theme, lang)) },
-    ...(page.track ? { noindex: true } : {}),
+    ...(page.track ? { noindex: true, preload: "order" as const } : {}),
+    ...(page.myBooking ? { noindex: true, preload: "booking" as const } : {}),
   };
 }
 

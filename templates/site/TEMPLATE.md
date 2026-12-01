@@ -54,6 +54,7 @@ Every Gojoline site is this Vite + React + Tailwind project. **Every change is a
 | `cta` | One clear ask on a dark band, usually the last section of the home page | `heading`, `body`, `primaryAction`, `secondaryAction`, `image` (a photo behind the band) |
 | `posts` | News and updates, newest first (see "News posts") | `heading`, `items[]` (`title`, `date`, `summary`, `body`, `image`, `tag`) or `from` + `limit`, `action` |
 | `pay` | How to pay: Telebirr and bank accounts with copy buttons (see "How to pay") | `heading`, `intro`, `methods[]` (`kind`, `name`, `account`, `holder`), `note` |
+| `booking` | Bookings with real open times (see "Bookings"): salons, clinics, tutors, guides, table bookings | `heading`, `intro`, `services[]` (`name`, `description`, `duration` in minutes, a multiple of 5, `price`, `id`) |
 | `form` | Contact, booking, order or registration forms. Answers reach the owner's dashboard and Telegram | `id` (required, e.g. `"booking"`), `kind`, `heading`, `intro`, `fields[]`, `submitLabel`, `successMessage` |
 
 Form fields: `{ "name": "phone", "label": {...}, "type": "tel", "required": true }`. Types: text, email, tel, date, time, number, select (with `options`), textarea. Keep forms short (2 to 6 fields). Never ask for passwords, PINs, card numbers, bank details or ID numbers. Add a form when the owner wants bookings, orders, registrations or messages; link to it with `"#<id>"` (for example a hero button to `"#booking"`).
@@ -145,6 +146,18 @@ For a person, use first-person, warm copy; `highlights` and `facts` only with fa
 - `delivery: true` when they deliver; leave it out for pickup only.
 - Not for rooms, plans, tours, classes, appointments, services quoted on request, or medicines (a pharmacy never sells medicines from the site).
 - With ordering on, don't add a separate `order` form for the same items, and say "Order on Telegram" in the hero rather than "Call to order". When the owner asks to stop online orders, set `enabled: false`.
+
+## Bookings (open times, the owner confirms)
+
+When the owner wants customers to book a time ("let customers book a haircut", "appointments", "reserve a table", "book a lesson"), add a `booking` section (once per site, usually on the home page above contact, and a hero button to `"#book"`). Customers pick a service, a day and a free time; they get a booking number (B-0001) and a booking page (`/my-booking`, built in: never make a page with that path) where they follow it and can cancel. The owner confirms in the dashboard or on Telegram. Opening hours for bookings, slot length, how many people at once, days off and the bookable services are the owner's own settings (dashboard → Business info → Bookings): never write hours, slots or booking code into site.json, and tell the owner to set their booking hours there.
+
+```json
+{ "type": "booking", "heading": { "en": "Book a time" }, "intro": { "en": "Choose a service and a free time; we confirm by phone." }, "services": [{ "name": { "en": "Haircut" }, "duration": 30, "price": { "amountMinor": 30000, "currency": "ETB" } }, { "name": { "en": "Braids" }, "description": { "en": "Wash included" }, "duration": 120 }] }
+```
+
+- `services`: take them from the site's own `services`, `menu` or `cards` (the same names, so the owner's setup recognises them), with how long each takes in minutes (a multiple of 5: 15, 30, 45, 60, 90, 120). Ask the owner when you don't know a duration; never invent prices. Up to 20.
+- A booking `form` can stay as well for things that don't fit a time slot; don't add a second `booking` section.
+- Not for orders of items (use ordering) or for events with fixed times (use `schedule` and a registration form).
 
 ## Sold out (the owner's switch, not content)
 

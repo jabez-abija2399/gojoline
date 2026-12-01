@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 const root = process.cwd();
 const dist = join(root, "dist");
 const template = readFileSync(join(dist, "index.html"), "utf8");
-const { render, routes, siteUrl, orderEarlyScript } = await import(pathToFileURL(join(root, "dist-ssr", "entry-server.js")).href);
+const { render, routes, siteUrl, orderEarlyScript, bookingEarlyScript } = await import(pathToFileURL(join(root, "dist-ssr", "entry-server.js")).href);
 
 const escapeAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 
@@ -31,8 +31,15 @@ if (early) writeFileSync(join(dist, "order-early.js"), early);
 const trackPreload = (early ? `<script async src="${assetBase}order-early.js"></script>` : "") + [...new Set([...chunkFiles("src/components/OrderTrack.tsx"), ...chunkFiles("src/lib/order-api.ts")])]
   .map((f) => `<link rel="modulepreload" crossorigin href="${assetBase}${f}">`)
   .join("");
+// The booking page likewise: its first request and its chunks (the page and the booking API code).
+const bookingEarly = bookingEarlyScript?.() ?? null;
+if (bookingEarly) writeFileSync(join(dist, "booking-early.js"), bookingEarly);
+const bookingPreload = (bookingEarly ? `<script async src="${assetBase}booking-early.js"></script>` : "") + [...new Set([...chunkFiles("src/components/MyBooking.tsx"), ...chunkFiles("src/lib/booking-api.ts")])]
+  .map((f) => `<link rel="modulepreload" crossorigin href="${assetBase}${f}">`)
+  .join("");
+const preloads = { order: trackPreload, booking: bookingPreload };
 const urls = routes();
-// Pages kept out of the sitemap (the order tracking page).
+// Pages kept out of the sitemap (the order tracking page, the booking page).
 const unlisted = new Set();
 for (const url of urls) {
   const page = render(url);
@@ -40,9 +47,10 @@ for (const url of urls) {
   if (page.noindex) unlisted.add(url);
   // The owner's own tab icon (dashboard → Settings) replaces the default one.
   const base = page.head.includes('rel="icon"') ? template.replace(/<link rel="icon" href="\/favicon\.svg"[^>]*>\s*/, "") : template;
+  const preload = page.preload ? preloads[page.preload] : "";
   const html = base
     .replace(`lang="<!--app-lang-->"`, `lang="${page.htmlAttrs.lang}" style="${escapeAttr(page.htmlAttrs.style)}"`)
-    .replace("<!--app-head-->", page.noindex && trackPreload ? `${page.head}\n    ${trackPreload}` : page.head)
+    .replace("<!--app-head-->", preload ? `${page.head}\n    ${preload}` : page.head)
     .replace("<!--app-html-->", page.html);
   const file = url === "/" ? join(dist, "index.html") : join(dist, url.slice(1), "index.html");
   mkdirSync(dirname(file), { recursive: true });
