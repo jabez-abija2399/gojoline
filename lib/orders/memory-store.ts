@@ -135,6 +135,11 @@ export class MemoryOrderStore implements OrderStore {
     return out;
   }
 
+  async hasAny(ownerId: string, projectId: string, day: string) {
+    if (!(await this.owns(ownerId, projectId))) return false;
+    return this.rows.some((r) => r.projectId === projectId) || (this.blocked.get(projectId)?.day === day && (this.blocked.get(projectId)?.n ?? 0) > 0);
+  }
+
   async waiting(ownerId: string, projectId: string) {
     if (!(await this.owns(ownerId, projectId))) return 0;
     return this.rows.filter((r) => r.projectId === projectId && NEEDS_OWNER.includes(r.status)).length;

@@ -67,7 +67,7 @@ describe("order alerts", () => {
     const r = await orders.claim(p.id, o.seq, t.hash, "FT24123ABC12", "telebirr");
     if (!r.ok) throw new Error("claim");
     // The amount owed is in the alert, so the owner checks their statement for the right sum.
-    expect(claimAlert(r.order, "Selam", "en")).toContain("says they paid 100 Birr by Telebirr, transaction ID <code>FT24123ABC12</code>. Check your own statement for 100 Birr");
+    expect(claimAlert(r.order, "Selam", "en")).toContain("says they paid 100 Birr by Telebirr, transaction ID <code>FT24123ABC12</code>. Check that 100 Birr reached your own account");
     expect(claimAlert(r.order, "Selam", "en")).not.toContain("already used");
     // The same ID on another order is flagged, and confirming then needs "yes".
     const reused = claimAlert(r.order, "Selam", "en", ["A-0007"]);

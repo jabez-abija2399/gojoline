@@ -93,6 +93,8 @@ export interface OrderStore {
   findProjects(ownerId: string, seq: number): Promise<string[]>;
   /** How many orders wait for the owner (new or payment to check). */
   waiting(ownerId: string, projectId: string): Promise<number>;
+  /** Owner-scoped, one EXISTS: the site has had an order, or the limits refused some on `day`. */
+  hasAny(ownerId: string, projectId: string, day: string): Promise<boolean>;
   /** Other orders of the site whose claimed transaction ID is `ref` (their numbers): one transfer used twice. */
   refUsedOn(projectId: string, ref: string, exceptSeq: number): Promise<string[]>;
   /** Owner-scoped: every transaction ID claimed on more than one order of the site, with those orders' numbers. */

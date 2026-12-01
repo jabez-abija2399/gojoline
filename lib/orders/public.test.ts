@@ -139,10 +139,10 @@ describe("placing an order", () => {
     expect(await store.blockedOn("alice", PROJECT, "2026-12-02")).toBe(0);
   });
 
-  it("sends Telegram alerts only on a plan that has them", async () => {
+  it("hands every new order to the alerts (the plan is checked there, after the answer)", async () => {
     telegram = false;
     expect((await place()).status).toBe(201);
-    expect(alerts).toEqual([]);
+    expect(alerts.map((a) => a.event)).toEqual(["placed"]);
   });
 });
 
@@ -182,18 +182,11 @@ describe("following and paying an order", () => {
     expect(await claim(number, { t: token, ref: "FT99999999", method: "cbe" })).toMatchObject({ status: 409, body: { error: "wrong_status", status: "confirmed" } });
   });
 
-  it("takes three claims at most, alerts once per ten minutes, and names other orders with the same ID", async () => {
+  it("takes three claims at most", async () => {
     const a = await placed();
-    const b = await placed();
     expect((await claim(a.number, { t: a.token, ref: "FT24123ABC12", method: "cbe" })).status).toBe(200);
     expect((await claim(a.number, { t: a.token, ref: "FT24123ABC13", method: "cbe" })).status).toBe(200);
     expect((await claim(a.number, { t: a.token, ref: "FT24123ABC14", method: "cbe" })).status).toBe(200);
     expect((await claim(a.number, { t: a.token, ref: "FT24123ABC15", method: "cbe" })).body).toEqual({ error: "too_many_claims" });
-    // Corrections don't send a second alert within ten minutes.
-    expect(alerts.filter((x) => x.event === "claimed")).toHaveLength(1);
-    const used: string[][] = [];
-    deps.notify = (event, _o, _s, extra) => void (event === "claimed" && used.push(extra?.usedOn ?? []));
-    expect((await claim(b.number, { t: b.token, ref: "FT24123ABC14", method: "telebirr" })).status).toBe(200);
-    expect(used).toEqual([[a.number]]);
   });
 });

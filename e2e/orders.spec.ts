@@ -99,11 +99,13 @@ test("orders: placed on the site, paid by transfer, confirmed by the owner, foll
 
     await expect(customer).toHaveURL(new RegExp(`^${origin}/track-order#n=A-0001&t=[\\w-]{43}$`));
     await expect(customer.getByRole("heading", { level: 1, name: "Order A-0001" })).toBeVisible();
-    await expect(customer.getByText("Pay 50 Birr by Telebirr or bank transfer")).toBeVisible();
+    await expect(customer.locator(".order-next-text")).toContainText("Pay 50 Birr to the account below. Check that the name is Bole Buna.");
     await expect(customer.getByText("0911 223 344")).toBeVisible();
     await customer.getByLabel("Transaction ID").fill("FT24123ABC12");
     await customer.getByRole("button", { name: "Send", exact: true }).click();
-    await expect(customer.getByText("The shop is checking your payment (••••BC12)")).toBeVisible();
+    await expect(customer.locator(".order-next-text")).toContainText("The shop is checking your payment (••••BC12)");
+    // Focus follows to what the page now says.
+    await expect(customer.locator(".order-next-text")).toBeFocused();
     await expectNoHorizontalScroll(customer);
     await expectNoSeriousA11yIssues(customer);
 
@@ -124,26 +126,33 @@ test("orders: placed on the site, paid by transfer, confirmed by the owner, foll
     // The owner checks their statement and confirms, on the dashboard.
     await page.goto(`/en/dashboard/${projectId}?tab=messages`);
     const orders = page.getByRole("region", { name: "Orders" });
-    await orders.getByRole("button", { name: "Open order A-0001" }).click();
+    // The list itself, before any order is opened.
+    await expectNoSeriousA11yIssues(page);
+    await orders.getByRole("button", { name: /^Open order A-0001\b/ }).click();
     const detail = page.getByRole("dialog", { name: "Order A-0001" });
     await expect(detail.getByText("Telebirr · FT24123ABC12 · for 50 Birr")).toBeVisible();
     await expect(detail.getByText("0911 22 33 44")).toBeVisible();
     await expectNoSeriousA11yIssues(page);
     await expectNoHorizontalScroll(page);
+    await expect(detail.getByText("Before you confirm: check that your Telebirr account shows 50 Birr with transaction ID FT24123ABC12.")).toBeVisible();
     await detail.getByRole("button", { name: "Confirm payment" }).click();
     await expect(detail.getByRole("status")).toHaveText("Order A-0001 confirmed. The customer sees it on their order page.");
     await expect(detail.getByRole("button", { name: "Ready" })).toBeVisible();
+    // Focus moves on to the next action, never lost on the page.
+    await expect(detail.getByRole("button", { name: "Ready" })).toBeFocused();
 
     // The customer's order page shows it after a refresh.
     await customer.getByRole("button", { name: "Refresh" }).click();
-    await expect(customer.getByText("Payment confirmed. Your order is being prepared.")).toBeVisible();
+    await expect(customer.locator(".order-next-text")).toHaveText("Payment confirmed. Your order is being prepared.");
+    // Said to screen readers too, with the time.
+    await expect(customer.getByRole("status").filter({ hasText: /^Updated .*: Payment confirmed/ })).toBeVisible();
     await expect(customer.locator('[aria-current="step"]')).toHaveText("Payment confirmed");
     await expectNoHorizontalScroll(customer);
 
     // Cancel asks first; another order can be cancelled in Amharic.
     await page.goto(`/am/dashboard/${projectId}?tab=messages`);
     const am = page.getByRole("region", { name: "ትዕዛዞች" });
-    await am.getByRole("button", { name: "ትዕዛዝ A-0002ን ይክፈቱ" }).click();
+    await am.getByRole("button", { name: /^ትዕዛዝ ክፈት A-0002\b/ }).click();
     await page.getByRole("dialog", { name: "ትዕዛዝ A-0002" }).getByRole("button", { name: "ትዕዛዙን ሰርዝ" }).click();
     await page.getByRole("dialog", { name: "ትዕዛዝ A-0002 ይሰረዝ?" }).getByRole("button", { name: "አዎ፣ ይሰረዝ" }).click();
     await expect(page.getByRole("dialog", { name: "ትዕዛዝ A-0002" }).getByRole("status")).toHaveText("ትዕዛዝ A-0002 ተሰርዟል።");
@@ -152,7 +161,7 @@ test("orders: placed on the site, paid by transfer, confirmed by the owner, foll
     // In Amharic on the site too.
     await customer.goto(`${origin}/am/track-order${url.hash}`);
     await expect(customer.getByRole("heading", { level: 1, name: "ትዕዛዝ A-0001" })).toBeVisible();
-    await expect(customer.getByText("ክፍያው ተረጋግጧል። ትዕዛዝዎ እየተዘጋጀ ነው።")).toBeVisible();
+    await expect(customer.locator(".order-next-text")).toHaveText("ክፍያው ተረጋግጧል። ትዕዛዝዎ እየተዘጋጀ ነው።");
     await expectNoHorizontalScroll(customer);
   } finally {
     cleanup();

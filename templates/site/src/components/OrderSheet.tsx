@@ -35,6 +35,7 @@ const words = {
     clearOrder: "Clear order",
     orderEmpty: "Your order is empty. Add something from the list.",
     exampleOrder: "This is an example site. On your site, the order opens your Telegram or WhatsApp with everything written.",
+    callToOrder: "Call the shop to order: {phone}",
     placeOrder: "Place order",
     placing: "Placing your order…",
     placeHint: "You get an order number and a page to follow your order.",
@@ -76,6 +77,7 @@ const words = {
     clearOrder: "ትዕዛዙን ያጽዱ",
     orderEmpty: "ትዕዛዝዎ ባዶ ነው። ከዝርዝሩ ይምረጡ።",
     exampleOrder: "ይህ የምሳሌ ድረ-ገጽ ነው። በእርስዎ ድረ-ገጽ ላይ ትዕዛዙ ሁሉ ተጽፎ ቴሌግራምዎን ወይም ዋትስአፕዎን ይከፍታል።",
+    callToOrder: "ለማዘዝ ወደ ሱቁ ይደውሉ፦ {phone}",
     placeOrder: "ትዕዛዙን ያስገቡ",
     placing: "ትዕዛዝዎ እየገባ ነው…",
     placeHint: "የትዕዛዝ ቁጥር እና ትዕዛዝዎን የሚከታተሉበት ገጽ ያገኛሉ።",
@@ -116,6 +118,7 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
   const listRef = useRef<HTMLUListElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
+  const fallbackRef = useRef<HTMLParagraphElement>(null);
   const titleId = useId();
   const [details, setDetails] = useState<OrderDetails & { phone: string }>({ method: "pickup", name: "", phone: "", address: "", note: "" });
   const [sent, setSent] = useState(false);
@@ -137,6 +140,11 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
     }
     if (!open && d.open) d.close();
   }, [open]);
+
+  // The placed order's panel takes focus once it is on screen.
+  useEffect(() => {
+    if (placed) doneRef.current?.focus();
+  }, [placed]);
 
   // A changed basket is checked again on the next try.
   useEffect(() => setProblems({}), [lines]);
@@ -201,7 +209,6 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
       setPlaced({ ...r, message: msg, links: orderLinks(site.business, msg) });
       setPhase("edit");
       store.dispatch({ type: "clear" }, `${say("placedTitle", lang)}: ${r.number}`);
-      requestAnimationFrame(() => doneRef.current?.focus());
       return;
     }
     if (r.kind === "lines") {
@@ -217,6 +224,7 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
     }
     // Couldn't reach the API: the chat still works, as before orders had numbers.
     setPhase("fallback");
+    requestAnimationFrame(() => fallbackRef.current?.focus());
   }
 
   async function copy() {
@@ -269,8 +277,12 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
 
   const close = () => {
     onClose();
-    // A placed order's panel goes once the sheet is closed; the basket is empty for the next one.
-    if (placed) setPlaced(null);
+    // A placed order's panel goes once the sheet is closed; the basket is empty for the next one,
+    // and the pill that opened the sheet has gone, so focus goes to the page's heading.
+    if (placed) {
+      setPlaced(null);
+      requestAnimationFrame(() => (document.querySelector<HTMLElement>("main h1") ?? document.getElementById("main"))?.focus());
+    }
     setLinkCopied(false);
   };
 
@@ -342,7 +354,8 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
               <ul ref={listRef} className="order-lines">
                 {lines.map((l, i) => (
                   <li key={l.key} className="flex-wrap">
-                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{l.name}</span>
+                    {/* Long names keep whole words: the stepper and price move to a second row first. */}
+                    <span className="min-w-[8rem] flex-1 basis-[8rem] [overflow-wrap:break-word]">{l.name}</span>
                     <Stepper name={l.name} qty={l.qty} lang={lang} onLess={() => set(l.key, l.name, l.qty - 1, i)} onMore={() => set(l.key, l.name, l.qty + 1, i)} />
                     <span className="w-24 shrink-0 text-end font-semibold tabular-nums">{formatPrice({ ...l.price, amountMinor: l.price.amountMinor * l.qty }, lang)}</span>
                     {problems[l.key] && <span className="order-error w-full">{say(problems[l.key]!, lang)}</span>}
@@ -368,14 +381,15 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
 
               <div className="grid gap-3">
                 {method === "delivery" && (
-                  <Field id={`${titleId}-address`} label={say("deliverTo", lang)} error={errors.address} optional={viaApi ? undefined : say("optional", lang)}>
+                  <Field id={`${titleId}-address`} label={say("deliverTo", lang)} error={errors.address} optional={api ? undefined : say("optional", lang)}>
                     {(p) => <textarea {...p} rows={2} maxLength={300} placeholder={say("deliverHint", lang)} value={details.address} onChange={(e) => setDetails((d) => ({ ...d, address: e.target.value }))} />}
                   </Field>
                 )}
-                <Field id={`${titleId}-name`} label={say("yourName", lang)} error={errors.name} optional={viaApi ? undefined : say("optional", lang)}>
+                <Field id={`${titleId}-name`} label={say("yourName", lang)} error={errors.name} optional={api ? undefined : say("optional", lang)}>
                   {(p) => <input {...p} autoComplete="name" maxLength={80} value={details.name} onChange={(e) => setDetails((d) => ({ ...d, name: e.target.value }))} />}
                 </Field>
-                {viaApi && (
+                {/* The form stays as it was when the API couldn't be reached: only the way to send changes. */}
+                {api && (
                   <Field id={`${titleId}-phone`} label={say("yourPhone", lang)} error={errors.phone}>
                     {(p) => <input {...p} type="tel" autoComplete="tel" inputMode="tel" maxLength={22} value={details.phone} onChange={(e) => setDetails((d) => ({ ...d, phone: e.target.value }))} />}
                   </Field>
@@ -392,7 +406,7 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
                   </p>
                 )}
                 {phase === "fallback" && (
-                  <p role="alert" className="text-center font-semibold">
+                  <p ref={fallbackRef} tabIndex={-1} role="alert" className="text-center font-semibold focus:outline-none">
                     {say("fallback", lang)}
                   </p>
                 )}
@@ -408,7 +422,14 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
                 ) : (
                   <>
                     {chatButtons(true)}
-                    {!links.telegram && !links.whatsapp && <p className="text-center text-muted">{say("exampleOrder", lang)}</p>}
+                    {!links.telegram && !links.whatsapp &&
+                      (site.business.phone ? (
+                        <a className="btn btn-outline" href={`tel:${site.business.phone.replace(/[^\d+]/g, "")}`}>
+                          {say("callToOrder", lang).replace("{phone}", site.business.phone)}
+                        </a>
+                      ) : (
+                        !api && <p className="text-center text-muted">{say("exampleOrder", lang)}</p>
+                      ))}
                     <p role="status" className="text-center text-sm text-muted">
                       {sent ? say("orderOpened", lang) : say("sendHint", lang)}
                     </p>

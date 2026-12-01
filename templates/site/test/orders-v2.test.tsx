@@ -77,7 +77,12 @@ describe("what the tracking page shows", () => {
 
   it("asks a new order to pay, with the shop's accounts and a place for the transaction ID", () => {
     const html = show(order, "en");
-    expect(html).toContain("Pay 100 Birr by Telebirr or bank transfer");
+    // Trust before paying: the amount, the name to check, and that nothing is confirmed until the shop checks.
+    expect(html).toContain("Pay 100 Birr to the account below. Check that the name is Selam Coffee.");
+    expect(html).toContain("until then your order is not confirmed");
+    expect(html).toContain("Name on account: Selam Coffee");
+    // One way to pay: nothing to choose, it is preselected.
+    expect(html).not.toContain('type="radio"');
     expect(html).toContain("0911 223 344");
     expect(html).toContain("Selam Coffee");
     expect(html).toContain("Send the transaction ID");
@@ -85,15 +90,26 @@ describe("what the tracking page shows", () => {
     expect(html).toMatch(/2(<!-- -->)? ×/);
     expect(html).toContain("100 Birr");
     const am = show(order, "am");
-    expect(am).toContain("100 ብር በቴሌብር ወይም በባንክ ዝውውር ይክፈሉ");
+    expect(am).toContain("100 ብር ከታች ወዳለው ሂሳብ ይክፈሉ። የሂሳቡ ስም ሰላም ቡና መሆኑን ያረጋግጡ።");
+    expect(am).toContain("የግብይት ቁጥር (Transaction ID)");
+    // Two of the shop's accounts: the customer chooses between those (none preselected).
+    const two = show({ ...order, pay: [...order.pay, { kind: "awash", account: "1000", holder: { en: "Selam" } }] }, "en");
+    expect(two).toContain("Pay 100 Birr to one of the accounts below.");
+    expect(two.match(/type="radio"/g)).toHaveLength(2);
+    expect(two).toContain("Awash Bank");
+    expect(two).not.toContain("checked");
     expect(am).toContain("ሰላም ቡና");
     expect(am).toContain("ማኪያቶ");
   });
 
   it("says the payment is being checked, then confirmed, ready and delivered, or cancelled", () => {
     expect(show({ ...order, status: "payment_claimed", next: "wait_confirm", txRef: "••••BC12" }, "en")).toContain("The shop is checking your payment (••••BC12)");
-    expect(show({ ...order, status: "confirmed", next: "preparing", pay: [] }, "en")).toContain("Payment confirmed. Your order is being prepared.");
-    expect(show({ ...order, status: "confirmed", next: "preparing", pay: [] }, "en")).not.toContain("transaction ID");
+    expect(show({ ...order, status: "confirmed", next: "preparing", pay: [], txRef: "••••BC12" }, "en")).toContain("Payment confirmed. Your order is being prepared.");
+    // No transfer (paid in person): no payment step or wording.
+    const cash = show({ ...order, status: "confirmed", next: "preparing", pay: [] }, "en");
+    expect(cash).toContain("Your order is confirmed and being prepared.");
+    expect(cash).not.toContain("Payment");
+    expect(cash).not.toContain("transaction ID");
     expect(show({ ...order, status: "ready", next: "ready", method: "delivery", pay: [] }, "am")).toContain("በቅርቡ ይደርስዎታል");
     const cancelled = show({ ...order, status: "cancelled", next: "cancelled", pay: [] }, "en");
     expect(cancelled).toContain("This order was cancelled");
@@ -245,5 +261,28 @@ describe("one price per item", () => {
     item.price = { amountMinor: 1, currency: "ETB" };
     expect(priceConflicts(site)).toEqual([{ key: "macchiato", prices: expect.arrayContaining([{ amountMinor: 1, currency: "ETB" }]) }]);
     expect(priceConflicts(site)[0]!.prices).toHaveLength(2);
+  });
+});
+
+describe("the order page's early request", () => {
+  it("starts the status request from the link before the page's chunk, with the secret in a header, handed over once", async () => {
+    vi.stubEnv("VITE_DATA_API_URL", "https://api.example");
+    vi.stubEnv("VITE_SITE_ID", "site-1");
+    vi.stubEnv("VITE_SITE_KEY", "key-1");
+    const { startOrderFetch, takeEarly } = await import("../src/lib/order-early");
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (calls.push({ url, init }), new Response("{}")));
+    const token = "a".repeat(43);
+    startOrderFetch("#n=A-0042&t=short");
+    expect(calls).toHaveLength(0);
+    startOrderFetch(`#n=A-0042&t=${token}`);
+    startOrderFetch(`#n=A-0042&t=${token}`);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://api.example/api/public/sites/site-1/orders/A-0042");
+    expect(calls[0]!.init.headers).toEqual({ "X-Site-Key": "key-1", "X-Order-Token": token });
+    expect(takeEarly("A-0007")).toBeNull();
+    startOrderFetch(`#n=A-0042&t=${token}`);
+    expect(await takeEarly("A-0042")).toBeInstanceOf(Response);
+    expect(takeEarly("A-0042")).toBeNull();
   });
 });

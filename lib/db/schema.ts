@@ -332,7 +332,9 @@ export const orders = pgTable(
   },
   (t) => [
     uniqueIndex("orders_project_seq_uq").on(t.projectId, t.seq),
-    index("orders_project_created_idx").on(t.projectId, t.createdAt),
+    // The dashboard's lists: open orders newest first, and one status (delivered, cancelled).
+    index("orders_open_idx").on(t.projectId, t.seq.desc()).where(sql`${t.status} in ('placed', 'payment_claimed', 'confirmed', 'paid', 'ready')`),
+    index("orders_project_status_idx").on(t.projectId, t.status, t.seq.desc()),
     index("orders_retention_idx").on(t.createdAt).where(sql`${t.anonymisedAt} is null`),
     // One transfer claimed on two orders is flagged to the owner (lib/orders).
     index("orders_project_tx_ref_idx").on(t.projectId, t.txRef).where(sql`${t.txRef} is not null`),

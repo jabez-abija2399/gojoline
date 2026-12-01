@@ -243,6 +243,12 @@
     background: var(--site-primary);
     color: var(--site-on-primary);
   }
+  /* A choice beside the page's main button: the chosen one outlined, so the button stays the one fill. */
+  .order-choice-quiet label:has(input:checked) {
+    background: transparent;
+    color: inherit;
+    box-shadow: inset 0 0 0 2px var(--site-primary);
+  }
   .order-choice label:has(input:focus-visible) {
     outline: 3px solid var(--site-focus);
     outline-offset: 2px;
@@ -297,7 +303,7 @@
     align-content: start;
     gap: 1.25rem;
     width: min(100% - 2rem, 40rem);
-    min-height: 85svh;
+    min-height: 100svh;
     margin-inline: auto;
     padding-block: 2rem 3rem;
   }

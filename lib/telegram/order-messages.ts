@@ -2,7 +2,7 @@
 export const orderBotText = {
   en: {
     newOrder: "🛒 New order {number} on “{site}”",
-    claimed: "💳 {number} on “{site}”: the customer says they paid {total} by {method}, transaction ID {ref}. Check your own statement for {total} before you confirm.",
+    claimed: "💳 {number} on “{site}”: the customer says they paid {total} by {method}, transaction ID {ref}. Check that {total} reached your own account before you confirm.",
     reused: "⚠️ This transaction ID is already used on {numbers}. One transfer may be claimed for two orders.",
     commandsReused: "If this one transfer really pays this order too: <code>/order {number} confirm yes</code>\nCancel: <code>/order {number} cancel</code>",
     reusedAsk: "⚠️ {number}'s transaction ID is also on {numbers}. If one transfer really pays both, send <code>/order {number} confirm yes</code>",
@@ -29,10 +29,10 @@ export const orderBotText = {
   },
   am: {
     newOrder: "🛒 አዲስ ትዕዛዝ {number} ከ«{site}»",
-    claimed: "💳 {number} ከ«{site}»፦ ደንበኛው {total} በ{method} እንደከፈሉ ገልጸዋል፤ የግብይት መለያ {ref}። ከማረጋገጥዎ በፊት {total} በራስዎ ሂሳብ መግባቱን ይመልከቱ።",
-    reused: "⚠️ ይህ የግብይት መለያ በ{numbers} ላይም አለ። አንድ ክፍያ ለሁለት ትዕዛዝ ተጠይቆ ሊሆን ይችላል።",
+    claimed: "💳 {number} ከ«{site}»፦ ደንበኛው {total} በ{method} እንደከፈሉ ገልጸዋል፤ የግብይት ቁጥር {ref}። ከማረጋገጥዎ በፊት {total} በራስዎ ሂሳብ መግባቱን ይመልከቱ።",
+    reused: "⚠️ ይህ የግብይት ቁጥር በ{numbers} ላይም አለ። አንድ ክፍያ ለሁለት ትዕዛዝ ተጠይቆ ሊሆን ይችላል።",
     commandsReused: "ይህ አንድ ክፍያ በእርግጥ ይህንንም ትዕዛዝ የሚከፍል ከሆነ፦ <code>/order {number} confirm yes</code>\nለመሰረዝ፦ <code>/order {number} cancel</code>",
-    reusedAsk: "⚠️ የ{number} የግብይት መለያ በ{numbers} ላይም አለ። አንድ ክፍያ በእርግጥ ሁለቱንም የሚከፍል ከሆነ <code>/order {number} confirm yes</code> ይላኩ።",
+    reusedAsk: "⚠️ የ{number} የግብይት ቁጥር በ{numbers} ላይም አለ። አንድ ክፍያ በእርግጥ ሁለቱንም የሚከፍል ከሆነ <code>/order {number} confirm yes</code> ይላኩ።",
     otherSite: "ትዕዛዝ {number} ያለው በ«{site}» ላይ ነው፤ በመረጡት ድረ-ገጽ ላይ አይደለም። ለመቀየር መጀመሪያ በ/sites ያንን ድረ-ገጽ ይምረጡ፤ ከዚያ እንደገና ይላኩ።",
     total: "ጠቅላላ",
     pickup: "መጥተው ይወስዳሉ",
@@ -40,7 +40,7 @@ export const orderBotText = {
     name: "ስም",
     phone: "ስልክ",
     note: "ማስታወሻ",
-    paidWith: "በ{method} ተከፍሏል፤ የግብይት መለያ {ref}",
+    paidWith: "በ{method} ተከፍሏል፤ የግብይት ቁጥር {ref}",
     commands: "ገንዘቡ ሲገባ ያረጋግጡ፦ <code>/order {number} confirm</code>\nከዚያ፦ <code>/order {number} ready</code> · <code>/order {number} delivered</code>\nለመሰረዝ፦ <code>/order {number} cancel</code>",
     list: "የ«{site}» ክፍት ትዕዛዞች፦",
     listEmpty: "«{site}» ላይ ክፍት ትዕዛዝ የለም።",

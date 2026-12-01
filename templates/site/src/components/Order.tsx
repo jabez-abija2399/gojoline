@@ -2,8 +2,9 @@ import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, 
 import { onSoldOut, soldOutNow, useSoldOut } from "../lib/availability";
 import { BASE } from "../lib/base";
 import { useSite } from "../lib/context";
-import { formatTotals, itemCount, lineKey, orderingOn, orderReducer, parseSavedOrder, type OrderAction, type OrderLine } from "../lib/order";
+import { formatTotals, itemCount, lineKey, orderingOn, orderReducer, parseSavedOrder, TRACK_PATH, type OrderAction, type OrderLine } from "../lib/order";
 import { orderText } from "../lib/order-text";
+import { startOrderFetch } from "../lib/order-early";
 import type { Lang, Price, Text } from "../lib/types";
 import { hasStickyActions } from "../sections/StickyActions";
 import { UiIcon } from "./UiIcon";
@@ -17,9 +18,14 @@ import { UiIcon } from "./UiIcon";
 /** The form the dashboard lists orders under (registered at publish when ordering is on). */
 export const ORDER_FORM_ID = "web-order";
 
-const OrderSheet = lazy(() => import("./OrderSheet"));
-const loadSheet = () => import("./OrderSheet");
-const OrderTrack = lazy(() => import("./OrderTrack"));
+// Each lazy part and the order API code it uses are fetched together, not one after the other.
+const loadSheet = () => Promise.all([import("./OrderSheet"), import("../lib/order-api")]).then(([m]) => m);
+const OrderSheet = lazy(loadSheet);
+const OrderTrack = lazy(() => Promise.all([import("./OrderTrack"), import("../lib/order-api")]).then(([m]) => m));
+
+// On the order page, its status request starts as this file loads, before the page hydrates (on a
+// slow phone hydrating alone takes a second), alongside the page's own chunk.
+if (typeof location !== "undefined" && location.pathname.replace(/\/+$/, "").endsWith(TRACK_PATH)) startOrderFetch(location.hash);
 
 /**
  * The order tracking page ("/track-order"): a prerendered shell (heading, a box that keeps its
@@ -28,7 +34,11 @@ const OrderTrack = lazy(() => import("./OrderTrack"));
 export function OrderTrackPage() {
   const { page, text } = useSite();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    // Already started when this file loaded (below); a no-op then.
+    startOrderFetch(location.hash);
+    setMounted(true);
+  }, []);
   const shell = (
     <>
       <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>

@@ -180,6 +180,15 @@ export class DbOrderStore implements OrderStore {
     return rows.map((r) => String(r.projectId));
   }
 
+  async hasAny(ownerId: string, projectId: string, day: string) {
+    const r = rowsOf(
+      await this.db.execute(sql`
+        select (exists (select 1 from orders where ${this.owned(ownerId, projectId)})
+          or exists (select 1 from order_counters where ${this.owned(ownerId, projectId)} and blocked_on = ${day}::date and blocked > 0)) as any`),
+    )[0];
+    return r?.any === true || r?.any === "t";
+  }
+
   async waiting(ownerId: string, projectId: string) {
     const r = rowsOf(await this.db.execute(sql`select count(*)::int as n from orders where ${this.owned(ownerId, projectId)} and status in (${inList(NEEDS_OWNER)})`))[0];
     return Number(r?.n ?? 0);

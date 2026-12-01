@@ -11,6 +11,8 @@ export interface PublicSite {
   customDomain: string | null;
   /** The owner took the site offline (resting): forms stop and the site shows a resting page. */
   offline: boolean;
+  /** The live version (orders read its catalogue without another site lookup). */
+  publishedVersion?: number | null;
 }
 
 export interface Submission {

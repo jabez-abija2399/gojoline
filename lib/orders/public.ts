@@ -22,14 +22,15 @@ export interface PublicOrderDeps {
   limiter: RateLimiter;
   /** The site as the Data API knows it (status, key, addresses, owner). */
   site: (projectId: string) => Promise<PublicSite | null>;
-  /** The published version's catalogue, ordering switches and pay accounts (owner-scoped read). */
-  orderSite: (ownerId: string, projectId: string) => Promise<OrderSite | null>;
+  /** The published version's catalogue, ordering switches and pay accounts (owner-scoped read; `version` from the site). */
+  orderSite: (ownerId: string, projectId: string, version?: number | null) => Promise<OrderSite | null>;
   /** Item keys the owner marked sold out, read fresh for each order. */
   soldOut: (projectId: string) => Promise<string[]>;
   /** Monthly answer allowance and Telegram alerts by the owner's plan (orders count as answers). */
   entitlements?: (userId: string) => Promise<{ answersPerMonth: number; telegramNotify: boolean }>;
   /** Tells the owner (Telegram) about a new order or a payment to check; never fails the request. */
-  notify?: (event: "placed" | "claimed", order: Order, site: PublicSite, extra?: { usedOn: string[] }) => void;
+  /** Tells the owner (after the answer; the plan, throttling and reused-ID lookup happen there: lib/orders/alerts.ts). */
+  notify?: (event: "placed" | "claimed", order: Order, site: PublicSite) => void;
   limits?: { perIpPerMinute?: number; perIpPerDay?: number; perSitePerDay?: number };
   /** The day (Addis Ababa) blocked orders are counted on; for tests. */
   now?: () => number;
@@ -158,10 +159,10 @@ export async function placeOrder(deps: PublicOrderDeps, input: PublicInput & { b
   // Free text goes to the owner's dashboard and Telegram: the same fast checks as owners' own words.
   if (keywordCheck([b.name, address, b.note ?? ""].join("\n")).length) return deny(422, "content", allowOrigin);
 
-  const live = await deps.orderSite(site.ownerId, site.projectId);
+  const [live, soldOut] = await Promise.all([deps.orderSite(site.ownerId, site.projectId, site.publishedVersion), deps.soldOut(site.projectId)]);
   if (!live?.ordering) return deny(409, "ordering_off", allowOrigin);
   if (b.method === "delivery" && !live.delivery) return deny(422, "invalid", allowOrigin, { field: "method" });
-  const priced = priceOrder(b.lines as { item: unknown; qty: unknown }[], live.items, new Set(await deps.soldOut(site.projectId)));
+  const priced = priceOrder(b.lines as { item: unknown; qty: unknown }[], live.items, new Set(soldOut));
   if (!priced.ok) return priced.error === "lines" ? deny(422, "lines", allowOrigin, { lines: priced.problems }) : deny(422, priced.error, allowOrigin);
 
   // The site's allowances count only orders that passed every check (refused tries spend nothing).
@@ -185,7 +186,7 @@ export async function placeOrder(deps: PublicOrderDeps, input: PublicInput & { b
     lang: b.lang ?? null,
     contact: { method: b.method, name: b.name, phone: b.phone, address: address || null, note: b.note || null },
   });
-  if (plan?.telegramNotify === true) deps.notify?.("placed", order, site);
+  deps.notify?.("placed", order, site);
   const lang = b.lang ?? live.firstLang;
   const path = `${lang === live.firstLang ? "" : `/${lang}`}${TRACK_PATH}`;
   return {
@@ -205,6 +206,12 @@ export async function placeOrder(deps: PublicOrderDeps, input: PublicInput & { b
   };
 }
 
+/** The pay accounts, read only while paying is the order's next step. */
+async function payFor(deps: PublicOrderDeps, site: PublicSite, order: Order): Promise<PayAccount[]> {
+  if (!NEEDS_OWNER.includes(order.status)) return [];
+  return (await deps.orderSite(site.ownerId, site.projectId, site.publishedVersion))?.pay ?? [];
+}
+
 export async function trackOrder(deps: PublicOrderDeps, input: PublicInput & { number: string; token: unknown }): Promise<PublicResult> {
   const g = await guard(deps, input, { write: false });
   if (!g.ok) return g.result;
@@ -214,8 +221,7 @@ export async function trackOrder(deps: PublicOrderDeps, input: PublicInput & { n
   // A wrong number and a wrong secret look the same.
   const order = seq && hash ? await deps.store.byToken(g.site.projectId, seq, hash) : null;
   if (!order) return deny(404, "not_found", g.allowOrigin);
-  const live = await deps.orderSite(g.site.ownerId, g.site.projectId);
-  return { status: 200, body: publicOrder(order, live?.pay ?? []), allowOrigin: g.allowOrigin };
+  return { status: 200, body: publicOrder(order, await payFor(deps, g.site, order)), allowOrigin: g.allowOrigin };
 }
 
 export async function claimPayment(deps: PublicOrderDeps, input: PublicInput & { number: string; body: unknown }): Promise<PublicResult> {
@@ -233,12 +239,6 @@ export async function claimPayment(deps: PublicOrderDeps, input: PublicInput & {
     if (r.error === "too_many_claims") return deny(429, "too_many_claims", g.allowOrigin);
     return deny(409, "wrong_status", g.allowOrigin, { status: r.status });
   }
-  const plan = deps.entitlements ? await deps.entitlements(g.site.ownerId).catch(() => null) : null;
-  // At most one alert per order every 10 minutes (corrections don't spam the owner); the dashboard has them all.
-  if (plan?.telegramNotify === true && (await deps.limiter.hit(`order:claimalert:${r.order.id}`, 1, 600_000)).allowed) {
-    const usedOn = await deps.store.refUsedOn(g.site.projectId, parsed.data.ref, r.order.seq);
-    deps.notify?.("claimed", r.order, g.site, { usedOn });
-  }
-  const live = await deps.orderSite(g.site.ownerId, g.site.projectId);
-  return { status: 200, body: publicOrder(r.order, live?.pay ?? []), allowOrigin: g.allowOrigin };
+  deps.notify?.("claimed", r.order, g.site);
+  return { status: 200, body: publicOrder(r.order, await payFor(deps, g.site, r.order)), allowOrigin: g.allowOrigin };
 }

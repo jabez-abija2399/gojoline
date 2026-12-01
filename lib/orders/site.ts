@@ -1,5 +1,5 @@
-import { liveCatalog, type AvailabilityDeps } from "@/lib/availability/service";
-import type { CatalogItem } from "@/lib/availability/catalog";
+import type { AvailabilityDeps } from "@/lib/availability/service";
+import { siteCatalog, type CatalogItem } from "@/lib/availability/catalog";
 
 type Text = { en?: string; am?: string };
 
@@ -51,23 +51,30 @@ export function orderSettings(siteJson: string | null): Omit<OrderSite, "items">
   }
 }
 
-/** Published versions never change: their settings are kept per server (a few hundred sites). */
-const settings = new Map<string, Omit<OrderSite, "items">>();
+/** Published versions never change: what orders need from one is kept per server (a few hundred sites). */
+const cache = new Map<string, OrderSite>();
 const MAX_CACHED = 500;
 
-/** The live site as orders see it (the published version, not the newest draft). Owner-scoped. */
-export async function liveOrderSite(deps: Omit<AvailabilityDeps, "store">, ownerId: string, projectId: string): Promise<OrderSite | null> {
-  const catalog = await liveCatalog(deps, ownerId, projectId);
-  if (!catalog.live) return null;
-  const id = `${projectId}:${catalog.version}`;
-  let s = settings.get(id);
-  if (!s) {
-    const json = await deps.projects.versionFile(ownerId, projectId, catalog.version, "src/site.json");
-    s = orderSettings(json);
-    if (json !== null) {
-      while (settings.size >= MAX_CACHED) settings.delete(settings.keys().next().value!);
-      settings.set(id, s);
-    }
+/**
+ * The live site as orders see it (the published version, not the newest draft), from one read of
+ * its site.json, cached per version. Owner-scoped. `version` (the public site's live version) saves
+ * the site lookup.
+ */
+export async function liveOrderSite(deps: Omit<AvailabilityDeps, "store">, ownerId: string, projectId: string, version?: number | null): Promise<OrderSite | null> {
+  let live = version;
+  if (live == null) {
+    const site = await deps.sites.getByProject(ownerId, projectId);
+    if (!site || site.status !== "published" || site.publishedVersion == null) return null;
+    live = site.publishedVersion;
   }
-  return { ...s, items: catalog.items };
+  const id = `${projectId}:${live}`;
+  const hit = cache.get(id);
+  if (hit) return hit;
+  const json = await deps.projects.versionFile(ownerId, projectId, live, "src/site.json");
+  const out: OrderSite = { ...orderSettings(json), items: siteCatalog(json) };
+  if (json !== null) {
+    while (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value!);
+    cache.set(id, out);
+  }
+  return out;
 }

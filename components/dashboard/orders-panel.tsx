@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Phone } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
@@ -8,6 +8,7 @@ import { format } from "@/lib/i18n/format";
 import { itemPrice } from "@/lib/availability/price";
 import { phoneLinks } from "@/lib/dashboard/phone";
 import type { OwnerOrderJson } from "@/lib/orders/owner";
+import type { OwnerOrderList } from "@/lib/orders/owner-list";
 import { Confirm, Modal } from "./dialog";
 
 type T = Messages["dashboard"]["orders"];
@@ -28,14 +29,21 @@ const money = (o: Pick<OwnerOrderJson, "currency">, amountMinor: number, lang: L
 
 /**
  * Orders from the live site's basket: filter by status, open one for its lines, total, contact and
- * transaction ID, and move it on (Confirm payment, Ready, Delivered; Cancel asks first). Shown only
- * once the site has had an order.
+ * transaction ID, and move it on (Confirm payment, Ready, Delivered; Cancel asks first). Rendered
+ * only once the site has had an order, with its first page from the server (nothing loads or moves
+ * on arrival); filters fetch their page.
  */
-export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; projectId: string }) {
+export function OrdersPanel({ t, locale, projectId, initial }: { t: T; locale: Locale; projectId: string; initial: OwnerOrderList }) {
   const [filter, setFilter] = useState<Filter>("open");
-  const [state, setState] = useState<{ orders: OwnerOrderJson[]; any: boolean; blocked: number } | null>(null);
+  const [state, setState] = useState<OwnerOrderList>(initial);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const first = useRef(true);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const noteRef = useRef<HTMLParagraphElement>(null);
+  /** After an action: focus the next action, else the note (the dialogs have closed by then). */
+  const focusAfter = () => setTimeout(() => (actionsRef.current?.querySelector<HTMLElement>("button:not([aria-disabled])") ?? noteRef.current)?.focus(), 60);
   const [open, setOpen] = useState<{ order: OwnerOrderJson; events: Event[] } | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
   const [asking, setAsking] = useState(false);
@@ -44,15 +52,22 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
   const [note, setNote] = useState<{ text: string; alert?: boolean } | null>(null);
 
   useEffect(() => {
+    // The first page came with the page itself.
+    if (first.current) {
+      first.current = false;
+      return;
+    }
     let cancelled = false;
+    setLoading(true);
     fetch(`/api/projects/${projectId}/orders?status=${filter}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load"))))
-      .then((d: { orders: OwnerOrderJson[]; any: boolean; blocked: number }) => {
+      .then((d: OwnerOrderList) => {
         if (cancelled) return;
         setError(false);
         setState(d);
       })
-      .catch(() => !cancelled && setError(true));
+      .catch(() => !cancelled && setError(true))
+      .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
@@ -81,6 +96,12 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
     const res = await fetch(`/api/projects/${projectId}/orders/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action === "confirm" && reusedOk ? { action, reusedOk: true } : { action }) }).catch(() => null);
     setBusy(null);
     setAsking(false);
+    await settle(res, action, number);
+    // Once the order has re-rendered (and the cancel dialog has closed).
+    focusAfter();
+  }
+
+  async function settle(res: Response | null, action: Action, number: string) {
     if (res?.ok) {
       await load(number);
       return setNote({ text: format(t.saved[action], { number }) });
@@ -104,20 +125,11 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
         </div>
       </section>
     );
-  if (!state)
-    return (
-      <div role="status" aria-busy="true" className="h-40 animate-pulse rounded-2xl bg-line">
-        <span className="sr-only">{t.loading}</span>
-      </div>
-    );
-  // A site that has never had an order: Messages stays as it was.
-  if (!state.any) return null;
-
   const when = new Intl.DateTimeFormat(locale === "am" ? "am-ET" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" });
   const o = open?.order;
 
   return (
-    <section aria-labelledby="dash-orders-title" className="flex flex-col gap-4 rounded-2xl border border-line bg-white p-4 sm:p-6">
+    <section aria-labelledby="dash-orders-title" aria-busy={loading || undefined} className="flex flex-col gap-4 rounded-2xl border border-line bg-white p-4 sm:p-6">
       <h2 id="dash-orders-title" className="text-base font-semibold">{t.title}</h2>
       <p className="text-ink-muted">{t.intro}</p>
       <div role="group" aria-label={t.filterLabel} className="chips-scroll -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
@@ -140,14 +152,16 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
           {filter !== "all" && <button type="button" onClick={() => setFilter("all")} className={`${button} border border-line font-medium`}>{t.showAll}</button>}
         </div>
       ) : (
-        <ul className="flex flex-col divide-y divide-line">
+        <ul className={`flex flex-col divide-y divide-line transition-opacity ${loading ? "opacity-60" : ""}`}>
           {state.orders.map((x) => {
             const count = x.lines.reduce((n, l) => n + l.qty, 0);
             return (
               <li key={x.number}>
-                <button type="button" onClick={() => void load(x.number).then((ok) => !ok && setNote({ text: t.failed, alert: true }))} aria-label={format(t.open, { number: x.number })} className={`flex min-h-16 w-full items-center gap-3 py-2 text-start hover:bg-sunken ${x.status === "placed" || x.status === "payment_claimed" ? "border-s-4 border-s-coral ps-3" : "ps-0"}`}>
+                <button type="button" onClick={() => void load(x.number).then((ok) => !ok && setNote({ text: t.failed, alert: true }))} className={`flex min-h-16 w-full items-center gap-3 py-2 text-start hover:bg-sunken ${x.status === "placed" || x.status === "payment_claimed" ? "border-s-4 border-s-coral ps-3" : "ps-0"}`}>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      {/* Named by what it shows (the number first); screen readers hear what the button does. */}
+                      <span className="sr-only">{t.openPrefix} </span>
                       <span className="font-semibold tabular-nums">{x.number}</span>
                       <Badge status={x.status} t={t} />
                     </span>
@@ -215,11 +229,15 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
               </div>
             )}
             {o.anonymised && <p className="text-sm text-ink-muted">{t.anonymised}</p>}
-            <div className="flex flex-wrap gap-2">
+            {o.status === "payment_claimed" && o.txRef && (
+              <p className="rounded-xl bg-sunken p-3 font-medium">{format(t.checkBefore, { method: t.txMethods[o.txMethod ?? "other"], total: money(o, o.totalMinor, locale), ref: o.txRef })}</p>
+            )}
+            <div ref={actionsRef} className="flex flex-wrap gap-2">
               {o.actions.filter((a) => a !== "cancel").map((a, i) => (
                 <button key={a} type="button" onClick={() => void (a === "confirm" && o.usedOn.length > 0 && !reusedOk ? setNote({ text: t.reusedTick, alert: true }) : act(a))} aria-disabled={busy !== null || (a === "confirm" && o.usedOn.length > 0 && !reusedOk) || undefined} className={`${button} aria-disabled:opacity-60 ${i === 0 ? "bg-ink text-white hover:bg-ink-hover" : "border border-line bg-white text-ink hover:bg-sunken"}`}>
                   {a === "confirm" && <Check aria-hidden="true" className="size-4" />}
-                  {t.actions[a]}
+                  {/* No transfer claimed (cash, pay on pickup): the owner confirms the order, not a payment. */}
+                  {a === "confirm" && !o.txRef ? t.actions.confirmOrder : t.actions[a]}
                 </button>
               ))}
               {o.phone && phoneLinks(o.phone) && (
@@ -234,9 +252,9 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
                 </button>
               )}
             </div>
-            <p role={note?.alert ? "alert" : "status"} className={note?.alert ? "text-danger" : "text-ink-muted"}>{note?.text}</p>
+            <p ref={noteRef} tabIndex={-1} role={note?.alert ? "alert" : "status"} className={`focus:outline-none ${note?.alert ? "text-danger" : "text-ink-muted"}`}>{note?.text}</p>
             <details>
-              <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium underline underline-offset-4">{t.history}</summary>
+              <summary className="inline-flex min-h-11 min-w-11 cursor-pointer items-center text-sm font-medium underline underline-offset-4">{t.history}</summary>
               <ol className="flex flex-col gap-1 pt-2 text-sm">
                 {open.events.map((e, i) => (
                   <li key={i} className="flex flex-wrap gap-x-2">
@@ -284,5 +302,5 @@ function Badge({ status, t }: { status: OwnerOrderJson["status"]; t: T }) {
     : status === "cancelled" ? "border border-line text-ink-muted line-through"
     : status === "delivered" ? "border border-line text-ink-muted"
     : "border border-ink text-ink";
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${style}`}>{t.status[status]}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-sm font-semibold ${style}`}>{t.status[status]}</span>;
 }

@@ -33,6 +33,8 @@ export async function POST(request: Request, ctx: Ctx) {
   const body = await readJsonCapped(request, 2_000);
   const origin = request.headers.get("origin");
   if (body.tooLarge) return Response.json({ error: "too_large" }, { status: 413, headers: { ...cors(allowedOrigin(await deps.site(params.data.siteId), origin), "POST"), ...noStore } });
-  const result = await claimPayment(deps, { projectId: params.data.siteId, origin, siteKey: request.headers.get("x-site-key"), ip, number: params.data.number, body: body.value });
+  // The site's key and addresses from the minute-long public cache (a claim never changes the site).
+  const svc = services();
+  const result = await claimPayment({ ...deps, site: async (id) => (await svc.publicSites.get(id))?.site ?? null }, { projectId: params.data.siteId, origin, siteKey: request.headers.get("x-site-key"), ip, number: params.data.number, body: body.value });
   return Response.json(result.body, { status: result.status, headers: { ...cors(result.allowOrigin, "POST"), ...noStore } });
 }

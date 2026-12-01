@@ -22,6 +22,18 @@ export interface RenderedPage {
   noindex?: boolean;
 }
 
+/**
+ * The order page's first request, as its own tiny script (sites' CSP allows no inline scripts): it
+ * asks for the order in the link while the page's main script is still loading. The secret goes in
+ * a header, never the address. Null without a Data API (previews and demos).
+ */
+export function orderEarlyScript(): string | null {
+  const { dataApiUrl, siteId, siteKey } = publishMeta;
+  if (!dataApiUrl || !siteId || !siteKey) return null;
+  const api = JSON.stringify(`${dataApiUrl}/api/public/sites/${siteId}/orders/`);
+  return `(function(){try{var p=new URLSearchParams(location.hash.slice(1)),n=(p.get("n")||"").toUpperCase(),t=p.get("t")||"";if(/^[A-Z]-\\d{4}$/.test(n)&&/^[\\w-]{43}$/.test(t))window.__gojoOrder={n:n,r:fetch(${api}+n,{headers:{"X-Site-Key":${JSON.stringify(siteKey)},"X-Order-Token":t},cache:"no-store"}).catch(function(){return null})}}catch(e){}})();\n`;
+}
+
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

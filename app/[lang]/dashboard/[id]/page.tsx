@@ -21,6 +21,7 @@ import { readLists } from "@/lib/cloud/lists";
 import { isLocale } from "@/lib/i18n/config";
 import { getMessages } from "@/lib/i18n";
 import { services } from "@/lib/server/services";
+import { firstOrderPage } from "@/lib/orders/owner-list";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/dashboard/[id]">): Promise<Metadata> {
   const { lang } = await params;
@@ -52,7 +53,9 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   if (!project) notFound();
   // Only the open section's data is read (every read is scoped to this owner).
   const showcaseStore = services().growth.showcase;
-  const [home, grow, versions, latest, showcaseOn, plan] = await Promise.all([
+  // Messages: the orders' first page with the page (one EXISTS first), so nothing loads or shifts after.
+
+  const [home, grow, versions, latest, showcaseOn, plan, orders] = await Promise.all([
     tab === "home" ? loadHome(user.id, id, lang) : null,
     tab === "grow" ? loadGrow(user.id, id, lang) : null,
     tab === "settings" ? builder.store.listVersions(user.id, id).catch(() => []) : null,
@@ -60,6 +63,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     tab === "settings" && showcaseStore ? showcaseStore.optedIn(user.id, id).catch(() => null) : null,
     // The plan's switches for this tab; a failed read shows the Free view (nothing paid is offered for free).
     tab === "settings" ? services().entitlements(user.id).catch(() => FREE) : FREE,
+    tab === "messages" ? firstOrderPage(services().orders, user.id, id).catch(() => null) : null,
   ]);
   const canDownload = plan.siteDownload;
   const t = getMessages(lang);
@@ -133,7 +137,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
         {tab === "messages" && (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
             {/* Orders live with messages (both are customers writing in); a 6th tab doesn't fit 360 px. */}
-            <OrdersPanel t={d.orders} locale={lang} projectId={id} />
+            {orders && <OrdersPanel t={d.orders} locale={lang} projectId={id} initial={orders} />}
             <MessagesPanel t={d} locale={lang} projectId={id} />
           </div>
         )}

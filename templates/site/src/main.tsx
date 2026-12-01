@@ -39,6 +39,8 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
   const [late, setLate] = useState<Text[]>([]);
   const [offline, setOffline] = useState(false);
   useEffect(() => {
+    // The order page shows no business details or prices: it has its own request.
+    if (page.track) return;
     void fetchLive().then((live) => {
       if (!live) return;
       if (live.offline && !publishMeta.restAtHost) return setOffline(true);
@@ -52,7 +54,7 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
       if (change.business || dropped) setShown(mergeLive(site, { business: change.business ?? site.business, ...(dropped ? { announcement: change.keep } : {}) }));
       setLate(change.late);
     });
-  }, [site]);
+  }, [site, page.track]);
   if (offline) {
     return (
       <main id="main" className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">

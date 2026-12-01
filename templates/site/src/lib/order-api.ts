@@ -1,5 +1,6 @@
 import { BASE } from "./base";
 import { publishMeta } from "./meta";
+import { linkOrder, takeEarly } from "./order-early";
 import type { OrderDetails, OrderLine } from "./order";
 import type { Lang } from "./types";
 
@@ -111,12 +112,10 @@ export function recentOrders(): { number: string; token: string }[] {
  * the latest from this browser. A secret in the query (?t=) is not read: it would be in logs.
  */
 export function orderFromLocation(loc: Pick<Location, "hash">): { number: string; token: string } | null {
-  const p = new URLSearchParams(loc.hash.replace(/^#/, ""));
-  const number = p.get("n")?.toUpperCase();
-  const token = p.get("t");
-  if (number && token && /^[A-Z]-\d{4}$/.test(number) && /^[\w-]{43}$/.test(token)) {
-    remember(number, token);
-    return { number, token };
+  const o = linkOrder(loc.hash);
+  if (o) {
+    remember(o.number, o.token);
+    return o;
   }
   return recentOrders()[0] ?? null;
 }
@@ -140,8 +139,10 @@ export async function fetchOrder(number: string, token: string): Promise<TrackRe
   const api = orderApi();
   if (!api) return { ok: false, kind: "down" };
   try {
-    // The secret goes in a header, never the address (addresses end up in logs).
-    const res = await fetch(`${api}/${encodeURIComponent(number)}`, { headers: { "X-Site-Key": publishMeta.siteKey!, "X-Order-Token": token }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    // The request the page started early (lib/order-early.ts), else a new one. The secret goes in a
+    // header, never the address (addresses end up in logs).
+    const res = await (takeEarly(number) ?? fetch(`${api}/${encodeURIComponent(number)}`, { headers: { "X-Site-Key": publishMeta.siteKey!, "X-Order-Token": token }, cache: "no-store", signal: AbortSignal.timeout(15_000) }));
+    if (!res) return { ok: false, kind: "down" };
     if (res.status === 404) return { ok: false, kind: "not_found" };
     if (!res.ok) return { ok: false, kind: "down" };
     return { ok: true, order: (await res.json()) as TrackedOrder };
