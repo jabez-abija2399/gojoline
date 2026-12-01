@@ -176,6 +176,15 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [x] Tap-to-add blocks in the builder (no AI cost): "Add a section" gallery, 13 blocks
 - [x] Static home page without React for signed-out visitors (script-light /en and /am, `lib/landing/lite`)
 
+## Live sites: static and dynamic (2026-12-01)
+Strategy "Bake, Overlay, Act": `docs/research/static-dynamic-2026-12.md`.
+- [ ] Availability: owner marks menu and product items sold out (dashboard and Telegram); sites show it within a minute without a rebuild (`/info` overlay); the basket refuses sold-out items
+- [ ] Orders v2: orders table, total recomputed on the server from the published catalog, order number and secret link, statuses (placed, payment claimed, confirmed, ready, delivered, cancelled), customer adds the transfer's transaction ID, owner confirms in the dashboard and Telegram
+- [ ] Order tracking page on sites (order link)
+- [ ] Live file at the edge (per-site `live.json`, stale-while-revalidate) and a faster content-only republish
+- [ ] Bookings with open times (weekly hours, slot length, capacity, owner confirms)
+- [ ] Reviews with owner approval, baked in on the next publish
+
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 
