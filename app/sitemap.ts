@@ -10,6 +10,7 @@ const PAGES = [
   { path: "/guide", priority: 0.7, changeFrequency: "monthly" as const },
   { path: "/privacy", priority: 0.3, changeFrequency: "yearly" as const },
   { path: "/terms", priority: 0.3, changeFrequency: "yearly" as const },
+  { path: "/components", priority: 0.4, changeFrequency: "monthly" as const },
   ...SECTORS.map((s) => ({ path: `/website-for/${s}`, priority: 0.7, changeFrequency: "monthly" as const })),
 ];
 
