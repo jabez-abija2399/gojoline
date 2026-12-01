@@ -9,16 +9,20 @@ test("bookings: the owner sets hours, a customer books a time, the owner confirm
 
   // The owner sets bookings up: services from the site in one tap, the default hours, one at a time.
   await page.goto(`/en/dashboard/${projectId}?tab=info`);
-  const setup = page.getByRole("region", { name: "Bookings" });
+  // Off at first: a compact card, rendered with the page (nothing moves in after it loads).
+  const setup = page.getByRole("region", { name: /^(Bookings|Take bookings on your site)$/ });
+  await expect(page.getByRole("heading", { name: "Take bookings on your site" })).toBeVisible();
+  await expectNoSeriousA11yIssues(page);
+  await setup.getByRole("switch", { name: "Take bookings on my site" }).check();
   await setup.getByRole("button", { name: "Use the 2 services from your site" }).click();
   await expect(setup.getByLabel("Name (English)").first()).toHaveValue("Haircut");
-  await setup.getByLabel("Take bookings on my site").check();
-  // Open every day, so the test doesn't depend on today's weekday.
-  for (const day of ["Sunday", "Saturday"]) {
-    const add = setup.getByRole("button", { name: `Add hours · ${day}` });
-    await add.click();
-  }
-  await setup.getByLabel("Book at least … hours ahead").fill("0");
+  // Open every day (Sunday copies Monday's hours), so the test doesn't depend on today's weekday.
+  await setup.getByRole("switch", { name: "Sunday: open" }).check();
+  await setup.getByRole("button", { name: "Copy Monday to every day" }).click();
+  await setup.getByRole("button", { name: /^Change Monday's hours/ }).click();
+  await expect(setup.getByLabel("Monday From").first()).toHaveValue("09:00");
+  await setup.getByText("More settings").click();
+  await setup.getByLabel("Earliest booking").fill("0");
   await expectNoHorizontalScroll(page);
   await setup.getByRole("button", { name: "Save booking settings" }).click();
   await expect(setup.getByRole("status")).toHaveText("Saved. Your site shows the new times now.");
@@ -32,7 +36,9 @@ test("bookings: the owner sets hours, a customer books a time, the owner confirm
     await customer.clock.install();
     await customer.goto(origin);
     await customer.getByRole("button", { name: "Book Haircut" }).click();
-    const sheet = customer.getByRole("dialog", { name: "Book a time" });
+    await expect(customer.getByRole("dialog", { name: "Book a time" })).toBeVisible();
+    // Its title changes once the request is sent.
+    const sheet = customer.locator("dialog.booking-sheet");
     const times = sheet.getByRole("group", { name: "Choose a time" });
     await expect(times.getByRole("radio").first()).toBeAttached();
     // The first free time of the first open day, as the sheet chose it.
@@ -46,7 +52,8 @@ test("bookings: the owner sets hours, a customer books a time, the owner confirm
     await expectNoSeriousA11yIssues(customer);
     await customer.clock.fastForward(2000);
     await sheet.getByRole("button", { name: "Request this time" }).click();
-    await expect(sheet.getByText("Booking requested")).toBeVisible();
+    await expect(customer.getByRole("dialog", { name: "Request sent. Not confirmed yet." })).toBeVisible();
+    await expect(sheet.getByText(/Selam Salon hasn't confirmed yet\. Your time is held for you\. They may call you on 0911 22 33 44\./)).toBeVisible();
     await expect(sheet.getByText("B-0001", { exact: true })).toBeVisible();
     // The chat message has the number and the plain page, never the secret.
     const telegram = decodeURIComponent((await sheet.getByRole("link", { name: "Send on Telegram" }).getAttribute("href"))!);
@@ -57,7 +64,7 @@ test("bookings: the owner sets hours, a customer books a time, the owner confirm
 
     await expect(customer).toHaveURL(new RegExp(`^${origin}/my-booking#n=B-0001&t=[\\w-]{43}$`));
     await expect(customer.getByRole("heading", { level: 1, name: "Booking B-0001" })).toBeVisible();
-    await expect(customer.locator(".booking-status")).toHaveText("Waiting for the shop to confirm");
+    await expect(customer.locator(".booking-status")).toHaveText("Not confirmed yet");
     await expect(customer.getByText(/Haircut · 30 min · 300 Birr/)).toBeVisible();
     await expectNoHorizontalScroll(customer);
     await expectNoSeriousA11yIssues(customer);
@@ -65,7 +72,7 @@ test("bookings: the owner sets hours, a customer books a time, the owner confirm
     // The owner confirms in Messages.
     await page.goto(`/en/dashboard/${projectId}?tab=messages`);
     const list = page.getByRole("region", { name: "Bookings" });
-    await list.getByRole("button", { name: /^Open booking B-0001\b/ }).click();
+    await list.getByRole("button", { name: /Open booking B-0001\b/ }).click();
     const detail = page.getByRole("dialog", { name: "Booking B-0001" });
     await expect(detail.getByText("0911 22 33 44")).toBeVisible();
     await expectNoSeriousA11yIssues(page);
@@ -91,7 +98,7 @@ test("bookings: the owner sets hours, a customer books a time, the owner confirm
     // In Amharic too, with the Ethiopian clock reading.
     await customer.goto(`${origin}/am/my-booking${new URL(customer.url()).hash}`);
     await expect(customer.getByRole("heading", { level: 1, name: "ቀጠሮ B-0001" })).toBeVisible();
-    await expect(customer.locator(".booking-facts")).toContainText(/ሰዓት (ጠዋት|ከሰዓት|ምሽት|ሌሊት)/);
+    await expect(customer.locator(".booking-facts")).toContainText(/ከ(ጠዋቱ|ቀኑ|ምሽቱ|ሌሊቱ) \d+ ሰዓት/);
     await expectNoHorizontalScroll(customer);
   } finally {
     cleanup();
