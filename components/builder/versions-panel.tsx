@@ -54,7 +54,7 @@ export const VersionsPanel = memo(function VersionsPanel({ t, locale, versions, 
               <span aria-hidden="true" className={`absolute -start-[1.6rem] top-6 size-3 rounded-full ring-4 ring-paper ${isCurrent ? "bg-ink" : "bg-line"}`} />
               <div className="min-w-0 flex-1 basis-40">
                 <p className="font-semibold">{t.versionLabel.replace("{n}", String(v.number))}</p>
-                <p className="truncate text-ink-muted">{restoredFrom ? t.versionRestoredFrom.replace("{n}", restoredFrom) : templateName ? t.versionFromTemplate.replace("{industry}", templateName) : v.summary}</p>
+                <p className="truncate text-ink-muted">{restoredFrom ? t.versionRestoredFrom.replace("{n}", restoredFrom) : templateName ? t.versionFromTemplate.replace("{industry}", templateName) : v.summary.startsWith("block:") ? t.versionBlock : v.summary}</p>
                 <time dateTime={v.createdAt} suppressHydrationWarning className="text-sm text-ink-muted">
                   {dateFmt.format(new Date(v.createdAt))}
                 </time>

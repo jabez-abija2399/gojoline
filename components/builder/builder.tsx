@@ -30,10 +30,12 @@ function usageNote(t: Messages["builder"], charged: number, left: number, firstB
 }
 import type { UiVersion } from "./versions-panel";
 import type { LookApplied } from "./looks-dialog";
+import type { BlockAdded } from "./blocks-dialog";
 import { replyText } from "./reply-text";
 
 // Loaded when the owner opens it: none of the picker's code is in the first download.
 const LooksDialog = dynamic(() => import("./looks-dialog").then((m) => m.LooksDialog), { ssr: false });
+const BlocksDialog = dynamic(() => import("./blocks-dialog").then((m) => m.BlocksDialog), { ssr: false });
 
 // Opened now and then, not on every visit: their code loads the first time they are shown.
 const VersionsPanel = dynamic(() => import("./versions-panel").then((m) => m.VersionsPanel));
@@ -394,9 +396,16 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
   // The version shown before the newest one: what "Undo this change" goes back to.
   const previous = versions.length > 1 && versions[0]?.number === current ? versions[1]!.number : null;
   const [looksOpen, setLooksOpen] = useState(false);
+  // Once opened, a picker stays mounted (shown or not), so closing it hands focus back to its button.
+  const [looksMounted, setLooksMounted] = useState(false);
   // The latest showTab for callbacks that shouldn't change every render.
   const showTabRef = useRef(showTab);
   showTabRef.current = showTab;
+  /** Phones: show the preview and put keyboard focus on its tab (after the picker has closed). */
+  const toPreview = useCallback(() => {
+    showTabRef.current("preview");
+    requestAnimationFrame(() => document.getElementById("tab-m-preview")?.focus());
+  }, []);
   /** A look applied from the picker: a new version like any change, said in the chat. */
   const lookApplied = useCallback(
     (data: { versions: unknown; version: { number: number } }, info: LookApplied) => {
@@ -406,10 +415,26 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       const colours = info.keepColours ? ` ${info.ownColours ? t.lookOwnColours : t.lookSwapped}` : "";
       addAssistant(`${format(t.lookApplied, { name: info.name })}${colours}`, { versionNumber: data.version.number });
       // Phones: straight to the site in its new look; on a computer the preview is already beside the chat.
-      if (window.matchMedia("(max-width: 1023px)").matches) showTabRef.current("preview");
+      if (window.matchMedia("(max-width: 1023px)").matches) toPreview();
       else setFocusChat((k) => k + 1);
     },
-    [t, addAssistant],
+    [t, addAssistant, toPreview],
+  );
+
+  const [blocksOpen, setBlocksOpen] = useState(false);
+  const [blocksMounted, setBlocksMounted] = useState(false);
+  /** A section added from the gallery: a new version like any change; the chat says what to tell the AI to fill it. */
+  const blockAdded = useCallback(
+    (data: { versions: unknown; version: { number: number } }, info: BlockAdded) => {
+      setVersions((data.versions as UiVersion[]).map((v) => ({ ...v, createdAt: String(v.createdAt) })));
+      setCurrent(data.version.number);
+      setReloadKey((k) => k + 1);
+      addAssistant(`${format(t.blocksAdded, { name: info.name, page: info.page, after: info.after })}${info.ask ? ` ${info.ask}` : ""}`, { versionNumber: data.version.number });
+      // Phones: straight to the site with its new section; on a computer the preview is beside the chat.
+      if (window.matchMedia("(max-width: 1023px)").matches) toPreview();
+      else setFocusChat((k) => k + 1);
+    },
+    [t, addAssistant, toPreview],
   );
 
   const undo = useCallback(async () => {
@@ -453,7 +478,14 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       celebrate={celebrate && !liveUrl}
       onSeeSite={() => showTab("preview")}
       onPhotos={() => showSide("photos")}
-      onLooks={paused ? undefined : () => setLooksOpen(true)}
+      onLooks={paused ? undefined : () => {
+        setLooksMounted(true);
+        setLooksOpen(true);
+      }}
+      onBlocks={paused ? undefined : () => {
+        setBlocksMounted(true);
+        setBlocksOpen(true);
+      }}
       draft={draft}
       onDraft={setDraft}
       focusKey={focusChat}
@@ -516,7 +548,8 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       >
         {({ status, button }) => <TopBar locale={locale} projectId={projectId} text={chrome} siteName={name} status={status} publish={button} />}
       </PublishBar>
-      {looksOpen && <LooksDialog t={t} locale={locale} projectId={projectId} open={looksOpen} onClose={() => setLooksOpen(false)} onApplied={lookApplied} />}
+      {blocksMounted && <BlocksDialog t={t} locale={locale} projectId={projectId} open={blocksOpen} onClose={() => setBlocksOpen(false)} onAdded={blockAdded} />}
+      {looksMounted && <LooksDialog t={t} locale={locale} projectId={projectId} open={looksOpen} onClose={() => setLooksOpen(false)} onApplied={lookApplied} />}
       <main id="main" className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <h1 className="sr-only">{name || t.untitled}</h1>
         <TabList

@@ -1,0 +1,58 @@
+import type { ComponentType } from "react";
+import type { Section } from "../lib/types";
+import type { SectionType } from "./registry";
+import { About } from "./About";
+import { Cards } from "./Cards";
+import { Contact } from "./Contact";
+import { Cta } from "./Cta";
+import { Faq } from "./Faq";
+import { Form } from "./Form";
+import { Gallery } from "./Gallery";
+import { Give } from "./Give";
+import { Hero } from "./Hero";
+import { MapEmbed } from "./MapEmbed";
+import { Marquee } from "./Marquee";
+import { Menu } from "./Menu";
+import { Pay } from "./Pay";
+import { Posts } from "./Posts";
+import { Quote } from "./Quote";
+import { Schedule } from "./Schedule";
+import { Services } from "./Services";
+import { Stats } from "./Stats";
+import { Steps } from "./Steps";
+import { Tabs } from "./Tabs";
+import { Testimonials } from "./Testimonials";
+import { Timeline } from "./Timeline";
+
+/** What App passes every section: its data, whether it opens the page, and whether its picture loads at once. */
+export type SectionProps<S extends Section> = { section: S; first: boolean; eager: boolean };
+
+/**
+ * The component for each section type (the rest of a section's definition is in ./registry.ts,
+ * which never reaches the browser). Posts and Pay are swapped for empty stand-ins in sites without
+ * them (scripts/only-used-styles.ts).
+ */
+export const sectionComponents: { [K in SectionType]: ComponentType<SectionProps<Extract<Section, { type: K }>>> } = {
+  hero: Hero,
+  about: About,
+  menu: Menu,
+  services: Services,
+  gallery: Gallery,
+  contact: Contact,
+  map: MapEmbed,
+  pay: Pay,
+  posts: Posts,
+  timeline: Timeline,
+  testimonials: Testimonials,
+  faq: Faq,
+  cta: Cta,
+  cards: Cards,
+  stats: Stats,
+  steps: Steps,
+  schedule: Schedule,
+  tabs: Tabs,
+  give: Give,
+  marquee: Marquee,
+  quote: Quote,
+  form: Form,
+};

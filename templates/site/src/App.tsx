@@ -1,86 +1,22 @@
-import { useEffect } from "react";
+import { useEffect, type ComponentType } from "react";
 import { Announcement } from "./components/Announcement";
 import { OrderProvider } from "./components/Order";
 import { startPointer } from "./components/pointer";
 import { HeadingLevel } from "./components/SectionTitle";
 import { SiteProvider } from "./lib/context";
 import type { Lang, Section, Site } from "./lib/types";
-import { About } from "./sections/About";
-import { Cards } from "./sections/Cards";
-import { Contact } from "./sections/Contact";
-import { Cta } from "./sections/Cta";
-import { Faq } from "./sections/Faq";
 import { Footer } from "./sections/Footer";
-import { Form } from "./sections/Form";
-import { Gallery } from "./sections/Gallery";
 import { Header } from "./sections/Header";
-import { Hero } from "./sections/Hero";
-import { Quote } from "./sections/Quote";
-import { Schedule } from "./sections/Schedule";
-import { Stats } from "./sections/Stats";
-import { Steps } from "./sections/Steps";
-import { Give } from "./sections/Give";
-import { Marquee } from "./sections/Marquee";
-import { Tabs } from "./sections/Tabs";
-import { MapEmbed } from "./sections/MapEmbed";
-import { Menu } from "./sections/Menu";
-import { Services } from "./sections/Services";
 import { StickyActions, hasStickyActions } from "./sections/StickyActions";
-import { Testimonials } from "./sections/Testimonials";
-import { Timeline } from "./sections/Timeline";
-import { Posts } from "./sections/Posts";
-import { Pay } from "./sections/Pay";
+import { sectionComponents, type SectionProps } from "./sections/components";
 import { Detail } from "./sections/Detail";
 import { hasDetailBar, type BuiltPage } from "./lib/details";
 import { orderingOn } from "./lib/order";
 
 function renderSection(section: Section, index: number, eager = false) {
-  switch (section.type) {
-    case "hero":
-      return <Hero key={index} section={section} first={index === 0} />;
-    case "about":
-      return <About key={index} section={section} eager={eager} />;
-    case "menu":
-      return <Menu key={index} section={section} />;
-    case "services":
-      return <Services key={index} section={section} />;
-    case "gallery":
-      return <Gallery key={index} section={section} />;
-    case "contact":
-      return <Contact key={index} section={section} />;
-    case "map":
-      return <MapEmbed key={index} section={section} />;
-    case "testimonials":
-      return <Testimonials key={index} section={section} />;
-    case "pay":
-      return <Pay key={index} section={section} />;
-    case "posts":
-      return <Posts key={index} section={section} />;
-    case "timeline":
-      return <Timeline key={index} section={section} />;
-    case "faq":
-      return <Faq key={index} section={section} />;
-    case "cta":
-      return <Cta key={index} section={section} />;
-    case "form":
-      return <Form key={index} section={section} />;
-    case "cards":
-      return <Cards key={index} section={section} />;
-    case "stats":
-      return <Stats key={index} section={section} />;
-    case "steps":
-      return <Steps key={index} section={section} />;
-    case "schedule":
-      return <Schedule key={index} section={section} />;
-    case "quote":
-      return <Quote key={index} section={section} />;
-    case "marquee":
-      return <Marquee key={index} section={section} />;
-    case "tabs":
-      return <Tabs key={index} section={section} />;
-    case "give":
-      return <Give key={index} section={section} />;
-  }
+  // Each type's component (sections/components.ts); the cast pairs a section with its own component.
+  const Component = sectionComponents[section.type] as ComponentType<SectionProps<Section>>;
+  return <Component key={index} section={section} first={index === 0} eager={eager} />;
 }
 
 export function App({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang }) {

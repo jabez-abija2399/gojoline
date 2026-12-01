@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, CheckCircle2, Eye, ImagePlus, Palette, Loader2, Sparkles, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowUp, CheckCircle2, Eye, ImagePlus, Palette, Loader2, Sparkles, SquarePlus, Undo2 } from "lucide-react";
 import { ChatMarkdown } from "@/components/chat/markdown";
 import { format } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n";
@@ -59,6 +59,8 @@ interface Props {
   onPhotos: () => void;
   /** Open the look picker (another style in one tap, no AI). */
   onLooks?: () => void;
+  /** Open the "Add a section" gallery (a ready section in one tap, no AI). */
+  onBlocks?: () => void;
   draft: string;
   onDraft: (text: string) => void;
   /** Changes when something else filled the message box and it should take focus. */
@@ -85,7 +87,7 @@ const IDEAS = ["cafe", "shop", "clinic", "personal"] as const;
 const NEXT = ["contact", "orders", "news", "colours", "prices", "language"] as const;
 const chip = "min-h-11 shrink-0 whitespace-nowrap rounded-full border border-line bg-white px-3.5 text-sm font-medium lg:min-h-9 text-ink transition-colors hover:border-faint hover:bg-sunken";
 
-export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend }: Props) {
+export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, onBlocks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend }: Props) {
   const [undoing, setUndoing] = useState(false);
   const [attach, setAttach] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
   const listRef = useRef<HTMLDivElement>(null);
@@ -231,6 +233,15 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
             {t.nextLabel}
           </p>
           <ul aria-labelledby="chat-next" className="chips-scroll flex gap-2 overflow-x-auto px-4 py-1.5">
+            {/* First, so phones see it without scrolling the row: free and instant, unlike the suggestions. */}
+            {onBlocks && (
+              <li className="shrink-0">
+                <button type="button" onClick={onBlocks} className={`${chip} inline-flex items-center gap-2`}>
+                  <SquarePlus aria-hidden="true" className="size-4" />
+                  {t.blocksTitle}
+                </button>
+              </li>
+            )}
             {NEXT.map((id) => (
               <li key={id} className="shrink-0">
                 <button type="button" onClick={() => fill(t.next[id].text)} className={chip}>

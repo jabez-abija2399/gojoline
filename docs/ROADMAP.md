@@ -167,17 +167,20 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [x] Detail pages: projects, rooms, products and listings open a page of their own (story, facts, photos, next one; the photo moves from the card into the page), written by the agent from the owner's story (evals/detail.eval.ts)
 - [ ] AI photos and logo (the founder is looking for a free image service)
 - [x] Pay-by-transfer block on sites ("How to pay": telebirr and bank accounts with copy, receipt to Telegram/WhatsApp), one reminder email to owners who built but never published, own-address (.et/.com) guide in the Publish window
+- [x] Section registry (2026-12-01): one entry per site section in `templates/site/src/sections/registry.ts` (schema, en/am names and purpose, category, anchor, one-tap blocks with [placeholder] starters); the schema union and App's renderer come from it; tests check every type has a schema, component, TEMPLATE.md row and valid starters in en, am and both
+- [x] "Add a section" in the builder (2026-12-01): a gallery next to "Try another look" with 13 ready blocks by category (questions, steps, times, news, testimonials, numbers, gallery, team, pricing, how to pay, contact, map, call to action), page and place to choose; added as a new version without the AI or credits, Undo takes it away, the chat says what to tell the AI to fill it; publishing waits until the placeholders are filled
 
 ## Components (2026-12-01)
 - [x] Public component registry for other builders: Ethiopian date, pay by transfer, order on Telegram (shadcn format, /en/components)
-- [ ] Section registry inside the site template (one place per section)
-- [ ] Tap-to-add blocks in the builder (no AI cost)
+- [x] Section registry inside the site template (one place per section): `templates/site/src/sections/registry.ts`
+- [x] Tap-to-add blocks in the builder (no AI cost): "Add a section" gallery, 13 blocks
 - [ ] Static home page without React for signed-out visitors
 
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 
 ## Follow-ups
+- Versions: one-tap looks and blocks store a full copy each (40 free rebuilds an hour, shared). Prune old free-edit versions (keep the last N per project) before storage grows.
 - Detail pages, still open: photos-first layout for rooms and products, facts as icon rows, an amenities checklist.
 - Customer sites' LCP on phones: loading the site script after load + idle was measured properly on 2026-11-30 (café, Lighthouse mobile, 3 runs each) and made LCP worse (en 1.75 → 1.9 s, am 1.85 → 2.2 s); not shipped. The café is already at 1.7-1.9 s. Next idea if needed: a tighter Ethiopic font subset for Amharic pages.
 - Builder page first-load JS: 204.7 KB of the 200 KiB budget (204,800 B) since 2026-11-30, only 143 B to spare. Parts not on screen at first load on demand (looks picker, Publish dialog extras, build timeline and placeholder with an idle preload, template setup, language choice, CV card, ready card, menu switches). Anything new on the builder's first screen needs room made first.
