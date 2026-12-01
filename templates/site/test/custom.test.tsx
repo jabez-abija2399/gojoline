@@ -50,6 +50,7 @@ describe("custom section checker", () => {
     ["an icon by its written-out name", '  return <Icon className="size-6" name="star" />;', 'import { Icon, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["a content link", "  return <ContentLink link={content.cta} />;", 'import { ContentLink, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["an exported type", "  return null;\n}\nexport type Extra = { a: number };\nfunction unused() {"],
+    ["a small component of its own", "  function Row({ n }: { n: number }) {\n    return <li>{n}</li>;\n  }\n  return <ul><Row n={1} /><Row n={2} /></ul>;"],
     ["as const", "  const xs = [1, 2] as const;\n  return <p>{xs[0]}</p>;"],
   ])("allows %s", (_name, body, imports?: string) => {
     expect(messages(wrap(body, imports))).toEqual([]);
@@ -126,6 +127,8 @@ describe("custom section checker", () => {
     ["hiding an API name", "  const formHref = (x: number) => x;\n  return <p>{formHref(1)}</p>;", "imported helper"],
     ["a picture or link object written in code", '  const img = { src: "/1.webp" };\n  return <p>{String(img)}</p>;', 'with "src"'],
     ["globalThis", "  return <p>{String(globalThis)}</p>;", "globalThis"],
+    ["a component that draws itself", "  function A(): JSX.Element {\n    return <div><A /></div>;\n  }\n  return <A />;", "recursion"],
+    ["an undeclared component", "  return <Other />;", "components declared in this file"],
     ["an icon whose name is chosen in code", '  const on = 1 > 0;\n  return <Icon name={on ? "star" : "check"} />;', "<Icon> needs its name written out"],
     ["classes", "  class A {}\n  return <p>{String(A)}</p>;", "classes"],
     ["dynamic import", '  void import("./x");\n  return null;', "Dynamic import"],

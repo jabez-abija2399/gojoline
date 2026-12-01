@@ -542,7 +542,8 @@ export function checkCustomSource(source: string): CustomProblem[] {
       const hint = tag === "img" ? " Use <Picture image={...} /> for pictures." : tag === "h1" ? " The page already has its h1: use <SectionTitle>." : ["form", "input", "textarea", "select"].includes(tag) ? " Link to a form section instead (formHref)." : "";
       add(node, `<${tag}> isn't allowed in custom sections.${hint}`);
     }
-    if (!intrinsic && !imported.has(tag)) add(node, `<${tag}>: only plain elements and the imported helpers can be drawn.`);
+    // Plain elements, the imported helpers, or a component this file declares (followed like a call: no recursion).
+    if (!intrinsic && !imported.has(tag) && !ownFunctions().has(tag)) add(node, `<${tag}>: only plain elements, the imported helpers and components declared in this file can be drawn.`);
     // The build keeps only the icons it finds written out: an icon's name is always a literal.
     if (tag === "Icon") {
       const nameAttr = node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(file) === "name");
