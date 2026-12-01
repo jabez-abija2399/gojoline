@@ -21,7 +21,7 @@ import type { LedgerMeta } from "@/lib/billing/store";
 import type { RequestSizer } from "@/lib/agent/size";
 import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
 import { customSectionTool } from "@/lib/custom-section/tool";
-import { customCodeProblems } from "@/lib/custom-section/guard";
+import { customCodeProblems, filesForEdit } from "@/lib/custom-section/guard";
 
 /** Changes and cost cap per request size (from Admin → Settings). */
 export interface SizePricing {
@@ -215,17 +215,20 @@ export async function sendOwnerMessage(
     const refund = () => deps.credits?.refund(input.ownerId, ref, cost, meta);
     await store.addMessage(input.ownerId, { projectId: project.id, role: "owner", text: input.text });
 
+    // The custom-section tool (pilot) for owners it is on for; it logs every try with its cost.
+    const pilot = deps.customSections && (await deps.customSections.enabled(input.ownerId).catch(() => false)) ? deps.customSections : null;
+    // Special sections' code runs in the preview only for owners in the pilot and only if it passes
+    // today's checks; otherwise the edit starts from their standard fallbacks.
+    const startFiles = latest ? await filesForEdit(latest.files, pilot !== null) : null;
     // Boot the sandbox while the model reads the request; tools wait for it.
     const photos = photoList ?? [];
-    const opening = deps.sandboxes.open(project.id, latest?.files ?? null).then(async (sb) => {
+    const opening = deps.sandboxes.open(project.id, startFiles).then(async (sb) => {
       if (deps.assets && photos.length) await sb.writeAssets(await deps.assets.files(input.ownerId, project.id));
       return sb;
     });
     opening.then((sb) => input.onEvent({ type: "preview", url: sb.previewUrl })).catch(() => undefined);
     const lazy = new LazySiteSandbox(opening, project.id);
-    const siteJson = latest?.files["src/site.json"] ?? null;
-    // The custom-section tool (pilot) for owners it is on for; it logs every try with its cost.
-    const pilot = deps.customSections && (await deps.customSections.enabled(input.ownerId).catch(() => false)) ? deps.customSections : null;
+    const siteJson = startFiles?.["src/site.json"] ?? null;
     const extraTools = pilot ? [customSectionTool({ llm: deps.llm, model: deps.model, usage: deps.usage, log: pilot.log, context: { userId: input.ownerId, projectId: project.id }, startedAt: requestStarted })] : undefined;
 
     const result = await runAgent({

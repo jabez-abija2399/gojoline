@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { restoreVersion, type BuilderDeps } from "@/lib/builder/service";
+import { restoreVersion, sendOwnerMessage, type BuilderDeps } from "@/lib/builder/service";
 import { MemoryLock } from "@/lib/lock";
 import { MemoryProjectStore } from "@/lib/projects/memory-store";
-import { ScriptedLLMProvider } from "@/lib/providers/llm/fake";
+import { ScriptedLLMProvider, textBlock } from "@/lib/providers/llm/fake";
 import { MemoryUsageLogger } from "@/lib/providers/llm/usage-log";
 import { MemorySandboxProvider } from "@/lib/providers/sandbox/memory";
-import { customCodeProblems } from "./guard";
+import { customCodeProblems, filesForEdit } from "./guard";
 import { MemoryCustomSectionLog } from "./log";
 import { goodCode, goodContent, testSite } from "./testing";
 
@@ -29,6 +29,28 @@ describe("special sections in restored and published versions", () => {
   it("re-checks code saved under an older, weaker checker, and missing code", async () => {
     expect((await customCodeProblems(withCustom(oldCheckerBypass), true)).join("\n")).toContain("Type casts");
     expect((await customCodeProblems(withCustom(undefined), true))[0]).toContain("missing");
+  });
+
+  it("an edit by an owner outside the pilot starts from the standard fallback, without the code", async () => {
+    const files = withCustom(goodCode);
+    const site = JSON.parse(files["src/site.json"]!) as typeof testSite;
+    (site.pages[0]!.sections[1] as unknown as { fallback: unknown }).fallback = { type: "steps", heading: { en: "Steps" }, items: [{ title: { en: "A" } }, { title: { en: "B" } }] };
+    files["src/site.json"] = JSON.stringify(site);
+    const sandboxes = new MemorySandboxProvider({ "src/site.json": JSON.stringify(testSite) });
+    const store = new MemoryProjectStore();
+    const deps: BuilderDeps = {
+      store, sandboxes, llm: new ScriptedLLMProvider([{ content: [textBlock("Hello.")] }]), usage: new MemoryUsageLogger(), model: "claude-opus-5-5", lock: new MemoryLock(),
+      customSections: { enabled: async () => false, log: new MemoryCustomSectionLog() },
+    };
+    const p = (await store.createProject("u", { name: "", locale: "en" })).id;
+    await store.addVersion("u", { projectId: p, summary: "x", files });
+    await sendOwnerMessage(deps, { ownerId: "u", projectId: p, text: "Hi", onEvent: () => undefined });
+    const sb = await sandboxes.open(p, null);
+    expect(await sb.readFile("src/custom/roast-steps.tsx")).toBeNull();
+    const types = (JSON.parse((await sb.readFile("src/site.json"))!) as typeof testSite).pages[0]!.sections.map((s) => s.type);
+    expect(types).toEqual(["hero", "steps", "form", "cta"]);
+    // In the pilot, with code that passes, the edit keeps it.
+    expect(await filesForEdit(files, true)).toBe(files);
   });
 
   it("restoreVersion refuses such a version before any build runs it", async () => {
