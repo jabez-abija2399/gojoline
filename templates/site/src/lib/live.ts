@@ -16,6 +16,16 @@ export interface LiveInfo {
 
 const api = () => (publishMeta.dataApiUrl && publishMeta.siteId && publishMeta.siteKey ? `${publishMeta.dataApiUrl}/api/public/sites/${publishMeta.siteId}` : null);
 
+/** A special section fell back to its standard section in this browser: told to Gojoline, once per section. */
+const reported = new Set<string>();
+export function reportCustomFallback(sectionId: string) {
+  const base = api();
+  if (!base || reported.has(sectionId)) return;
+  reported.add(sectionId);
+  const body = JSON.stringify({ path: location.pathname.slice(0, 120), ref: "", custom: sectionId, key: publishMeta.siteKey });
+  navigator.sendBeacon?.(`${base}/visits`, new Blob([body], { type: "text/plain" }));
+}
+
 /** What the owner had set at publish time; the pages are prerendered with it, so nothing shifts. */
 export function bakedLive(raw: string | undefined = import.meta.env.VITE_LIVE as string | undefined): LiveInfo {
   if (!raw) return {};

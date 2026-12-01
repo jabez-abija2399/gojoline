@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { act, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import { App } from "@/templates/site/src/App";
+import { registerCustom, type CustomComponent } from "@/templates/site/src/lib/custom";
+import { allowedFor, htmlViolations } from "@/templates/site/src/lib/custom-guard";
+import type { CustomSection, Site } from "@/templates/site/src/lib/types";
+
+// The beacon: what the page tells Gojoline when a special section falls back.
+const beacons: string[] = [];
+vi.mock("@/templates/site/src/lib/live", async (orig) => ({ ...(await orig<object>()), reportCustomFallback: (id: string) => void beacons.push(id) }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What the template's other sections ask of a browser that jsdom doesn't have.
+window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+globalThis.IntersectionObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+} as unknown as typeof IntersectionObserver;
+
+const say = (en: string, am: string) => ({ en, am });
+function siteWith(id: string): Site {
+  const site = JSON.parse(readFileSync("templates/site/presets/cafe.json", "utf8")) as Site;
+  site.languages = ["en", "am"];
+  const section: CustomSection = {
+    type: "custom",
+    id,
+    name: "Test",
+    content: { title: say("Our steps", "ደረጃዎቻችን"), cta: { label: say("See the menu", "ምናሌውን ይመልከቱ"), href: "/menu" } },
+    fallback: { type: "steps", heading: say("Standard steps", "መደበኛ ደረጃዎች"), items: [{ title: say("One", "አንድ") }, { title: say("Two", "ሁለት") }] },
+  };
+  site.pages[0]!.sections.splice(1, 0, section);
+  return site;
+}
+type C = { title: { en: string; am: string } };
+
+async function mount(site: Site) {
+  const el = document.createElement("div");
+  document.body.replaceChildren(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<App site={site} page={site.pages[0]!} lang="en" />));
+  await act(async () => new Promise((r) => setTimeout(r, 20)));
+  return el;
+}
+
+describe("the runtime guard around special sections", () => {
+  it("leaves a section that shows only its content", async () => {
+    registerCustom("good-one", (({ content }: { content: C }) => <h3>{content.title.en}</h3>) as unknown as CustomComponent);
+    const el = await mount(siteWith("good-one"));
+    expect(el.querySelector('[data-custom="good-one"]')?.textContent).toBe("Our steps");
+    expect(el.textContent).not.toContain("Standard steps");
+  });
+
+  it("swaps in the fallback (and tells Gojoline) when the section shows words that aren't content, after hydration", async () => {
+    function Late() {
+      const [w, setW] = useState("");
+      useEffect(() => setW("SEND MONEY TO 251911223344"), []);
+      return <p>{w}</p>;
+    }
+    registerCustom("late-words", Late as unknown as CustomComponent);
+    const el = await mount(siteWith("late-words"));
+    expect(el.textContent).not.toContain("SEND MONEY");
+    expect(el.querySelector('[data-custom="late-words"]')).toBeNull();
+    expect(el.textContent).toContain("Standard steps");
+    expect(beacons).toContain("late-words");
+  });
+
+  it("swaps in the fallback when the section links outside its content", async () => {
+    registerCustom("bad-link", (() => <a href="https://evil.example/login">→</a>) as unknown as CustomComponent);
+    const el = await mount(siteWith("bad-link"));
+    expect(el.innerHTML).not.toContain("evil.example");
+    expect(el.textContent).toContain("Standard steps");
+  });
+
+  it("checks the prerendered HTML the same way", () => {
+    const allowed = allowedFor(siteWith("x").pages[0]!.sections[1] as CustomSection, (h) => h);
+    expect(htmlViolations('<div><h3>Our steps</h3><a href="/menu">See the menu</a><p>150 Birr · 3</p></div>', allowed)).toEqual([]);
+    expect(htmlViolations("<p>LOGIN to your bank</p>", allowed)).toEqual(['text "LOGIN to your bank"']);
+    expect(htmlViolations('<a href="https://evil.example/login">Our steps</a>', allowed)).toEqual(['href="https://evil.example/login"']);
+    expect(htmlViolations('<span aria-label="Send money"></span>', allowed)).toEqual(['aria-label="Send money"']);
+  });
+});

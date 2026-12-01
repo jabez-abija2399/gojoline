@@ -353,6 +353,11 @@ async function creditsAfter(deps: BuilderDeps, ownerId: string): Promise<{ credi
 }
 
 /** Puts an older version back as a new version (history is never rewritten). */
+/** Whether the owner is in the special-sections pilot (off without one). */
+async function pilotOn(deps: BuilderDeps, ownerId: string): Promise<boolean> {
+  return deps.customSections ? deps.customSections.enabled(ownerId).catch(() => false) : false;
+}
+
 export async function restoreVersion(deps: BuilderDeps, input: { ownerId: string; projectId: string; number: number }) {
   const version = await deps.store.getVersion(input.ownerId, input.projectId, input.number);
   if (!version) return null;
@@ -391,7 +396,7 @@ export async function applySiteLook(deps: BuilderDeps, input: { ownerId: string;
     if (!latest) return { ok: false as const, error: "no_version" as const };
     const next = applyLook(latest.files["src/site.json"] ?? "", input.look, input.keepColours);
     if (!next.ok) return { ok: false as const, error: next.error };
-    const files = { ...latest.files, "src/site.json": next.siteJson };
+    const files = await filesForEdit({ ...latest.files, "src/site.json": next.siteJson }, await pilotOn(deps, input.ownerId));
     const sandbox = await deps.sandboxes.open(input.projectId, files);
     const build = await sandbox.runBuild();
     if (!build.ok) return { ok: false as const, error: "build_failed" as const };
@@ -418,7 +423,7 @@ export async function addSiteBlock(deps: BuilderDeps, input: { ownerId: string; 
     const today = input.today ?? new Date().toISOString().slice(0, 10);
     const next = addBlock(latest.files["src/site.json"] ?? "", { block: input.block, page: input.page, position: input.position, today });
     if (!next.ok) return { ok: false as const, error: next.error };
-    const files = { ...latest.files, "src/site.json": next.siteJson };
+    const files = await filesForEdit({ ...latest.files, "src/site.json": next.siteJson }, await pilotOn(deps, input.ownerId));
     const sandbox = await deps.sandboxes.open(input.projectId, files);
     const build = await sandbox.runBuild();
     if (!build.ok) return { ok: false as const, error: "build_failed" as const };

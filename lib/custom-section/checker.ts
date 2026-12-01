@@ -79,6 +79,8 @@ function call<T>(fn: Fn, source: string): Promise<T> {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error("checker timed out"));
+      // A worker that stopped answering is replaced, never reused.
+      if (worker === w) stop("checker timed out");
     }, CALL_MS);
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
     w.postMessage({ id, fn, source });
