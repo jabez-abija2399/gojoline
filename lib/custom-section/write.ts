@@ -13,6 +13,7 @@ import type { Section } from "@/templates/site/src/lib/types";
 import type { AttemptStage, CustomAttempt, CustomSectionLog, RunOutcome } from "./log";
 import { customCount, findCustom, formIds, parseSite, placeSection, siteLanguages } from "./place";
 import { customSystemPrompt, SUBMIT_TOOL, submitTool } from "./prompt";
+import { anchorsIn, checkCode, formatProblems, stringsIn } from "./checker";
 
 /** Tries per custom section: the first plus at most two fixes (CLAUDE.md: auto-fix retries capped at 3). */
 export const MAX_CUSTOM_ATTEMPTS = 3;
@@ -276,9 +277,8 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
     if (!parsed.success) return { stage: "answer", problems: parsed.error.issues.map((i) => `${pathText(i.path)}: ${i.message}`) };
     const sub = parsed.data;
     const fb = validFallback(sub.fallback);
-    // The checker loads TypeScript's parser: only when a custom section is actually written.
-    const { checkCustomSource, codeAnchors, codeStrings, formatProblems } = await import("@/templates/site/scripts/custom-check");
-    const staticProblems = formatProblems(path, checkCustomSource(sub.code));
+    // The checker runs in its worker thread (TypeScript's parser never loads in the app's own thread).
+    const staticProblems = formatProblems(path, await checkCode(sub.code));
     if (staticProblems.length) return { stage: "static", problems: staticProblems, sub, fallback: fb };
     // The writer's standard section travels with the code: the site shows it if the code fails in a browser.
     const section = { type: "custom", id: input.id, name: sub.name, content: sub.content, ...(fb ? { fallback: fb } : {}) };
@@ -289,11 +289,11 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
     ];
     if (contentProblems.length) return { stage: "content", problems: contentProblems, sub, fallback: fb };
     // Same-page links must reach something on the page.
-    const missing = codeAnchors(sub.code).filter((a) => !anchors.has(a));
+    const missing = (await anchorsIn(sub.code)).filter((a) => !anchors.has(a));
     if (missing.length) return { stage: "content", problems: missing.map((a) => `"#${a}": nothing on this page has that id. Ids on this page: ${[...anchors].join(", ") || "none"}.`), sub, fallback: fb };
     // Every word the code or content could show goes through the safety words check.
     // The whole source too (comments and names, camelCase split): a function turned into text would show them.
-    const words = normalizeText([sub.name, ...customTexts(sub.content).flatMap((t) => Object.values(t.text)), ...codeStrings(sub.code), sub.code.replace(/([a-z])([A-Z])/g, "$1 $2")].join("\n"));
+    const words = normalizeText([sub.name, ...customTexts(sub.content).flatMap((t) => Object.values(t.text)), ...(await stringsIn(sub.code)), sub.code.replace(/([a-z])([A-Z])/g, "$1 $2")].join("\n"));
     if (keywordCheck(words).length) return { stage: "safety", problems: ["refused by the safety words check"], sub };
     const placed = placeSection(siteJson, section, { id: input.id, page: input.page, position: input.position });
     if (!placed.ok) return { stage: "content", problems: [placed.reason], sub, fallback: fb };

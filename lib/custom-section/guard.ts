@@ -1,4 +1,5 @@
 import { CUSTOM_ID } from "@/templates/site/src/sections/registry";
+import { checkCode, formatProblems } from "./checker";
 
 /**
  * Before a saved version is restored or published: its special sections' code must pass today's
@@ -15,12 +16,14 @@ export async function customCodeProblems(files: Record<string, string>, allowed:
   }
   if (ids.length === 0) return [];
   if (!allowed) return ["This site has a special section, and special sections are a pilot this account isn't part of."];
-  const { checkCustomSource, formatProblems } = await import("@/templates/site/scripts/custom-check");
-  return ids.flatMap((id) => {
-    if (!CUSTOM_ID.test(id)) return [`custom section "${id}": bad id`];
+  const out: string[] = [];
+  for (const id of ids) {
     const code = files[`src/custom/${id}.tsx`];
-    return code === undefined ? [`custom section "${id}": its code is missing`] : formatProblems(`src/custom/${id}.tsx`, checkCustomSource(code));
-  });
+    if (!CUSTOM_ID.test(id)) out.push(`custom section "${id}": bad id`);
+    else if (code === undefined) out.push(`custom section "${id}": its code is missing`);
+    else out.push(...formatProblems(`src/custom/${id}.tsx`, await checkCode(code)));
+  }
+  return out;
 }
 
 /**

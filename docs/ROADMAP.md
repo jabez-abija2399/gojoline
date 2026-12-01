@@ -195,6 +195,7 @@ Site layers: components → AI composition → custom code → export (`docs/ARC
   - The salon template's home page has a hydration mismatch (React #418) that predates this slice; find and fix it.
   - Time: up to 3 tries of model + sandbox build (about 25–65 s each) inside the builder's 300 s request; on Vercel a slow sandbox could hit it. Measure in the pilot; if needed run the tool as a background job.
   - Admin view of `scripts/custom-sections.mts` (Admin → Analytics) once the pilot has data.
+  - Customer sites (pre-existing, found in the performance review of this slice): Amharic pages show CLS 0.171 on slow 3G (over the 0.05 budget; most likely the Ethiopic font arriving late) and Lighthouse mobile LCP 2.2–2.7 s against the 2.0 s budget. Measure and fix in the template, not in special sections.
   - Owners change or remove a custom section only by asking the AI; staff see its code read-only in Admin → Sites (the code view shows every saved file).
 
 ## Later (postponed by the founder)

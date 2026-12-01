@@ -2,6 +2,8 @@
 
 ## 2026-12-01 · custom sections pilot (`evals/custom.eval.ts`) · claude-opus-5-5, effort medium
 
+**Cost of an edit with a special section, kept apart from ordinary edits:** the writer alone costs $0.036–0.135 per section (mean $0.059–0.074 over the runs below; a cold prompt cache or a second try is the high end), and the builder agent's own turns around it (deciding to call the tool, the reply) add about $0.03, like any edit. So **an edit that adds a special section costs about $0.07–0.18**, against the PRD's $0.03 per edit: two to six times an ordinary edit. During the pilot this is measured per try in `custom_section_attempts` (`scripts/custom-sections.mts`); before opening it to owners, charge such a request as a large one (or a separate price) so credits keep paying for it.
+
 The `write_custom_section` writer alone (no builder agent around it), real checks and a real template build (`npm run build` in a temp copy). Six requests no standard section fits: a café strength picker (en+am), a boutique size guide with a cm/inch toggle (en), a clinic checklist kept while browsing (am), a school fee calculator with a sibling discount (en+am), a trek itinerary to flip through (en), salon packages side by side (am).
 
 | Run | Passed | First try | Mean cost per section | Range | Mean seconds |
