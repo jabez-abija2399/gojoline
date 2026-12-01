@@ -44,6 +44,7 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
   const { prices } = await services().billing.settings();
   // The example address is built the way publishing builds real ones, and its name is reserved.
   // Fetched by the script-light home page's renderer (app/api/lite-home): add what its script needs.
+  // Anyone can send this header, so it must only ever add public data: never skip auth, limits or checks.
   const lite = (await headers()).get(LITE_RENDER_HEADER) === "1";
   const exampleAddress = (services().publish?.publisher.urlFor(EXAMPLE_SLUG) ?? `https://gojo-${EXAMPLE_SLUG}.vercel.app`).replace(/^https:\/\//, "");
   return (

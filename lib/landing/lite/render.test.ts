@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FRESH_MS, STALE_MS, clearLiteHomeCache, liteHome, selfOrigin, type HomeEntry } from "./render";
+import { FAILED_MS, FRESH_MS, STALE_MS, clearLiteHomeCache, liteHome, selfOrigin, type HomeEntry } from "./render";
 
 afterEach(clearLiteHomeCache);
 
@@ -26,6 +26,17 @@ describe("script-light home page cache", () => {
     expect(render).toHaveBeenCalledTimes(1);
     await liteHome("am", "light", 0, render);
     expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  it("after a failed render, answers at once for a while instead of trying again", async () => {
+    const broken = vi.fn(async (): Promise<HomeEntry> => {
+      throw new Error("down");
+    });
+    await expect(liteHome("en", "system", 0, broken)).rejects.toThrow("down");
+    await expect(liteHome("en", "system", FAILED_MS - 1, broken)).rejects.toThrow("moments ago");
+    expect(broken).toHaveBeenCalledTimes(1);
+    const fixed = vi.fn(async (): Promise<HomeEntry> => ({ mode: "lite", html: "ok", at: FAILED_MS }));
+    expect((await liteHome("en", "system", FAILED_MS, fixed)).html).toBe("ok");
   });
 
   it("reaches this server on its own port", () => {

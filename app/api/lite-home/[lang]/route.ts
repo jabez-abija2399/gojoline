@@ -8,6 +8,9 @@ import { NONCE_PLACEHOLDER } from "@/lib/landing/lite/strip";
 
 export const dynamic = "force-dynamic";
 
+/** The shape createNonce makes: 16 random bytes in base64. */
+const NONCE_FORMAT = /^[A-Za-z0-9+/]{22}==$/;
+
 /**
  * The script-light home page (lib/landing/lite). Reached through the proxy's rewrite of a
  * signed-out visitor's /en or /am, which also sets the nonce, the CSP and the page's cookies.
@@ -15,7 +18,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest, { params }: RouteContext<"/api/lite-home/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) return new Response("Not found", { status: 404 });
-  const nonce = request.headers.get("x-nonce") || createNonce();
+  // The proxy's nonce when it rewrote the request; anything else (a direct request carrying its own
+  // header) gets a fresh one, so a sent value never reaches the page or the CSP.
+  const sent = request.headers.get("x-nonce");
+  const nonce = sent && NONCE_FORMAT.test(sent) ? sent : createNonce();
   const saved = readCookie((n) => request.cookies.get(n)?.value, "theme");
   const theme = isTheme(saved) ? saved : "system";
   let entry;

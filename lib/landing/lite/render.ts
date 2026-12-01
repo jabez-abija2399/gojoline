@@ -16,6 +16,8 @@ export interface HomeEntry {
 /** Fresh for 5 minutes (prices and the showcase can change); a staler copy is served while a new one renders. */
 export const FRESH_MS = 5 * 60_000;
 export const STALE_MS = 60 * 60_000;
+/** After a failed render, visitors get the React page at once for this long instead of each waiting on another try. */
+export const FAILED_MS = 30_000;
 
 /**
  * This same server, reached from inside (`next start`, `next dev` and the Docker standalone
@@ -26,7 +28,7 @@ export function selfOrigin(env: Record<string, string | undefined> = process.env
 }
 
 async function fetchText(url: string, headers: Record<string, string>): Promise<string> {
-  const res = await fetch(url, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(url, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10_000) });
   if (res.status !== 200) throw new Error(`lite home: ${url} answered ${res.status}`);
   return res.text();
 }
@@ -53,14 +55,20 @@ export async function renderHome(lang: Locale, theme: Theme, origin = selfOrigin
 
 const cache = new Map<string, HomeEntry>();
 const pending = new Map<string, Promise<HomeEntry>>();
+const failedAt = new Map<string, number>();
 
-function refresh(key: string, render: () => Promise<HomeEntry>): Promise<HomeEntry> {
+function refresh(key: string, render: () => Promise<HomeEntry>, now: number): Promise<HomeEntry> {
   let p = pending.get(key);
   if (!p) {
     p = render()
       .then((entry) => {
         cache.set(key, entry);
+        failedAt.delete(key);
         return entry;
+      })
+      .catch((err: unknown) => {
+        failedAt.set(key, now);
+        throw err;
       })
       .finally(() => pending.delete(key));
     pending.set(key, p);
@@ -73,15 +81,19 @@ export async function liteHome(lang: Locale, theme: Theme, now = Date.now(), ren
   const key = `${lang}:${theme}`;
   const hit = cache.get(key);
   if (hit && now - hit.at < FRESH_MS) return hit;
+  const failed = failedAt.get(key);
+  const recentlyFailed = failed !== undefined && now - failed < FAILED_MS;
   if (hit && now - hit.at < STALE_MS) {
-    refresh(key, render).catch((err) => console.error("lite home: refresh failed", err));
+    if (!recentlyFailed) refresh(key, render, now).catch((err) => console.error("lite home: refresh failed", err));
     return hit;
   }
-  return refresh(key, render);
+  if (recentlyFailed) throw new Error("lite home: the last render failed moments ago");
+  return refresh(key, render, now);
 }
 
 /** Tests only. */
 export const clearLiteHomeCache = () => {
   cache.clear();
   pending.clear();
+  failedAt.clear();
 };
