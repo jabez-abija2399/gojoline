@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Built from lib/landing/lite/client by scripts/build-lite.mjs.
+    "public/landing/home.js",
     // Not app code: brand build scripts, the generated-site template (own lint), reports.
     "brand/**",
     "templates/**",

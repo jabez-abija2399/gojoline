@@ -21,7 +21,7 @@ export const STALE_MS = 60 * 60_000;
  * This same server, reached from inside (`next start`, `next dev` and the Docker standalone
  * server all set PORT). `LITE_HOME_ORIGIN` overrides it where the server listens elsewhere.
  */
-export function selfOrigin(env: NodeJS.ProcessEnv = process.env): string {
+export function selfOrigin(env: Record<string, string | undefined> = process.env): string {
   return env.LITE_HOME_ORIGIN || `http://127.0.0.1:${env.PORT || 3000}`;
 }
 

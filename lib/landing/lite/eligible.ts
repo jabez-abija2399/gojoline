@@ -19,7 +19,7 @@ export interface LiteRequest {
  * its prefix, so a stale or planted one just means the React page), any other query (`?full=1`,
  * `?source=app`), the React router's own requests, and the renderer's own fetch all get React.
  */
-export function liteHomeLocale(req: LiteRequest, env: NodeJS.ProcessEnv = process.env): Locale | null {
+export function liteHomeLocale(req: LiteRequest, env: Record<string, string | undefined> = process.env): Locale | null {
   if (env.LITE_HOME === "off") return null;
   if (req.method !== "GET") return null;
   const lang = /^\/(en|am)$/.exec(req.pathname)?.[1];

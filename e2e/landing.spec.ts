@@ -87,6 +87,8 @@ test.describe("landing page", () => {
 
   test("describe a business on the landing page, sign in, and the site builds itself", async ({ page }) => {
     await page.goto("/en");
+    // The script-light home page (no React): its script hands the description to the builder.
+    await expect(page.locator("html")).toHaveAttribute("data-lite", "");
     await page.getByRole("textbox", { name: "Describe your website" }).fill("Kaldi Books in Piassa");
     await page.getByRole("group", { name: "Site language" }).getByText("Both").click();
     await page.getByRole("button", { name: "Build my site" }).click();
@@ -297,4 +299,37 @@ test("the numbers band plays once when it scrolls in, and shows its numbers", as
   await expect(band).toHaveAttribute("data-inview", "true");
   await expect(page.locator("[aria-labelledby=\"proof-title\"] li").nth(1)).toContainText("30 of 30", { timeout: 4000 });
   await expectNoSeriousA11yIssues(page);
+});
+
+test("signed-out visitors get the home page without React's scripts; signed-in and ?full=1 get the React page", async ({ page }, info) => {
+  for (const lang of ["en", "am"] as const) {
+    const res = await page.goto(`/${lang}?utm_source=e2e`);
+    expect(res!.headers()["x-gojo-home"]).toBe("lite");
+    await expect(page.locator("html")).toHaveAttribute("data-lite", "");
+    // No Next.js or React code at all: only the page's one small script.
+    await expect(page.locator('script[src*="/_next/static/chunks"], link[href*="/_next/static/chunks"][href$=".js"]')).toHaveCount(0);
+    await expect(page.locator("script[src]")).toHaveCount(1);
+    await expect(page.locator("script[src]")).toHaveAttribute("src", /^\/landing\/home\.js\?v=[0-9a-f]{12}$/);
+    // The script runs under the page's strict CSP (its nonce).
+    const csp = res!.headers()["content-security-policy"]!;
+    const nonce = await page.locator("script[src]").evaluate((s: HTMLScriptElement) => s.nonce);
+    expect(csp).toContain(`'nonce-${nonce}'`);
+  }
+  // Phones: the menu closes with Escape and gives focus back.
+  if (info.project.name === "mobile") {
+    const menu = page.getByRole("banner").locator("details");
+    await menu.locator("summary").click();
+    await expect(menu).toHaveAttribute("open", "");
+    await page.keyboard.press("Escape");
+    await expect(menu).not.toHaveAttribute("open", "");
+    await expect(menu.locator("summary")).toBeFocused();
+  }
+  // ?full=1 keeps the React page (the way back if the light page ever misbehaves), and so does signing in.
+  await page.goto("/en?full=1");
+  await expect(page.locator("html")).not.toHaveAttribute("data-lite", "");
+  await expect(page.locator('script[src*="/_next/static/chunks"]').first()).toBeAttached();
+  await signIn(page);
+  await page.goto("/en");
+  await expect(page.locator("html")).not.toHaveAttribute("data-lite", "");
+  await expect(page.locator('script[src*="/_next/static/chunks"]').first()).toBeAttached();
 });
