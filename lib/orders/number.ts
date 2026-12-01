@@ -22,3 +22,8 @@ export function parseOrderNumber(raw: unknown): number | null {
   if (letter < 0 || n < 1) return null;
   return letter * PER_LETTER + n;
 }
+
+/** A stored number for display: never throws (a row past the range shows as "#<n>"). */
+export function orderLabel(seq: number): string {
+  return Number.isInteger(seq) && seq >= 1 && seq <= MAX_SEQ ? formatOrderNumber(seq) : `#${seq}`;
+}

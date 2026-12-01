@@ -3,6 +3,7 @@ import type { PublicSite } from "@/lib/cloud/types";
 import { parseOrderNumber, formatOrderNumber } from "@/lib/orders/number";
 import { OPEN, type OrderAction } from "@/lib/orders/status";
 import type { Order, OrderStore } from "@/lib/orders/types";
+import { ownerAct } from "@/lib/orders/owner";
 import type { ProjectStore } from "@/lib/projects/types";
 import type { RateLimiter } from "@/lib/rate-limit";
 import { escapeHtml, type TelegramClient } from "./client";
@@ -33,9 +34,15 @@ export function newOrderAlert(o: Order, site: string, lang: Lang): string {
   return [`<b>${fill(t.newOrder, { number: o.number, site: cut(site || "—", 60) })}</b>`, orderSummary(o, lang), "", fill(t.commands, { number: o.number })].join("\n");
 }
 
-export function claimAlert(o: Order, site: string, lang: Lang): string {
+/** A payment claim: the amount owed, the ID, and a warning when the same ID is already on other orders. */
+export function claimAlert(o: Order, site: string, lang: Lang, usedOn: string[] = []): string {
   const t = orderBotText[lang];
-  return [fill(t.claimed, { number: o.number, site: cut(site || "—", 60), method: t.methods[o.txMethod ?? "other"], ref: `<code>${cut(o.txRef ?? "", 40)}</code>` }), "", fill(t.commands, { number: o.number })].join("\n");
+  return [
+    fill(t.claimed, { number: o.number, site: cut(site || "—", 60), method: t.methods[o.txMethod ?? "other"], ref: `<code>${cut(o.txRef ?? "", 40)}</code>`, total: money(o, o.totalMinor, lang) }),
+    ...(usedOn.length ? ["", `<b>${fill(t.reused, { numbers: usedOn.slice(0, 5).join(", ") })}</b>`] : []),
+    "",
+    fill(usedOn.length ? t.commandsReused : t.commands, { number: o.number }),
+  ].join("\n");
 }
 
 /** Sends new orders and payment claims to the owner's linked chat (on plans with Telegram alerts). */
@@ -46,12 +53,12 @@ export class TelegramOrderNotifier {
     private projects: Pick<ProjectStore, "getProject">,
   ) {}
 
-  async notify(event: "placed" | "claimed", order: Order, site: PublicSite): Promise<void> {
+  async notify(event: "placed" | "claimed", order: Order, site: PublicSite, extra?: { usedOn: string[] }): Promise<void> {
     const link = await this.store.byUser(site.ownerId);
     if (!link) return;
     const project = await this.projects.getProject(site.ownerId, site.projectId);
     const name = project?.name ?? "";
-    await this.client.sendMessage(link.chatId, event === "placed" ? newOrderAlert(order, name, link.locale) : claimAlert(order, name, link.locale));
+    await this.client.sendMessage(link.chatId, event === "placed" ? newOrderAlert(order, name, link.locale) : claimAlert(order, name, link.locale, extra?.usedOn));
   }
 }
 
@@ -86,21 +93,32 @@ export async function orderCommand(
   const action = word ? ACTIONS[word] : undefined;
   if (word && !action) return t.bad;
 
-  // Where is it: the chosen site first, else the one other site that has this number.
+  // Where is it: the chosen site first, else (to look only) the one other site that has this number.
   const found = await deps.orders.findProjects(owner.userId, seq);
   const projectId = found.includes(sites.active.id) ? sites.active.id : found.length === 1 ? found[0]! : null;
   if (!projectId) return fill(found.length ? t.which : t.notFound, { number });
-  const site = sites.all.find((s) => s.id === projectId);
+  const siteName = cut(sites.all.find((s) => s.id === projectId)?.name || "—", 60);
 
   if (!action) {
     const got = await deps.orders.get(owner.userId, projectId, seq);
     if (!got) return fill(t.notFound, { number });
-    return [`<b>${number}</b> · ${t.status[got.order.status]} · ${cut(site?.name || "—", 60)}`, orderSummary(got.order, lang), "", fill(t.commands, { number })].join("\n");
+    const usedOn = got.order.txRef ? await deps.orders.refUsedOn(projectId, got.order.txRef, seq) : [];
+    return [
+      `<b>${number}</b> · ${t.status[got.order.status]} · ${siteName}`,
+      orderSummary(got.order, lang),
+      ...(usedOn.length ? ["", `<b>${fill(t.reused, { numbers: usedOn.slice(0, 5).join(", ") })}</b>`] : []),
+      "",
+      fill(t.commands, { number }),
+    ].join("\n");
   }
-  if (action === "cancel" && words[2]?.toLowerCase() !== "yes" && words[2] !== "አዎ") return fill(t.cancelAsk, { number });
+  // Changing an order only on the chosen site: a number typed for one site never moves another's.
+  if (projectId !== sites.active.id) return fill(t.otherSite, { number, site: siteName });
+  const yes = words[2]?.toLowerCase() === "yes" || words[2] === "አዎ";
+  if (action === "cancel" && !yes) return fill(t.cancelAsk, { number });
   if (!(await deps.limiter.hit(`orders:o:${owner.userId}`, 300, 3_600_000)).allowed) return botText[lang].tooMany;
-  const r = await deps.orders.act(owner.userId, projectId, seq, action);
-  if (r.ok) return fill(t.done[action as keyof typeof t.done], { number });
+  const r = await ownerAct(deps.orders, owner.userId, projectId, seq, action as "confirm" | "ready" | "deliver" | "cancel", yes);
+  if (r.ok) return fill(t.done[action as keyof typeof t.done], { number, site: siteName });
+  if (r.error === "ref_reused") return fill(t.reusedAsk, { number, numbers: r.usedOn.slice(0, 5).join(", ") });
   if (r.error === "not_found") return fill(t.notFound, { number });
-  return fill(t.wrongStatus, { number, status: r.status ? t.status[r.status] : "—" });
+  return fill(t.wrongStatus, { number, site: siteName, status: r.status ? t.status[r.status] : "—" });
 }

@@ -11,10 +11,10 @@ const words = {
 
 /**
  * The message the visitor sends: readable on a phone, with the total and how to get it. An order
- * already placed through the site carries its number and its order page (the customer keeps the
- * link in their own chat; the shop finds the order by its number).
+ * already placed through the site carries its number and the order page's address (the shop finds
+ * the order by its number); its lines must be the server's priced lines, never the browser's.
  */
-export function orderMessage(lines: OrderLine[], details: OrderDetails & { phone?: string }, siteName: string, lang: Lang, placed?: { number: string; trackUrl: string }): string {
+export function orderMessage(lines: OrderLine[], details: OrderDetails & { phone?: string }, siteName: string, lang: Lang, placed?: { number: string; pageUrl: string }): string {
   const w = words[lang];
   const out = [placed ? w.placed.replace("{name}", siteName).replace("{number}", placed.number) : w.hello.replace("{name}", siteName)];
   for (const l of lines) out.push(`• ${l.qty} × ${l.name} — ${formatPrice({ ...l.price, amountMinor: l.price.amountMinor * l.qty }, lang)}`);
@@ -26,7 +26,8 @@ export function orderMessage(lines: OrderLine[], details: OrderDetails & { phone
   if (details.name.trim()) out.push(`${w.from}: ${details.name.trim()}`);
   if (details.phone?.trim()) out.push(`${w.phone}: ${details.phone.trim()}`);
   if (details.note.trim()) out.push(`${w.note}: ${details.note.trim()}`);
-  if (placed) out.push(`${w.track}: ${placed.trackUrl}`);
+  // The order page without its secret: the chat is the shop's; the secret link stays with the customer.
+  if (placed) out.push(`${w.track}: ${placed.pageUrl}`);
   out.push(w.sent);
   return out.join("\n");
 }

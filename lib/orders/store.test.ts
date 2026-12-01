@@ -3,6 +3,7 @@ import { DbProjectStore } from "@/lib/projects/db-store";
 import { makeUser, testDb } from "@/test/db";
 import { DbOrderStore } from "./db-store";
 import { MemoryOrderStore } from "./memory-store";
+import { MAX_SEQ } from "./number";
 import { anonymiseOldOrders, ORDER_RETENTION_DAYS } from "./retention";
 import { newOrderToken } from "./token";
 import type { OrderStore, PlaceOrder } from "./types";
@@ -137,5 +138,56 @@ describe("order stores", () => {
       expect(await anonymiseOldOrders(store, Date.now()), name).toBe(0);
       expect((await store.claim(alice, old.seq, t.hash, "FT7654321", "cbe")).ok, name).toBe(false);
     }
+  }, 30_000);
+
+  it("take at most three claims per order, keep each ID in the history, and find one ID used twice", async () => {
+    for (const { name, store, alice, bob } of await stores()) {
+      const t1 = newOrderToken();
+      const t2 = newOrderToken();
+      const a = await store.place(input(alice, t1.hash));
+      const b = await store.place(input(alice, t2.hash));
+      await store.place(input(bob, newOrderToken().hash));
+      expect((await store.claim(alice, a.seq, t1.hash, "FT1111111", "cbe")).ok, name).toBe(true);
+      expect((await store.claim(alice, a.seq, t1.hash, "FT2222222", "cbe")).ok, name).toBe(true);
+      expect((await store.claim(alice, a.seq, t1.hash, "FT3333333", "cbe")).ok, name).toBe(true);
+      expect(await store.claim(alice, a.seq, t1.hash, "FT4444444", "cbe"), name).toEqual({ ok: false, error: "too_many_claims", status: "payment_claimed" });
+      const got = await store.get("alice", alice, a.seq);
+      expect(got!.order.txRef, name).toBe("FT3333333");
+      expect(got!.events.filter((e) => e.kind === "claim").map((e) => e.ref), name).toEqual(["FT1111111", "FT2222222", "FT3333333"]);
+      // The same ID on a second order of the site is found; another site's orders never count.
+      await store.claim(alice, b.seq, t2.hash, "FT3333333", "telebirr");
+      expect(await store.refUsedOn(alice, "FT3333333", b.seq), name).toEqual([a.number]);
+      expect(await store.refUsedOn(bob, "FT3333333", 99), name).toEqual([]);
+      expect(Object.fromEntries(await store.reusedRefs("alice", alice)), name).toEqual({ FT3333333: [a.number, b.number] });
+      expect((await store.reusedRefs("bob", alice)).size, name).toBe(0);
+      // Anonymising clears the IDs in the history too.
+      await anonymiseOldOrders(store, Date.now() + (ORDER_RETENTION_DAYS + 1) * DAY);
+      expect((await store.get("alice", alice, a.seq))!.events.some((e) => e.ref), name).toBe(false);
+    }
+  }, 60_000);
+
+  it("count orders refused by the limits per day, for the owner only", async () => {
+    for (const { name, store, alice } of await stores()) {
+      await store.noteBlocked(alice, "2026-12-01");
+      await store.noteBlocked(alice, "2026-12-01");
+      expect(await store.blockedOn("alice", alice, "2026-12-01"), name).toBe(2);
+      expect(await store.blockedOn("bob", alice, "2026-12-01"), name).toBe(0);
+      await store.noteBlocked(alice, "2026-12-02");
+      expect(await store.blockedOn("alice", alice, "2026-12-02"), name).toBe(1);
+      expect(await store.blockedOn("alice", alice, "2026-12-01"), name).toBe(0);
+      // A site's first order is still A-0001 after blocked ones were counted.
+      expect((await store.place(input(alice, newOrderToken().hash))).number, name).toBe("A-0001");
+    }
+  }, 30_000);
+});
+
+describe("number range", () => {
+  it("the database refuses an order past the last number", async () => {
+    const db = await testDb();
+    await makeUser(db, "alice");
+    const p = (await new DbProjectStore(db).createProject("alice", { name: "Selam", locale: "en" })).id;
+    const { sql } = await import("drizzle-orm");
+    await db.execute(sql`insert into order_counters (project_id, last) values (${p}, ${MAX_SEQ})`);
+    await expect(new DbOrderStore(db).place(input(p, newOrderToken().hash))).rejects.toThrow();
   }, 30_000);
 });

@@ -16,8 +16,19 @@ export function orderApi(): string | null {
 
 export type LineProblem = "unknown" | "sold_out" | "qty" | "currency";
 
+/** The order as the server priced it: what the site shows and sends once an order has a number. */
+export interface PlacedOrder {
+  number: string;
+  token: string;
+  /** The order page with its secret (#n=…&t=…): for the customer only. */
+  trackUrl: string;
+  /** The order page without the secret: safe to put in a chat message. */
+  pageUrl: string;
+  lines: OrderLine[];
+}
+
 export type PlaceResult =
-  | { ok: true; number: string; token: string; trackUrl: string }
+  | ({ ok: true } & PlacedOrder)
   /** Lines the server refused (by their place in the basket). */
   | { ok: false; kind: "lines"; problems: { index: number; reason: LineProblem }[] }
   /** A field to fix: name, phone, address. */
@@ -46,18 +57,32 @@ export async function placeOrder(lines: OrderLine[], details: OrderDetails & { p
       }),
       signal: AbortSignal.timeout(15_000),
     });
-    const body = (await res.json().catch(() => ({}))) as { number?: string; token?: string; trackUrl?: string; error?: string; field?: string; lines?: { index: number; reason: LineProblem }[] };
-    if (res.status === 201 && body.number && body.token && body.trackUrl) {
+    const body = (await res.json().catch(() => ({}))) as { number?: string; token?: string; trackUrl?: string; pageUrl?: string; currency?: unknown; error?: string; field?: string; lines?: unknown[] };
+    if (res.status === 201 && body.number && body.token && body.trackUrl && body.pageUrl) {
       remember(body.number, body.token);
-      return { ok: true, number: body.number, token: body.token, trackUrl: body.trackUrl };
+      return { ok: true, number: body.number, token: body.token, trackUrl: body.trackUrl, pageUrl: body.pageUrl, lines: pricedLines(body.lines, body.currency, lang) };
     }
-    if (res.status === 422 && body.error === "lines" && Array.isArray(body.lines)) return { ok: false, kind: "lines", problems: body.lines };
+    if (res.status === 422 && body.error === "lines" && Array.isArray(body.lines)) return { ok: false, kind: "lines", problems: body.lines as { index: number; reason: LineProblem }[] };
     if (res.status === 422 && body.error === "invalid" && typeof body.field === "string" && ["name", "phone", "address"].includes(body.field)) return { ok: false, kind: "field", field: body.field };
     if (res.status === 422 && body.error === "content") return { ok: false, kind: "field", field: "note" };
     return { ok: false, kind: "down" };
   } catch {
     return { ok: false, kind: "down" };
   }
+}
+
+/**
+ * The server's lines as basket lines (names in the page's language, prices from the server). Lines
+ * that don't look right are left out rather than shown with a made-up price.
+ */
+export function pricedLines(raw: unknown, currency: unknown, lang: Lang): OrderLine[] {
+  if (!Array.isArray(raw) || (currency !== "ETB" && currency !== "USD")) return [];
+  return raw.slice(0, 40).flatMap((l) => {
+    const { item, name, qty, unitMinor } = (l ?? {}) as { item?: unknown; name?: { en?: unknown; am?: unknown }; qty?: unknown; unitMinor?: unknown };
+    if (typeof item !== "string" || !Number.isInteger(qty) || !Number.isSafeInteger(unitMinor) || (qty as number) < 1 || (unitMinor as number) < 0) return [];
+    const label = [name?.[lang], name?.en, name?.am].find((v): v is string => typeof v === "string" && v !== "") ?? item;
+    return [{ key: item, item, name: label.slice(0, 200), qty: qty as number, price: { amountMinor: unitMinor as number, currency } }];
+  });
 }
 
 const RECENT = () => `gojo-orders:${BASE}`;
@@ -81,13 +106,17 @@ export function recentOrders(): { number: string; token: string }[] {
   }
 }
 
-/** The order the page should show: the link's #n=…&t=… (or ?n=…&t=…), else the latest from this browser. */
-export function orderFromLocation(loc: Pick<Location, "hash" | "search">): { number: string; token: string } | null {
-  for (const raw of [loc.hash.replace(/^#/, ""), loc.search.replace(/^\?/, "")]) {
-    const p = new URLSearchParams(raw);
-    const number = p.get("n")?.toUpperCase();
-    const token = p.get("t");
-    if (number && token && /^[A-Z]-\d{4}$/.test(number) && /^[\w-]{43}$/.test(token)) return { number, token };
+/**
+ * The order the page should show: the link's #n=…&t=… (the fragment never reaches a server), else
+ * the latest from this browser. A secret in the query (?t=) is not read: it would be in logs.
+ */
+export function orderFromLocation(loc: Pick<Location, "hash">): { number: string; token: string } | null {
+  const p = new URLSearchParams(loc.hash.replace(/^#/, ""));
+  const number = p.get("n")?.toUpperCase();
+  const token = p.get("t");
+  if (number && token && /^[A-Z]-\d{4}$/.test(number) && /^[\w-]{43}$/.test(token)) {
+    remember(number, token);
+    return { number, token };
   }
   return recentOrders()[0] ?? null;
 }
@@ -106,12 +135,13 @@ export interface TrackedOrder {
 
 export type TrackResult = { ok: true; order: TrackedOrder } | { ok: false; kind: "not_found" | "down" | "invalid" | "late" };
 
-/** The order's status (a plain GET: the site key in the query, so no preflight on slow phones). */
+/** The order's status. */
 export async function fetchOrder(number: string, token: string): Promise<TrackResult> {
   const api = orderApi();
   if (!api) return { ok: false, kind: "down" };
   try {
-    const res = await fetch(`${api}/${encodeURIComponent(number)}?t=${encodeURIComponent(token)}&key=${encodeURIComponent(publishMeta.siteKey!)}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    // The secret goes in a header, never the address (addresses end up in logs).
+    const res = await fetch(`${api}/${encodeURIComponent(number)}`, { headers: { "X-Site-Key": publishMeta.siteKey!, "X-Order-Token": token }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
     if (res.status === 404) return { ok: false, kind: "not_found" };
     if (!res.ok) return { ok: false, kind: "down" };
     return { ok: true, order: (await res.json()) as TrackedOrder };

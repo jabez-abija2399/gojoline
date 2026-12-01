@@ -1,4 +1,4 @@
-import { bigint, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -334,6 +334,10 @@ export const orders = pgTable(
     uniqueIndex("orders_project_seq_uq").on(t.projectId, t.seq),
     index("orders_project_created_idx").on(t.projectId, t.createdAt),
     index("orders_retention_idx").on(t.createdAt).where(sql`${t.anonymisedAt} is null`),
+    // One transfer claimed on two orders is flagged to the owner (lib/orders).
+    index("orders_project_tx_ref_idx").on(t.projectId, t.txRef).where(sql`${t.txRef} is not null`),
+    // "A-0001" … "Z-9999" (lib/orders/number.ts MAX_SEQ): a site can't run past the last number.
+    check("orders_seq_range", sql`${t.seq} between 1 and 239976`),
   ],
 );
 
@@ -343,9 +347,12 @@ export const orderCounters = pgTable("order_counters", {
     .primaryKey()
     .references(() => projects.id, { onDelete: "cascade" }),
   last: integer("last").notNull(),
+  /** Orders refused by the site's limits on `blocked_on` (an Addis day), shown to the owner as a signal. */
+  blockedOn: date("blocked_on"),
+  blocked: integer("blocked").notNull().default(0),
 });
 
-/** What happened to an order and who did it (audit trail; no personal data). */
+/** What happened to an order and who did it (audit trail; personal data only in a claim's `ref`). */
 export const orderEvents = pgTable(
   "order_events",
   {
@@ -357,6 +364,8 @@ export const orderEvents = pgTable(
     kind: text("kind").notNull(),
     fromStatus: text("from_status"),
     toStatus: text("to_status").notNull(),
+    /** A claim's transaction ID (so the owner sees changes); cleared with the order's personal fields. */
+    ref: text("ref"),
     createdAt: createdAt(),
   },
   (t) => [index("order_events_order_idx").on(t.orderId, t.createdAt)],

@@ -3,7 +3,7 @@ import { useSite } from "../lib/context";
 import { formatPrice, uiText } from "../lib/i18n";
 import { publishMeta } from "../lib/meta";
 import { formatTotals, type OrderDetails, type OrderMethod } from "../lib/order";
-import { orderApi, placeOrder, type LineProblem } from "../lib/order-api";
+import { orderApi, placeOrder, type LineProblem, type PlacedOrder } from "../lib/order-api";
 import { orderLinks, orderMessage } from "../lib/order-message";
 import { orderText } from "../lib/order-text";
 import type { Lang } from "../lib/types";
@@ -41,6 +41,8 @@ const words = {
     placedTitle: "Order placed",
     placedBody: "Keep this number. Pay and follow your order on its page.",
     openTrack: "Open my order page",
+    copyLink: "Copy my order link",
+    linkCopied: "Link copied. Keep it to follow your order.",
     alsoSend: "Send it to the shop's chat too, so they see it at once:",
     fallback: "We couldn't save your order online just now. Send it in the chat instead: the shop gets it there.",
     errName: "Please write your name.",
@@ -80,6 +82,8 @@ const words = {
     placedTitle: "ትዕዛዙ ገብቷል",
     placedBody: "ይህን ቁጥር ይያዙ። በትዕዛዝ ገጹ ይክፈሉ እና ይከታተሉ።",
     openTrack: "የትዕዛዝ ገጼን ክፈት",
+    copyLink: "የትዕዛዝ ሊንኬን ቅዳ",
+    linkCopied: "ሊንኩ ተቀድቷል። ትዕዛዝዎን ለመከታተል ይያዙት።",
     alsoSend: "ወዲያው እንዲያዩት ወደ ሱቁ ቻትም ይላኩ፦",
     fallback: "ትዕዛዝዎን አሁን በመስመር ላይ ማስቀመጥ አልተቻለም። በምትኩ በቻት ይላኩ፤ ሱቁ እዚያ ይደርሰዋል።",
     errName: "እባክዎ ስምዎን ይጻፉ።",
@@ -97,7 +101,8 @@ const say = (key: keyof (typeof words)["en"], lang: Lang) => words[lang][key];
 
 type Field = "name" | "phone" | "address" | "note";
 const PHONE = /^[+\d][\d\s\-()]{5,20}$/;
-type Placed = { number: string; trackUrl: string; message: string; links: { telegram?: string; whatsapp?: string } };
+/** A placed order: everything shown and sent comes from the server's answer, never the browser's basket. */
+type Placed = PlacedOrder & { message: string; links: { telegram?: string; whatsapp?: string } };
 
 /**
  * Change amounts, choose pickup or delivery, then place the order. With the order API (published
@@ -115,6 +120,7 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
   const [details, setDetails] = useState<OrderDetails & { phone: string }>({ method: "pickup", name: "", phone: "", address: "", note: "" });
   const [sent, setSent] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [phase, setPhase] = useState<"edit" | "placing" | "fallback">("edit");
   const [placed, setPlaced] = useState<Placed | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -190,9 +196,9 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
     setPhase("placing");
     const r = await placeOrder(lines, { ...details, method }, lang);
     if (r.ok) {
-      const done = { number: r.number, trackUrl: r.trackUrl };
-      const msg = orderMessage(lines, { ...details, method }, text(site.name), lang, done);
-      setPlaced({ ...done, message: msg, links: orderLinks(site.business, msg) });
+      // The message and the confirmation use the server's priced lines (a tampered basket changes nothing).
+      const msg = orderMessage(r.lines, { ...details, method }, text(site.name), lang, r);
+      setPlaced({ ...r, message: msg, links: orderLinks(site.business, msg) });
       setPhase("edit");
       store.dispatch({ type: "clear" }, `${say("placedTitle", lang)}: ${r.number}`);
       requestAnimationFrame(() => doneRef.current?.focus());
@@ -265,6 +271,7 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
     onClose();
     // A placed order's panel goes once the sheet is closed; the basket is empty for the next one.
     if (placed) setPlaced(null);
+    setLinkCopied(false);
   };
 
   return (
@@ -287,10 +294,42 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
                   {say("placedTitle", lang)}
                 </p>
                 <p className="order-number">{placed.number}</p>
+                {placed.lines.length > 0 && (
+                  <>
+                    <ul className="order-lines">
+                      {placed.lines.map((l) => (
+                        <li key={l.key}>
+                          <span className="tabular-nums text-muted">{l.qty} ×</span>
+                          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{l.name}</span>
+                          <span className="shrink-0 font-semibold tabular-nums">{formatPrice({ ...l.price, amountMinor: l.price.amountMinor * l.qty }, lang)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="order-total">
+                      <span>{say("total", lang)}</span>
+                      <span className="tabular-nums">{formatTotals(placed.lines, lang)}</span>
+                    </p>
+                  </>
+                )}
                 <p className="text-muted">{say("placedBody", lang)}</p>
                 <a href={placed.trackUrl} className="btn btn-primary">
                   {say("openTrack", lang)}
                 </a>
+                <button
+                  type="button"
+                  className="arrow-link justify-self-center"
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(placed.trackUrl).then(
+                      () => setLinkCopied(true),
+                      () => undefined,
+                    )
+                  }
+                >
+                  {say("copyLink", lang)}
+                </button>
+                <p role="status" className="text-sm text-muted">
+                  {linkCopied ? say("linkCopied", lang) : ""}
+                </p>
               </div>
               {(links.telegram || links.whatsapp) && <p className="text-muted">{say("alsoSend", lang)}</p>}
               {chatButtons(false)}

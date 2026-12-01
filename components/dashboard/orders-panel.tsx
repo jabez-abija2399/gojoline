@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronRight, Phone } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Phone } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 import { format } from "@/lib/i18n/format";
@@ -17,6 +17,7 @@ interface Event {
   at: string;
   actor: keyof T["actors"];
   kind: keyof T["kinds"];
+  ref: string | null;
 }
 
 const FILTERS: Filter[] = ["open", "waiting", "done", "cancelled", "all"];
@@ -32,19 +33,21 @@ const money = (o: Pick<OwnerOrderJson, "currency">, amountMinor: number, lang: L
  */
 export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; projectId: string }) {
   const [filter, setFilter] = useState<Filter>("open");
-  const [state, setState] = useState<{ orders: OwnerOrderJson[]; any: boolean } | null>(null);
+  const [state, setState] = useState<{ orders: OwnerOrderJson[]; any: boolean; blocked: number } | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<{ order: OwnerOrderJson; events: Event[] } | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
   const [asking, setAsking] = useState(false);
+  // An order whose transaction ID is also on another order: the owner ticks that one transfer pays both.
+  const [reusedOk, setReusedOk] = useState(false);
   const [note, setNote] = useState<{ text: string; alert?: boolean } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/projects/${projectId}/orders?status=${filter}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load"))))
-      .then((d: { orders: OwnerOrderJson[]; any: boolean }) => {
+      .then((d: { orders: OwnerOrderJson[]; any: boolean; blocked: number }) => {
         if (cancelled) return;
         setError(false);
         setState(d);
@@ -60,7 +63,10 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
       const r = await fetch(`/api/projects/${projectId}/orders/${encodeURIComponent(number)}`).catch(() => null);
       if (!r?.ok) return false;
       const d = (await r.json()) as { order: OwnerOrderJson; events: Event[] };
-      setOpen(d);
+      setOpen((was) => {
+        if (was?.order.number !== number) setReusedOk(false);
+        return d;
+      });
       setState((s) => (s ? { ...s, orders: s.orders.map((o) => (o.number === number ? d.order : o)) } : s));
       return true;
     },
@@ -72,12 +78,16 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
     const number = open.order.number;
     setBusy(action);
     setNote(null);
-    const res = await fetch(`/api/projects/${projectId}/orders/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => null);
+    const res = await fetch(`/api/projects/${projectId}/orders/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action === "confirm" && reusedOk ? { action, reusedOk: true } : { action }) }).catch(() => null);
     setBusy(null);
     setAsking(false);
     if (res?.ok) {
       await load(number);
       return setNote({ text: format(t.saved[action], { number }) });
+    }
+    if (res?.status === 409 && ((await res.clone().json().catch(() => ({}))) as { error?: string }).error === "ref_reused") {
+      await load(number);
+      return setNote({ text: t.reusedTick, alert: true });
     }
     // Moved on elsewhere (the bot, another tab): show where it is now.
     if (res?.status === 409 && (await load(number))) return setNote({ text: t.changed, alert: true });
@@ -117,6 +127,12 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
           </button>
         ))}
       </div>
+      {state.blocked > 0 && (
+        <p className="flex items-start gap-2 rounded-xl border border-warning p-3 text-sm">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {format(t.blocked, { n: state.blocked })}
+        </p>
+      )}
       <p role={note?.alert ? "alert" : "status"} className={note?.alert ? "text-danger" : "sr-only"}>{note?.text}</p>
       {state.orders.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line p-4">
@@ -138,6 +154,12 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
                     <span className="text-sm text-ink-muted [overflow-wrap:anywhere]">
                       {[count === 1 ? t.items1 : format(t.itemsN, { n: count }), x.name, when.format(new Date(x.createdAt))].filter(Boolean).join(" · ")}
                     </span>
+                    {x.usedOn.length > 0 && (
+                      <span className="flex items-center gap-1 text-sm font-semibold text-danger">
+                        <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+                        {format(t.reused, { numbers: x.usedOn.join(", ") })}
+                      </span>
+                    )}
                   </span>
                   <span className="shrink-0 font-semibold tabular-nums">{money(x, x.totalMinor, locale)}</span>
                   <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-muted rtl:rotate-180" />
@@ -176,12 +198,26 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
               {o.name && <Row label={t.name} value={o.name} />}
               {o.phone && <Row label={t.phone} value={o.phone} />}
               {o.note && <Row label={t.note} value={o.note} />}
-              <Row label={t.paidWith} value={o.txRef ? `${t.txMethods[o.txMethod ?? "other"]} · ${o.txRef}` : t.noClaim} strong={Boolean(o.txRef)} />
+              <Row label={t.paidWith} value={o.txRef ? format(t.claimRow, { method: t.txMethods[o.txMethod ?? "other"], ref: o.txRef, total: money(o, o.totalMinor, locale) }) : t.noClaim} strong={Boolean(o.txRef)} />
             </dl>
+            {o.usedOn.length > 0 && (
+              <div role="note" className="flex flex-col gap-2 rounded-xl border-2 border-danger p-3">
+                <p className="flex items-start gap-2 font-semibold">
+                  <AlertTriangle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-danger" />
+                  {format(t.reusedLong, { numbers: o.usedOn.join(", ") })}
+                </p>
+                {o.actions.includes("confirm") && (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                    <input type="checkbox" checked={reusedOk} onChange={(e) => setReusedOk(e.target.checked)} className="size-5 shrink-0" />
+                    <span>{format(t.reusedConfirm, { total: money(o, o.totalMinor, locale) })}</span>
+                  </label>
+                )}
+              </div>
+            )}
             {o.anonymised && <p className="text-sm text-ink-muted">{t.anonymised}</p>}
             <div className="flex flex-wrap gap-2">
               {o.actions.filter((a) => a !== "cancel").map((a, i) => (
-                <button key={a} type="button" onClick={() => void act(a)} aria-disabled={busy !== null || undefined} className={`${button} aria-disabled:opacity-60 ${i === 0 ? "bg-ink text-white hover:bg-ink-hover" : "border border-line bg-white text-ink hover:bg-sunken"}`}>
+                <button key={a} type="button" onClick={() => void (a === "confirm" && o.usedOn.length > 0 && !reusedOk ? setNote({ text: t.reusedTick, alert: true }) : act(a))} aria-disabled={busy !== null || (a === "confirm" && o.usedOn.length > 0 && !reusedOk) || undefined} className={`${button} aria-disabled:opacity-60 ${i === 0 ? "bg-ink text-white hover:bg-ink-hover" : "border border-line bg-white text-ink hover:bg-sunken"}`}>
                   {a === "confirm" && <Check aria-hidden="true" className="size-4" />}
                   {t.actions[a]}
                 </button>
@@ -205,7 +241,10 @@ export function OrdersPanel({ t, locale, projectId }: { t: T; locale: Locale; pr
                 {open.events.map((e, i) => (
                   <li key={i} className="flex flex-wrap gap-x-2">
                     <time dateTime={e.at} className="tabular-nums text-ink-muted">{when.format(new Date(e.at))}</time>
-                    <span>{t.actors[e.actor]}: {t.kinds[e.kind]}</span>
+                    <span>
+                      {t.actors[e.actor]}: {t.kinds[e.kind]}
+                      {e.ref && <span className="font-semibold"> ({e.ref})</span>}
+                    </span>
                   </li>
                 ))}
               </ol>

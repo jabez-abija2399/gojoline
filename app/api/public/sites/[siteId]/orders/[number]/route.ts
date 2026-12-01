@@ -7,13 +7,15 @@ import { clientIp } from "@/lib/server/request";
 import { services } from "@/lib/server/services";
 
 /**
- * Public Data API: the site's order page reads an order's status with its secret
- * (`?t=<secret>&key=<site key>`: a plain GET, so slow phones skip the preflight). Never the
- * customer's phone, address or note. Not cached anywhere: the status changes.
+ * Public Data API: the site's order page reads an order's status with its secret in the
+ * `X-Order-Token` header (never in the address, so it stays out of logs and error reports) and the
+ * site key in `X-Site-Key` (or `?key=`). Never the customer's phone, address or note. Not cached
+ * anywhere: the status changes.
  */
 type Ctx = RouteContext<"/api/public/sites/[siteId]/orders/[number]">;
 const ids = z.object({ siteId: z.uuid(), number: z.string().max(12) });
-const query = z.object({ t: z.string().max(64), key: z.string().max(64).optional() }).strict();
+// A secret in the query (`?t=`) is refused: it would be logged on the way.
+const query = z.object({ key: z.string().max(64).optional() }).strict();
 const noStore = { "Cache-Control": "no-store" };
 
 export async function OPTIONS(request: Request, ctx: Ctx) {
@@ -36,7 +38,7 @@ export async function GET(request: Request, ctx: Ctx) {
   // The site's status, key and addresses from the minute-long public cache (a refresh isn't a site query).
   const result = await trackOrder(
     { ...deps, site: async (id) => (await svc.publicSites.get(id))?.site ?? null },
-    { projectId: params.data.siteId, origin: request.headers.get("origin"), siteKey: q.data.key ?? request.headers.get("x-site-key"), ip, number: params.data.number, token: q.data.t },
+    { projectId: params.data.siteId, origin: request.headers.get("origin"), siteKey: q.data.key ?? request.headers.get("x-site-key"), ip, number: params.data.number, token: request.headers.get("x-order-token") },
   );
   return Response.json(result.body, { status: result.status, headers: { ...cors(result.allowOrigin, "GET"), ...noStore } });
 }

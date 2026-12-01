@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { RateLimiter } from "@/lib/rate-limit";
-import { ipBucket, sameKey, siteOrigins } from "@/lib/cloud/submit";
+import { sameKey, siteOrigins } from "@/lib/cloud/submit";
+import { addisDay } from "@/lib/dashboard/stats";
 import type { PublicSite } from "@/lib/cloud/types";
 import { keywordCheck } from "@/lib/safety/keywords";
 import { TRACK_PATH, trackFragment } from "@/templates/site/src/lib/order";
@@ -28,8 +29,10 @@ export interface PublicOrderDeps {
   /** Monthly answer allowance and Telegram alerts by the owner's plan (orders count as answers). */
   entitlements?: (userId: string) => Promise<{ answersPerMonth: number; telegramNotify: boolean }>;
   /** Tells the owner (Telegram) about a new order or a payment to check; never fails the request. */
-  notify?: (event: "placed" | "claimed", order: Order, site: PublicSite) => void;
+  notify?: (event: "placed" | "claimed", order: Order, site: PublicSite, extra?: { usedOn: string[] }) => void;
   limits?: { perIpPerMinute?: number; perIpPerDay?: number; perSitePerDay?: number };
+  /** The day (Addis Ababa) blocked orders are counted on; for tests. */
+  now?: () => number;
 }
 
 export interface PublicInput {
@@ -61,6 +64,16 @@ const placeBody = z.object({
 /** A transfer's transaction ID as banks and Telebirr print it ("FT24123ABC12", "CHG12AB3CD"). */
 export const TX_REF = /^[A-Za-z0-9][A-Za-z0-9-]{5,31}$/;
 const claimBody = z.object({ t: z.string().max(64), ref: z.string().trim().transform((s) => s.replace(/\s+/g, "")).pipe(z.string().regex(TX_REF)), method: z.enum(["telebirr", "cbe", "other"]) });
+
+/**
+ * The sender, for a site's limits: an IPv4 address, or an IPv6 /48 (one home or office network can
+ * hold many /64s, so a /64 bucket would let one sender look like many).
+ */
+export function senderBucket(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const parts = ip.split("::")[0]!.split(":");
+  return `${parts.slice(0, 3).join(":")}::/48`;
+}
 
 const deny = (status: number, error: string, allowOrigin: string | null = null, extra: Record<string, unknown> = {}): PublicResult => ({ status, body: { error, ...extra }, allowOrigin });
 
@@ -121,14 +134,21 @@ export async function placeOrder(deps: PublicOrderDeps, input: PublicInput & { b
   const elapsed = typeof body._ms === "number" ? body._ms : 0;
   if ((typeof body._hp === "string" && body._hp !== "") || elapsed < 1500) return { status: 202, body: { ok: true }, allowOrigin };
 
-  const ip = ipBucket(input.ip);
-  const [byIp, byIpDay, bySite, plan] = await Promise.all([
+  // Per sender first (cheap, and a flood from one network can't touch the site's own allowance).
+  const ip = senderBucket(input.ip);
+  const blocked = (error: string) => {
+    // The owner sees that orders were refused today (written at most 30 times a minute per site).
+    void deps.limiter
+      .hit(`order:blockednote:${site.siteId}`, 30, 60_000)
+      .then((r) => (r.allowed ? deps.store.noteBlocked(site.projectId, addisDay((deps.now ?? Date.now)())) : undefined))
+      .catch(() => undefined);
+    return deny(429, error, allowOrigin);
+  };
+  const [byIp, byIpDay] = await Promise.all([
     deps.limiter.hit(`order:ip:${site.siteId}:${ip}`, deps.limits?.perIpPerMinute ?? 5, 60_000),
     deps.limiter.hit(`order:ipday:${site.siteId}:${ip}`, deps.limits?.perIpPerDay ?? 30, 86_400_000),
-    deps.limiter.hit(`order:site:${site.siteId}`, deps.limits?.perSitePerDay ?? 300, 86_400_000),
-    deps.entitlements ? deps.entitlements(site.ownerId) : null,
   ]);
-  if (!byIp.allowed || !byIpDay.allowed || !bySite.allowed) return deny(429, "too_many", allowOrigin);
+  if (!byIp.allowed || !byIpDay.allowed) return blocked("too_many");
 
   const parsed = placeBody.safeParse(body);
   if (!parsed.success) return deny(422, "invalid", allowOrigin, { field: String(parsed.error.issues[0]?.path[0] ?? "") });
@@ -144,11 +164,15 @@ export async function placeOrder(deps: PublicOrderDeps, input: PublicInput & { b
   const priced = priceOrder(b.lines as { item: unknown; qty: unknown }[], live.items, new Set(await deps.soldOut(site.projectId)));
   if (!priced.ok) return priced.error === "lines" ? deny(422, "lines", allowOrigin, { lines: priced.problems }) : deny(422, priced.error, allowOrigin);
 
+  // The site's allowances count only orders that passed every check (refused tries spend nothing).
+  // Orders have their own counters, so a flood of orders can never switch off the contact forms.
+  const plan = deps.entitlements ? await deps.entitlements(site.ownerId) : null;
+  if (!(await deps.limiter.hit(`order:site:${site.siteId}`, deps.limits?.perSitePerDay ?? 300, 86_400_000)).allowed) return blocked("too_many");
   if (plan) {
-    // Orders count as answers: one sender can use at most a tenth of the site's month.
+    // One sender can use at most a tenth of the site's monthly orders.
     const perIpMonth = Math.max(5, Math.floor(plan.answersPerMonth / 10));
-    if (!(await deps.limiter.hit(`form:ipmonth:${site.siteId}:${ip}`, perIpMonth, 30 * 86_400_000)).allowed) return deny(429, "too_many", allowOrigin);
-    if (!(await deps.limiter.hit(`form:month:${site.siteId}`, plan.answersPerMonth, 30 * 86_400_000)).allowed) return deny(429, "plan_limit", allowOrigin);
+    if (!(await deps.limiter.hit(`order:ipmonth:${site.siteId}:${ip}`, perIpMonth, 30 * 86_400_000)).allowed) return blocked("too_many");
+    if (!(await deps.limiter.hit(`order:month:${site.siteId}`, plan.answersPerMonth, 30 * 86_400_000)).allowed) return blocked("plan_limit");
   }
 
   const { token, hash } = newOrderToken();
@@ -169,10 +193,13 @@ export async function placeOrder(deps: PublicOrderDeps, input: PublicInput & { b
     body: {
       number: order.number,
       token,
+      // The secret link (shown to the customer and kept in their browser) and the plain page (for chat messages).
       trackUrl: `${allowOrigin}${path}${trackFragment(order.number, token)}`,
+      pageUrl: `${allowOrigin}${path}`,
+      // What the order is, as the server priced it: the site shows and sends only this.
       currency: order.currency,
       totalMinor: order.totalMinor,
-      lines: order.lines.map((l) => ({ item: l.key, qty: l.qty, unitMinor: l.unitMinor })),
+      lines: order.lines.map((l) => ({ item: l.key, name: l.name, qty: l.qty, unitMinor: l.unitMinor })),
     },
     allowOrigin,
   };
@@ -183,7 +210,7 @@ export async function trackOrder(deps: PublicOrderDeps, input: PublicInput & { n
   if (!g.ok) return g.result;
   const seq = parseOrderNumber(input.number);
   const hash = tokenHashOf(input.token);
-  if (!(await deps.limiter.hit(`order:track:${g.site.siteId}:${ipBucket(input.ip)}`, 60, 60_000)).allowed) return deny(429, "too_many", g.allowOrigin);
+  if (!(await deps.limiter.hit(`order:track:${g.site.siteId}:${senderBucket(input.ip)}`, 60, 60_000)).allowed) return deny(429, "too_many", g.allowOrigin);
   // A wrong number and a wrong secret look the same.
   const order = seq && hash ? await deps.store.byToken(g.site.projectId, seq, hash) : null;
   if (!order) return deny(404, "not_found", g.allowOrigin);
@@ -194,16 +221,24 @@ export async function trackOrder(deps: PublicOrderDeps, input: PublicInput & { n
 export async function claimPayment(deps: PublicOrderDeps, input: PublicInput & { number: string; body: unknown }): Promise<PublicResult> {
   const g = await guard(deps, input, { write: false });
   if (!g.ok) return g.result;
-  if (!(await deps.limiter.hit(`order:claim:${g.site.siteId}:${ipBucket(input.ip)}`, 10, 60_000)).allowed) return deny(429, "too_many", g.allowOrigin);
+  if (!(await deps.limiter.hit(`order:claim:${g.site.siteId}:${senderBucket(input.ip)}`, 10, 60_000)).allowed) return deny(429, "too_many", g.allowOrigin);
   const parsed = claimBody.safeParse(input.body);
   if (!parsed.success) return deny(422, "invalid", g.allowOrigin, { field: String(parsed.error.issues[0]?.path[0] ?? "") });
   const seq = parseOrderNumber(input.number);
   const hash = tokenHashOf(parsed.data.t);
   if (!seq || !hash) return deny(404, "not_found", g.allowOrigin);
   const r = await deps.store.claim(g.site.projectId, seq, hash, parsed.data.ref, parsed.data.method);
-  if (!r.ok) return r.error === "not_found" ? deny(404, "not_found", g.allowOrigin) : deny(409, "wrong_status", g.allowOrigin, { status: r.status });
+  if (!r.ok) {
+    if (r.error === "not_found") return deny(404, "not_found", g.allowOrigin);
+    if (r.error === "too_many_claims") return deny(429, "too_many_claims", g.allowOrigin);
+    return deny(409, "wrong_status", g.allowOrigin, { status: r.status });
+  }
   const plan = deps.entitlements ? await deps.entitlements(g.site.ownerId).catch(() => null) : null;
-  if (plan?.telegramNotify === true) deps.notify?.("claimed", r.order, g.site);
+  // At most one alert per order every 10 minutes (corrections don't spam the owner); the dashboard has them all.
+  if (plan?.telegramNotify === true && (await deps.limiter.hit(`order:claimalert:${r.order.id}`, 1, 600_000)).allowed) {
+    const usedOn = await deps.store.refUsedOn(g.site.projectId, parsed.data.ref, r.order.seq);
+    deps.notify?.("claimed", r.order, g.site, { usedOn });
+  }
   const live = await deps.orderSite(g.site.ownerId, g.site.projectId);
   return { status: 200, body: publicOrder(r.order, live?.pay ?? []), allowOrigin: g.allowOrigin };
 }

@@ -24,9 +24,9 @@ export function publicOrderDeps(): PublicOrderDeps | null {
     entitlements: svc.entitlements,
     // After the answer: the customer never waits for Telegram.
     notify: notifier
-      ? (event, order, site) =>
+      ? (event, order, site, extra) =>
           after(() =>
-            notifier.notify(event, order, site).catch((e: unknown) => reportError("order alert failed", e, { projectId: site.projectId })),
+            notifier.notify(event, order, site, extra).catch((e: unknown) => reportError("order alert failed", e, { projectId: site.projectId })),
           )
       : undefined,
   };

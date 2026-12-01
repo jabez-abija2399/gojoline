@@ -86,10 +86,14 @@ test("orders: placed on the site, paid by transfer, confirmed by the owner, foll
     await sheet.getByRole("button", { name: "Place order" }).click();
     await expect(sheet.getByText("Order placed")).toBeVisible();
     await expect(sheet.getByText("A-0001", { exact: true })).toBeVisible();
-    // The shop's chat still gets it, with the number and the order page.
-    const telegram = await sheet.getByRole("link", { name: "Send order on Telegram" }).getAttribute("href");
-    expect(decodeURIComponent(telegram!)).toContain("I placed order A-0001 on your website");
-    expect(decodeURIComponent(telegram!)).toContain(`${origin}/track-order#n=A-0001&t=`);
+    // What the server priced, and a way to keep the secret link.
+    await expect(sheet.locator(".order-done .order-total")).toHaveText("Total50 Birr");
+    await expect(sheet.getByRole("button", { name: "Copy my order link" })).toBeVisible();
+    // The shop's chat still gets it, with the number and the order page, but never the secret link.
+    const telegram = decodeURIComponent((await sheet.getByRole("link", { name: "Send order on Telegram" }).getAttribute("href"))!);
+    expect(telegram).toContain("I placed order A-0001 on your website");
+    expect(telegram).toContain(`Order page: ${origin}/track-order\n`);
+    expect(telegram).not.toContain("#n=");
     await expectNoHorizontalScroll(customer);
     await sheet.getByRole("link", { name: "Open my order page" }).click();
 
@@ -106,8 +110,10 @@ test("orders: placed on the site, paid by transfer, confirmed by the owner, foll
     // The browser's total is never trusted: the server priced it from the published menu.
     const url = new URL(customer.url());
     const token = new URLSearchParams(url.hash.slice(1)).get("t")!;
-    const tracked = await page.request.get(`/api/public/sites/${projectId}/orders/A-0001?t=${token}&key=${encodeURIComponent(siteKey)}`, { headers: { Origin: origin } });
+    const tracked = await page.request.get(`/api/public/sites/${projectId}/orders/A-0001`, { headers: { Origin: origin, "X-Site-Key": siteKey, "X-Order-Token": token } });
     expect(await tracked.json()).toMatchObject({ status: "payment_claimed", totalMinor: 5000, currency: "ETB" });
+    // The secret is refused in the address (it would be logged on the way).
+    expect((await page.request.get(`/api/public/sites/${projectId}/orders/A-0001?t=${token}&key=${encodeURIComponent(siteKey)}`, { headers: { Origin: origin } })).status()).toBe(400);
     const forged = await page.request.post(`/api/public/sites/${projectId}/orders`, {
       headers: { Origin: origin, "X-Site-Key": siteKey, "X-Real-IP": `10.9.${info.parallelIndex}.1` },
       data: { lines: [{ item: "macchiato", qty: 1, price: 1 }], total: 1, method: "pickup", name: "Test", phone: "0911223344", _hp: "", _ms: 5000 },
@@ -120,7 +126,7 @@ test("orders: placed on the site, paid by transfer, confirmed by the owner, foll
     const orders = page.getByRole("region", { name: "Orders" });
     await orders.getByRole("button", { name: "Open order A-0001" }).click();
     const detail = page.getByRole("dialog", { name: "Order A-0001" });
-    await expect(detail.getByText("Telebirr · FT24123ABC12")).toBeVisible();
+    await expect(detail.getByText("Telebirr · FT24123ABC12 · for 50 Birr")).toBeVisible();
     await expect(detail.getByText("0911 22 33 44")).toBeVisible();
     await expectNoSeriousA11yIssues(page);
     await expectNoHorizontalScroll(page);

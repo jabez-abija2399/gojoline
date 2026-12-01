@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { formatOrderNumber } from "./number";
 import { nextStatus, NEEDS_OWNER, STAMP, type OrderAction, type OrderActor } from "./status";
-import type { ChangeResult, Order, OrderEvent, OrderStore, PayMethod, PlaceOrder } from "./types";
+import { MAX_CLAIMS, type ChangeResult, type Order, type OrderEvent, type OrderStore, type PayMethod, type PlaceOrder } from "./types";
 
 type Row = Order & { tokenHash: string; events: OrderEvent[] };
 
@@ -9,6 +9,7 @@ type Row = Order & { tokenHash: string; events: OrderEvent[] };
 export class MemoryOrderStore implements OrderStore {
   private rows: Row[] = [];
   private counters = new Map<string, number>();
+  private blocked = new Map<string, { day: string; n: number }>();
   constructor(private ownerOf: (projectId: string) => Promise<string | null>) {}
 
   private copy(r: Row): Order {
@@ -65,12 +66,13 @@ export class MemoryOrderStore implements OrderStore {
     return r && r.tokenHash === tokenHash ? this.copy(r) : null;
   }
 
-  private change(r: Row | undefined, action: OrderAction, actor: OrderActor, extra?: (r: Row) => void): ChangeResult {
+  private change(r: Row | undefined, action: OrderAction, actor: OrderActor, extra?: (r: Row) => void, ref?: string): ChangeResult {
     if (!r) return { ok: false, error: "not_found" };
     const next = nextStatus(r.status, action, actor);
     if (!next.ok) return next.error === "wrong_status" ? { ok: false, error: next.error, status: r.status } : { ok: false, error: next.error };
+    if (action === "claim" && r.events.filter((e) => e.kind === "claim").length >= MAX_CLAIMS) return { ok: false, error: "too_many_claims", status: r.status };
     const now = new Date();
-    r.events.push({ at: now, actor, kind: action, from: r.status, to: next.to });
+    r.events.push({ at: now, actor, kind: action, from: r.status, to: next.to, ...(ref ? { ref } : {}) });
     r.status = next.to;
     r[STAMP[next.to]] = now;
     extra?.(r);
@@ -83,7 +85,29 @@ export class MemoryOrderStore implements OrderStore {
     return this.change(r && r.tokenHash === tokenHash && !r.anonymisedAt ? r : undefined, "claim", "customer", (x) => {
       x.txRef = ref;
       x.txMethod = method;
-    });
+    }, ref);
+  }
+
+  async refUsedOn(projectId: string, ref: string, exceptSeq: number) {
+    return this.rows.filter((r) => r.projectId === projectId && r.seq !== exceptSeq && r.txRef === ref).map((r) => r.number);
+  }
+
+  async reusedRefs(ownerId: string, projectId: string) {
+    const out = new Map<string, string[]>();
+    if (!(await this.owns(ownerId, projectId))) return out;
+    for (const r of this.rows) if (r.projectId === projectId && r.txRef) out.set(r.txRef, [...(out.get(r.txRef) ?? []), r.number]);
+    for (const [k, v] of out) if (v.length < 2) out.delete(k);
+    return out;
+  }
+
+  async noteBlocked(projectId: string, day: string) {
+    const b = this.blocked.get(projectId);
+    this.blocked.set(projectId, b?.day === day ? { day, n: b.n + 1 } : { day, n: 1 });
+  }
+
+  async blockedOn(ownerId: string, projectId: string, day: string) {
+    const b = this.blocked.get(projectId);
+    return (await this.owns(ownerId, projectId)) && b?.day === day ? b.n : 0;
   }
 
   async list(ownerId: string, projectId: string, opts: { statuses?: readonly string[]; limit?: number } = {}) {
@@ -118,7 +142,10 @@ export class MemoryOrderStore implements OrderStore {
 
   async anonymise(before: Date, limit = 1000) {
     const due = this.rows.filter((r) => !r.anonymisedAt && r.createdAt < before).slice(0, limit);
-    for (const r of due) Object.assign(r, { name: null, phone: null, address: null, note: null, txRef: null, anonymisedAt: new Date() });
+    for (const r of due) {
+      Object.assign(r, { name: null, phone: null, address: null, note: null, txRef: null, anonymisedAt: new Date() });
+      for (const e of r.events) if (e.ref) e.ref = null;
+    }
     return due.length;
   }
 

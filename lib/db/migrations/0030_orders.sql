@@ -1,6 +1,8 @@
 CREATE TABLE "order_counters" (
 	"project_id" uuid PRIMARY KEY NOT NULL,
-	"last" integer NOT NULL
+	"last" integer NOT NULL,
+	"blocked_on" date,
+	"blocked" integer DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "order_events" (
@@ -10,6 +12,7 @@ CREATE TABLE "order_events" (
 	"kind" text NOT NULL,
 	"from_status" text,
 	"to_status" text NOT NULL,
+	"ref" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -38,7 +41,8 @@ CREATE TABLE "orders" (
 	"delivered_at" timestamp with time zone,
 	"cancelled_at" timestamp with time zone,
 	"anonymised_at" timestamp with time zone,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "orders_seq_range" CHECK ("orders"."seq" between 1 and 239976)
 );
 --> statement-breakpoint
 ALTER TABLE "order_counters" ADD CONSTRAINT "order_counters_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -47,4 +51,5 @@ ALTER TABLE "orders" ADD CONSTRAINT "orders_project_id_projects_id_fk" FOREIGN K
 CREATE INDEX "order_events_order_idx" ON "order_events" USING btree ("order_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "orders_project_seq_uq" ON "orders" USING btree ("project_id","seq");--> statement-breakpoint
 CREATE INDEX "orders_project_created_idx" ON "orders" USING btree ("project_id","created_at");--> statement-breakpoint
-CREATE INDEX "orders_retention_idx" ON "orders" USING btree ("created_at") WHERE "orders"."anonymised_at" is null;
+CREATE INDEX "orders_retention_idx" ON "orders" USING btree ("created_at") WHERE "orders"."anonymised_at" is null;--> statement-breakpoint
+CREATE INDEX "orders_project_tx_ref_idx" ON "orders" USING btree ("project_id","tx_ref") WHERE "orders"."tx_ref" is not null;

@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { siteCatalog } from "@/lib/availability/catalog";
-import { formatOrderNumber, MAX_SEQ, parseOrderNumber } from "./number";
+import { formatOrderNumber, MAX_SEQ, orderLabel, parseOrderNumber } from "./number";
 import { MAX_LINES, priceOrder } from "./pricing";
-import { maskRef, nextStep, publicOrder, TX_REF } from "./public";
+import { maskRef, nextStep, publicOrder, senderBucket, TX_REF } from "./public";
 import { orderSettings } from "./site";
 import { nextStatus, ORDER_ACTIONS, ORDER_STATUSES, ownerActions, TRANSITIONS, type OrderActor } from "./status";
 import { hashOrderToken, newOrderToken, tokenHashOf } from "./token";
@@ -70,6 +70,11 @@ describe("order numbers and tokens", () => {
     expect(parseOrderNumber(" A 42 ")).toBe(42);
     for (const bad of ["", "A-0000", "I-0001", "42", "A-12345", "AB-1", null, 42]) expect(parseOrderNumber(bad)).toBeNull();
     expect(() => formatOrderNumber(0)).toThrow();
+    // The database's check (migration 0030) matches the last number; a stored one out of range still shows.
+    expect(MAX_SEQ).toBe(239_976);
+    expect(formatOrderNumber(MAX_SEQ)).toBe("Z-9999");
+    expect(orderLabel(MAX_SEQ + 1)).toBe(`#${MAX_SEQ + 1}`);
+    expect(orderLabel(0)).toBe("#0");
   });
 
   it("store only a hash of an unguessable secret", () => {
@@ -202,5 +207,33 @@ describe("what a tracking link shows", () => {
   it("accepts transaction IDs as banks print them", () => {
     for (const ok of ["FT24123ABC12", "CHG12AB3CD", "8AB12CD34E", "TX-2026-001"]) expect(TX_REF.test(ok)).toBe(true);
     for (const bad of ["12345", "<script>", "FT 24", "-ABCDEFG", "a".repeat(40)]) expect(TX_REF.test(bad)).toBe(false);
+  });
+});
+
+describe("senders", () => {
+  it("are an IPv4 address or an IPv6 /48", () => {
+    expect(senderBucket("196.188.1.2")).toBe("196.188.1.2");
+    expect(senderBucket("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1::/48");
+    expect(senderBucket("2001:db8:1:ffff::9")).toBe("2001:db8:1::/48");
+  });
+});
+
+describe("the owner's confirm", () => {
+  it("needs a tick when the transaction ID is also on another order", async () => {
+    const { MemoryOrderStore } = await import("./memory-store");
+    const { ownerAct } = await import("./owner");
+    const store = new MemoryOrderStore(async () => "alice");
+    const place = async () => {
+      const t = newOrderToken();
+      const o = await store.place({ projectId: "p", tokenHash: t.hash, lines: [], currency: "ETB", totalMinor: 100, lang: "en", contact: { method: "pickup", name: "A", phone: "0911", address: null, note: null } });
+      await store.claim("p", o.seq, t.hash, "FT24123ABC12", "cbe");
+      return o;
+    };
+    const a = await place();
+    const b = await place();
+    expect(await ownerAct(store, "alice", "p", b.seq, "confirm")).toEqual({ ok: false, error: "ref_reused", usedOn: [a.number] });
+    expect((await ownerAct(store, "alice", "p", b.seq, "confirm", true)).ok).toBe(true);
+    // Other actions and a unique ID need no tick.
+    expect((await ownerAct(store, "alice", "p", a.seq, "cancel")).ok).toBe(true);
   });
 });

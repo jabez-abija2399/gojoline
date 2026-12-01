@@ -48,8 +48,11 @@ describe("placing an order", () => {
     const r = await place();
     expect(r.status).toBe(201);
     expect(r.allowOrigin).toBe(ORIGIN);
-    expect(r.body).toMatchObject({ number: "A-0001", currency: "ETB", totalMinor: 2 * macchiato, lines: [{ item: "macchiato", qty: 2, unitMinor: macchiato }] });
+    // The site shows and sends only the server's lines, names and total (never the basket's own).
+    expect(r.body).toMatchObject({ number: "A-0001", currency: "ETB", totalMinor: 2 * macchiato, lines: [{ item: "macchiato", name: { en: "Macchiato" }, qty: 2, unitMinor: macchiato }] });
     expect(String(r.body.trackUrl)).toBe(`${ORIGIN}/track-order#n=A-0001&t=${String(r.body.token)}`);
+    // The address for chat messages carries no secret.
+    expect(r.body.pageUrl).toBe(`${ORIGIN}/track-order`);
     expect(alerts.map((a) => a.event)).toEqual(["placed"]);
     const saved = (await store.list("alice", PROJECT))[0]!;
     expect(saved).toMatchObject({ totalMinor: 2 * macchiato, name: "Abebe", phone: "0911 22 33 44", method: "pickup", address: null });
@@ -109,6 +112,33 @@ describe("placing an order", () => {
     expect((await place({}, { ip: "10.0.0.2" })).status).toBe(201);
   });
 
+  it("counts an IPv6 network as one sender (/48)", async () => {
+    for (let i = 0; i < 5; i++) expect((await place({}, { ip: `2001:db8:1:${i}::1` })).status).toBe(201);
+    expect((await place({}, { ip: "2001:db8:1:99::1" })).body).toEqual({ error: "too_many" });
+    expect((await place({}, { ip: "2001:db8:2::1" })).status).toBe(201);
+  });
+
+  it("spends the site's allowance only on orders that pass every check, and never the contact forms'", async () => {
+    deps.limits = { perIpPerMinute: 100, perIpPerDay: 100, perSitePerDay: 2 };
+    // Refused tries (bad phone, unknown item) from many senders don't use up the site's day.
+    for (let i = 0; i < 10; i++) expect((await place({ phone: "x", lines: [{ item: "pizza", qty: 1 }] }, { ip: `10.1.0.${i}` })).status).toBe(422);
+    expect((await place({}, { ip: "10.2.0.1" })).status).toBe(201);
+    expect((await place({}, { ip: "10.2.0.2" })).status).toBe(201);
+    expect((await place({}, { ip: "10.2.0.3" })).body).toEqual({ error: "too_many" });
+    // Orders have their own monthly counter: the forms' one is untouched.
+    expect((await deps.limiter.hit(`form:month:${site.siteId}`, 1, 60_000)).allowed).toBe(true);
+  });
+
+  it("tells the owner how many orders the limits refused today", async () => {
+    let today = Date.parse("2026-12-01T09:00:00Z");
+    deps.now = () => today;
+    for (let i = 0; i < 7; i++) await place();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await store.blockedOn("alice", PROJECT, "2026-12-01")).toBe(2);
+    today += 86_400_000;
+    expect(await store.blockedOn("alice", PROJECT, "2026-12-02")).toBe(0);
+  });
+
   it("sends Telegram alerts only on a plan that has them", async () => {
     telegram = false;
     expect((await place()).status).toBe(201);
@@ -150,5 +180,20 @@ describe("following and paying an order", () => {
     expect((await track(number, token)).body).toMatchObject({ status: "confirmed", next: "preparing", pay: [] });
     // Too late to change the claim once confirmed.
     expect(await claim(number, { t: token, ref: "FT99999999", method: "cbe" })).toMatchObject({ status: 409, body: { error: "wrong_status", status: "confirmed" } });
+  });
+
+  it("takes three claims at most, alerts once per ten minutes, and names other orders with the same ID", async () => {
+    const a = await placed();
+    const b = await placed();
+    expect((await claim(a.number, { t: a.token, ref: "FT24123ABC12", method: "cbe" })).status).toBe(200);
+    expect((await claim(a.number, { t: a.token, ref: "FT24123ABC13", method: "cbe" })).status).toBe(200);
+    expect((await claim(a.number, { t: a.token, ref: "FT24123ABC14", method: "cbe" })).status).toBe(200);
+    expect((await claim(a.number, { t: a.token, ref: "FT24123ABC15", method: "cbe" })).body).toEqual({ error: "too_many_claims" });
+    // Corrections don't send a second alert within ten minutes.
+    expect(alerts.filter((x) => x.event === "claimed")).toHaveLength(1);
+    const used: string[][] = [];
+    deps.notify = (event, _o, _s, extra) => void (event === "claimed" && used.push(extra?.usedOn ?? []));
+    expect((await claim(b.number, { t: b.token, ref: "FT24123ABC14", method: "telebirr" })).status).toBe(200);
+    expect(used).toEqual([[a.number]]);
   });
 });

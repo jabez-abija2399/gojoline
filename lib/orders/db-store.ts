@@ -1,8 +1,8 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
-import { formatOrderNumber } from "./number";
+import { orderLabel } from "./number";
 import { isStatus, NEEDS_OWNER, TRANSITIONS, type OrderAction, type OrderActor, type OrderStatus } from "./status";
-import type { ChangeResult, Order, OrderEvent, OrderStore, PayMethod, PlaceOrder } from "./types";
+import { MAX_CLAIMS, type ChangeResult, type Order, type OrderEvent, type OrderStore, type PayMethod, type PlaceOrder } from "./types";
 
 /** Columns as the Order shape (raw statements return them under these names). */
 const COLUMNS = [
@@ -58,7 +58,7 @@ function toOrder(r: Record<string, unknown>): Order {
     id: String(r.id),
     projectId: String(r.projectId),
     seq,
-    number: formatOrderNumber(seq),
+    number: orderLabel(seq),
     status: isStatus(r.status) ? r.status : "placed",
     lines: Array.isArray(lines) ? lines : [],
     currency: String(r.currency),
@@ -123,7 +123,7 @@ export class DbOrderStore implements OrderStore {
    * One statement: the row is locked, its status checked against the action's allowed statuses,
    * changed and stamped, and the event written. Nothing changes when the status doesn't allow it.
    */
-  private async change(scope: SQL, action: OrderAction, actor: OrderActor, extra: SQL | null): Promise<ChangeResult> {
+  private async change(scope: SQL, action: OrderAction, actor: OrderActor, extra: SQL | null, ref: string | null = null): Promise<ChangeResult> {
     const t = TRANSITIONS[action];
     if (t.actor !== actor) return { ok: false, error: "not_allowed" };
     const stamp = sql.raw(STAMP_COLUMN[t.to]);
@@ -133,22 +133,24 @@ export class DbOrderStore implements OrderStore {
       ),
       u as (
         update orders set status = ${t.to}, ${stamp} = now(), updated_at = now()${extra ? sql`, ${extra}` : sql``}
-        from old where orders.id = old.id and old.status in (${inList(t.from)})
+        from old where orders.id = old.id and old.status in (${inList(t.from)})${action === "claim" ? sql` and (select count(*) from order_events c where c.order_id = old.id and c.kind = 'claim') < ${MAX_CLAIMS}` : sql``}
         returning old.status as "fromStatus", ${ORDER_COLS}
       ),
       e as (
-        insert into order_events (order_id, actor, kind, from_status, to_status) select id, ${actor}, ${action}, "fromStatus", ${t.to} from u
+        insert into order_events (order_id, actor, kind, from_status, to_status, ref) select id, ${actor}, ${action}, "fromStatus", ${t.to}, ${ref} from u
       )
       select * from u`);
     const row = rowsOf(result)[0];
     if (row) return { ok: true, order: toOrder(row) };
-    const now = rowsOf(await this.db.execute(sql`select status from orders where ${scope} limit 1`))[0];
+    const now = rowsOf(await this.db.execute(sql`select status, (select count(*) from order_events c where c.order_id = orders.id and c.kind = 'claim')::int as claims from orders where ${scope} limit 1`))[0];
     if (!now) return { ok: false, error: "not_found" };
-    return { ok: false, error: "wrong_status", status: isStatus(now.status) ? now.status : undefined };
+    const status = isStatus(now.status) ? now.status : undefined;
+    if (action === "claim" && status && t.from.includes(status) && Number(now.claims) >= MAX_CLAIMS) return { ok: false, error: "too_many_claims", status };
+    return { ok: false, error: "wrong_status", status };
   }
 
   async claim(projectId: string, seq: number, tokenHash: string, ref: string, method: PayMethod) {
-    return this.change(sql`project_id = ${projectId} and seq = ${seq} and token_hash = ${tokenHash} and anonymised_at is null`, "claim", "customer", sql`tx_ref = ${ref}, tx_method = ${method}`);
+    return this.change(sql`project_id = ${projectId} and seq = ${seq} and token_hash = ${tokenHash} and anonymised_at is null`, "claim", "customer", sql`tx_ref = ${ref}, tx_method = ${method}`, ref);
   }
 
   async list(ownerId: string, projectId: string, opts: { statuses?: readonly OrderStatus[]; limit?: number } = {}) {
@@ -162,10 +164,10 @@ export class DbOrderStore implements OrderStore {
     const r = rowsOf(await this.db.execute(sql`select ${COLS} from orders where ${this.owned(ownerId, projectId)} and seq = ${seq} limit 1`))[0];
     if (!r) return null;
     const order = toOrder(r);
-    const events = rowsOf(await this.db.execute(sql`select actor, kind, from_status as "from", to_status as "to", created_at as "at" from order_events where order_id = ${order.id} order by created_at, id limit 50`));
+    const events = rowsOf(await this.db.execute(sql`select actor, kind, from_status as "from", to_status as "to", ref, created_at as "at" from order_events where order_id = ${order.id} order by created_at, id limit 50`));
     return {
       order,
-      events: events.map((e): OrderEvent => ({ at: date(e.at)!, actor: e.actor as OrderActor, kind: e.kind as OrderEvent["kind"], from: isStatus(e.from) ? e.from : null, to: isStatus(e.to) ? e.to : order.status })),
+      events: events.map((e): OrderEvent => ({ at: date(e.at)!, actor: e.actor as OrderActor, kind: e.kind as OrderEvent["kind"], from: isStatus(e.from) ? e.from : null, to: isStatus(e.to) ? e.to : order.status, ref: str(e.ref) })),
     };
   }
 
@@ -183,12 +185,46 @@ export class DbOrderStore implements OrderStore {
     return Number(r?.n ?? 0);
   }
 
+  async refUsedOn(projectId: string, ref: string, exceptSeq: number) {
+    const rows = rowsOf(await this.db.execute(sql`select seq from orders where project_id = ${projectId} and tx_ref = ${ref} and seq <> ${exceptSeq} order by seq limit 10`));
+    return rows.map((r) => orderLabel(Number(r.seq)));
+  }
+
+  async reusedRefs(ownerId: string, projectId: string) {
+    const rows = rowsOf(
+      await this.db.execute(sql`
+        select tx_ref as ref, array_agg(seq order by seq) as seqs from orders
+        where ${this.owned(ownerId, projectId)} and tx_ref is not null
+        group by tx_ref having count(*) > 1 limit 200`),
+    );
+    const seqs = (v: unknown) => (Array.isArray(v) ? v : String(v ?? "").replace(/[{}]/g, "").split(",").filter(Boolean));
+    return new Map(rows.map((r) => [String(r.ref), seqs(r.seqs).map((n) => orderLabel(Number(n)))]));
+  }
+
+  async noteBlocked(projectId: string, day: string) {
+    // One statement; a site with no order yet gets its counter row at 0 (its first order is still 1).
+    await this.db.execute(sql`
+      insert into order_counters (project_id, last, blocked_on, blocked) values (${projectId}, 0, ${day}::date, 1)
+      on conflict (project_id) do update set blocked = case when order_counters.blocked_on = ${day}::date then order_counters.blocked + 1 else 1 end, blocked_on = ${day}::date`);
+  }
+
+  async blockedOn(ownerId: string, projectId: string, day: string) {
+    const r = rowsOf(await this.db.execute(sql`select blocked from order_counters where ${this.owned(ownerId, projectId)} and blocked_on = ${day}::date`))[0];
+    return Number(r?.blocked ?? 0);
+  }
+
   async anonymise(before: Date, limit = 1000) {
     const rows = rowsOf(
       await this.db.execute(sql`
-        update orders set customer_name = null, customer_phone = null, address = null, note = null, tx_ref = null, anonymised_at = now()
-        where id in (select id from orders where anonymised_at is null and created_at < ${before.toISOString()} order by created_at limit ${limit})
-        returning id`),
+        with a as (
+          update orders set customer_name = null, customer_phone = null, address = null, note = null, tx_ref = null, anonymised_at = now()
+          where id in (select id from orders where anonymised_at is null and created_at < ${before.toISOString()} order by created_at limit ${limit})
+          returning id
+        ),
+        e as (
+          update order_events set ref = null where ref is not null and order_id in (select id from a)
+        )
+        select id from a`),
     );
     return rows.length;
   }

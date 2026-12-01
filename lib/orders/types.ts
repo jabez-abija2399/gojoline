@@ -27,6 +27,8 @@ export interface OrderEvent {
   kind: "placed" | OrderAction;
   from: OrderStatus | null;
   to: OrderStatus;
+  /** A claim's transaction ID (null once the order is anonymised). */
+  ref?: string | null;
 }
 
 /** The owner's view: everything, personal fields included (null once anonymised). */
@@ -67,7 +69,10 @@ export interface PlaceOrder {
   contact: OrderContact;
 }
 
-export type ChangeResult = { ok: true; order: Order } | { ok: false; error: "not_found" | "not_allowed" | "wrong_status"; status?: OrderStatus };
+export type ChangeResult = { ok: true; order: Order } | { ok: false; error: "not_found" | "not_allowed" | "wrong_status" | "too_many_claims"; status?: OrderStatus };
+
+/** A customer may send (or correct) a transaction ID this many times per order. */
+export const MAX_CLAIMS = 3;
 
 /**
  * Orders per site. Owner calls are scoped by owner and project (through `projects.owner_id`);
@@ -88,6 +93,14 @@ export interface OrderStore {
   findProjects(ownerId: string, seq: number): Promise<string[]>;
   /** How many orders wait for the owner (new or payment to check). */
   waiting(ownerId: string, projectId: string): Promise<number>;
+  /** Other orders of the site whose claimed transaction ID is `ref` (their numbers): one transfer used twice. */
+  refUsedOn(projectId: string, ref: string, exceptSeq: number): Promise<string[]>;
+  /** Owner-scoped: every transaction ID claimed on more than one order of the site, with those orders' numbers. */
+  reusedRefs(ownerId: string, projectId: string): Promise<Map<string, string[]>>;
+  /** Counts an order refused by the site's limits on this Addis day (the owner's "blocked orders" signal). */
+  noteBlocked(projectId: string, day: string): Promise<void>;
+  /** Owner-scoped: orders refused by the limits on this Addis day. */
+  blockedOn(ownerId: string, projectId: string, day: string): Promise<number>;
   /** Clears personal fields of orders placed before `before`; returns how many. */
   anonymise(before: Date, limit?: number): Promise<number>;
 }

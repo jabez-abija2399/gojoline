@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import { Status } from "../src/components/OrderTrack";
 import { allPages, findBuiltPage } from "../src/lib/details";
 import { SiteProvider } from "../src/lib/context";
-import { withItemKeys } from "../src/lib/items";
+import { priceConflicts, withItemKeys } from "../src/lib/items";
 import { lineKey, TRACK_PATH, trackFragment, trackPage, type OrderLine } from "../src/lib/order";
 import { orderMessage } from "../src/lib/order-message";
 import type { TrackedOrder } from "../src/lib/order-api";
@@ -111,16 +111,31 @@ describe("the basket with the order API", () => {
     return import("../src/lib/order-api");
   }
 
-  it("sends item keys and amounts only (the server prices them), and reads the answer", async () => {
+  it("sends item keys and amounts only, and takes the lines, names and prices from the server's answer", async () => {
     const { placeOrder } = await api();
     const calls: { url: string; init: RequestInit }[] = [];
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+    // A tampered basket says 1 cent; the server priced the order at 50 Birr each.
+    const cheap: OrderLine = { ...line, price: { amountMinor: 1, currency: "ETB" } };
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       calls.push({ url, init });
-      return new Response(JSON.stringify({ number: "A-0001", token: "x".repeat(43), trackUrl: "https://selam.example/track-order#n=A-0001&t=x" }), { status: 201 });
+      const lines = [{ item: "macchiato", name: { en: "Macchiato", am: "ማኪያቶ" }, qty: 2, unitMinor: 5000 }];
+      return new Response(JSON.stringify({ number: "A-0001", token: "x".repeat(43), trackUrl: "https://selam.example/track-order#n=A-0001&t=x", pageUrl: "https://selam.example/track-order", currency: "ETB", totalMinor: 10000, lines }), { status: 201 });
     });
-    const r = await placeOrder([line], { method: "pickup", name: " Abebe ", phone: "0911223344", address: "ignored", note: "" }, "am");
-    expect(r).toEqual({ ok: true, number: "A-0001", token: "x".repeat(43), trackUrl: "https://selam.example/track-order#n=A-0001&t=x" });
+    const r = await placeOrder([cheap], { method: "pickup", name: " Abebe ", phone: "0911223344", address: "ignored", note: "" }, "am");
+    expect(r).toEqual({
+      ok: true,
+      number: "A-0001",
+      token: "x".repeat(43),
+      trackUrl: "https://selam.example/track-order#n=A-0001&t=x",
+      pageUrl: "https://selam.example/track-order",
+      lines: [{ key: "macchiato", item: "macchiato", name: "ማኪያቶ", qty: 2, price: { amountMinor: 5000, currency: "ETB" } }],
+    });
+    if (!r.ok) throw new Error("placed");
+    // The chat message is built from the server's lines: the shop never reads a tampered total.
+    const msg = orderMessage(r.lines, { method: "pickup", name: "Abebe", phone: "", address: "", note: "" }, "Selam", "en", r);
+    expect(msg).toContain("Total: 100 Birr");
+    expect(msg).not.toContain("0.01");
     expect(calls[0]!.url).toBe("https://api.example/api/public/sites/site-1/orders");
     const sent = JSON.parse(String(calls[0]!.init.body)) as Record<string, unknown>;
     expect(sent).toMatchObject({ lines: [{ item: "macchiato", qty: 2 }], method: "pickup", name: "Abebe", phone: "0911223344", lang: "am", _hp: "" });
@@ -147,17 +162,33 @@ describe("the basket with the order API", () => {
     const { orderFromLocation } = await api();
     const token = "a".repeat(43);
     vi.stubGlobal("localStorage", { getItem: () => JSON.stringify([{ number: "A-0007", token: "b".repeat(43) }, { number: "bad", token: "x" }]), setItem: () => undefined });
-    expect(orderFromLocation({ hash: `#n=a-0042&t=${token}`, search: "" })).toEqual({ number: "A-0042", token });
-    expect(orderFromLocation({ hash: "", search: `?n=A-0042&t=${token}` })).toEqual({ number: "A-0042", token });
-    expect(orderFromLocation({ hash: "#n=A-0042&t=short", search: "" })).toEqual({ number: "A-0007", token: "b".repeat(43) });
+    expect(orderFromLocation({ hash: `#n=a-0042&t=${token}` })).toEqual({ number: "A-0042", token });
+    expect(orderFromLocation({ hash: "#n=A-0042&t=short" })).toEqual({ number: "A-0007", token: "b".repeat(43) });
+    // A secret in the address's query would reach servers and their logs: never read from there.
+    expect(orderFromLocation({ hash: "", search: `?n=A-0042&t=${token}` } as Location)).toEqual({ number: "A-0007", token: "b".repeat(43) });
   });
 
-  it("puts the number and the order page in the chat message, in both languages", () => {
-    const placed = { number: "A-0001", trackUrl: "https://selam.example/track-order#n=A-0001&t=x" };
+  it("asks for an order's status with the secret in a header, never in the address", async () => {
+    const { fetchOrder } = await api();
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response("{}", { status: 404 });
+    });
+    const token = "a".repeat(43);
+    expect(await fetchOrder("A-0042", token)).toEqual({ ok: false, kind: "not_found" });
+    expect(calls[0]!.url).toBe("https://api.example/api/public/sites/site-1/orders/A-0042");
+    expect(calls[0]!.url).not.toContain(token);
+    expect(calls[0]!.init.headers).toEqual({ "X-Site-Key": "key-1", "X-Order-Token": token });
+  });
+
+  it("puts the number and the plain order page (no secret) in the chat message, in both languages", () => {
+    const placed = { number: "A-0001", pageUrl: "https://selam.example/track-order" };
     const en = orderMessage([line], { method: "pickup", name: "Abebe", phone: "0911223344", address: "", note: "" }, "Selam", "en", placed);
     expect(en.split("\n")[0]).toBe("Hello Selam! I placed order A-0001 on your website:");
     expect(en).toContain("Phone: 0911223344");
-    expect(en).toContain(`Order page: ${placed.trackUrl}`);
+    expect(en).toContain("Order page: https://selam.example/track-order\n");
+    expect(en).not.toContain("#n=");
     const am = orderMessage([line], { method: "pickup", name: "", address: "", note: "" }, "ሰላም", "am", placed);
     expect(am.split("\n")[0]).toBe("ሰላም ሰላም! በድረ-ገጽዎ ትዕዛዝ A-0001 አስገብቻለሁ፦");
     expect(am).toContain("የትዕዛዝ ገጽ: ");
@@ -201,5 +232,18 @@ describe("the basket sheet", () => {
     expect(en).not.toContain("Place order");
     expect(en).toContain("https://t.me/selam_coffee?text=");
     expect(en).toContain("Send order on Telegram");
+  });
+});
+
+describe("one price per item", () => {
+  it("finds an item shown at two prices (orders charge one), and none in the presets", () => {
+    const site = structuredClone(cafe);
+    expect(priceConflicts(site)).toEqual([]);
+    const card = site.pages.flatMap((p) => p.sections).find((s) => s.type === "cards" && s.items.some((i) => i.key === "macchiato"));
+    if (card?.type !== "cards") throw new Error("no favourites card");
+    const item = card.items.find((i) => i.key === "macchiato")!;
+    item.price = { amountMinor: 1, currency: "ETB" };
+    expect(priceConflicts(site)).toEqual([{ key: "macchiato", prices: expect.arrayContaining([{ amountMinor: 1, currency: "ETB" }]) }]);
+    expect(priceConflicts(site)[0]!.prices).toHaveLength(2);
   });
 });
