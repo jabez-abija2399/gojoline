@@ -56,3 +56,5 @@ export const id = z
   .refine((v) => !["root", "main", "site-data"].includes(v), "This id is used by the page itself; choose another")
   .optional();
 export const icon = z.enum(["coffee", "utensils", "bed", "stethoscope", "school", "shopping-bag", "church", "calendar", "heart", "home", "map", "scissors", "car", "star", "phone", "check", "wifi", "clock", "users", "shield", "leaf", "award", "globe", "briefcase", "camera", "music", "book", "sparkles", "truck", "key", "building", "sun", "plane", "moon", "droplet", "mail", "message", "baby", "palette", "wrench", "chart", "graduation", "pill", "flask", "mountain", "tree", "gift", "ruler", "bath", "pin", "laptop", "handshake", "mic", "flower", "dumbbell", "bus"]);
+/** A menu item's or card's own stable name (types.ts MenuItem.id, CardItem.id). */
+export const itemId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "id: lowercase words joined by hyphens").max(40);

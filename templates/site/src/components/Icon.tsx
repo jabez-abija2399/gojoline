@@ -72,7 +72,8 @@ export function Icon({ name, className = "size-6" }: { name: IconName; className
       strokeLinejoin="round"
       className={className}
     >
-      {paths[name].map((d) => (
+      {/* Builds keep only the icons a site draws (scripts/only-used-styles.ts). */}
+      {(paths[name] ?? []).map((d) => (
         <path key={d} d={d} />
       ))}
     </svg>

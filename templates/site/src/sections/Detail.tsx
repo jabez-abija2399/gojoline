@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Picture } from "../components/Picture";
 import { Lightbox } from "../components/Lightbox";
 import { AddToOrder } from "../components/Order";
+import { SoldOutLabel, soldOutMark, useSoldOut } from "../lib/availability";
 import { useSite } from "../lib/context";
 import { cardAnchor, hasDetailBar, photoTransition, type DetailContext } from "../lib/details";
 import { formatPrice } from "../lib/i18n";
@@ -39,6 +40,7 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
   const { text, href, lang, site } = useSite();
   const { item, parent, next, prev } = ctx;
   const ordering = orderingOn(site);
+  const soldOut = useSoldOut(item.key);
   const detail = item.detail!;
   const words = WORDS[lang];
   const intro = detail.intro ?? item.description;
@@ -77,12 +79,13 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
               {(item.price || action) && (
                 <div className="mt-2 flex flex-wrap items-center gap-4">
                   {item.price && (
-                    <p className="flex flex-wrap items-baseline gap-x-2">
+                    <p className="sold-out-large flex flex-wrap items-baseline gap-x-2" {...soldOutMark(soldOut)}>
                       <span className="font-heading text-3xl font-bold">{formatPrice(item.price, lang)}</span>
                       {item.priceNote && <span className="small-label">{text(item.priceNote)}</span>}
+                      <SoldOutLabel soldOut={soldOut} lang={lang} price={formatPrice(item.price, lang)} />
                     </p>
                   )}
-                  {item.price && <AddToOrder name={item.title} price={item.price} at={ctx.at} />}
+                  {item.price && <AddToOrder name={item.title} price={item.price} item={item.key} at={ctx.at} />}
                   {action && (
                     <a href={href(action.href)} className={`btn ${outside ? "btn-outline" : "btn-primary"}`} {...(outside ? { target: "_blank", rel: "noopener" } : {})}>
                       {text(action.label)}
@@ -212,16 +215,17 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
         <div className="detail-bar sticky-actions">
           {item.price ? (
             <>
-              <p className="flex min-w-0 flex-1 flex-col leading-tight">
+              <p className="flex min-w-0 flex-1 flex-col leading-tight" {...soldOutMark(soldOut)}>
                 <span className="whitespace-nowrap font-heading text-lg font-bold">{formatPrice(item.price, lang)}</span>
                 {item.priceNote && <span className="truncate text-xs text-muted">{text(item.priceNote)}</span>}
+                <SoldOutLabel soldOut={soldOut} lang={lang} price={formatPrice(item.price, lang)} />
               </p>
               {action && !outside ? (
                 <a href={href(action.href)} className="btn btn-primary detail-bar-action">
                   {text(action.label)}
                 </a>
               ) : (
-                <AddToOrder name={item.title} price={item.price} at={ctx.at} />
+                <AddToOrder name={item.title} price={item.price} item={item.key} at={ctx.at} />
               )}
             </>
           ) : (

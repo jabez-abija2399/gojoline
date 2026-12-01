@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { RateLimiter } from "@/lib/rate-limit";
-import { checkSubmission } from "./forms";
+import { soldOutLines } from "@/lib/availability/public";
+import { checkSubmission, ORDER_FORM } from "./forms";
 import type { CloudStore, PublicSite, SubmissionNotifier } from "./types";
 
 export interface SubmitDeps {
@@ -11,6 +12,10 @@ export interface SubmitDeps {
   limits?: { perIpPerMinute?: number; perSitePerDay?: number };
   /** Monthly answer allowance and Telegram notifications by the owner's plan. */
   entitlements?: (userId: string) => Promise<{ answersPerMonth: number; telegramNotify: boolean }>;
+  /** Item keys the owner has marked sold out (basket orders with one are flagged). */
+  soldOut?: (projectId: string) => Promise<string[]>;
+  /** The live site's item names by key, for the flag the owner reads. */
+  itemNames?: (ownerId: string, projectId: string) => Promise<Map<string, Partial<Record<"en" | "am", string>>>>;
 }
 
 export interface SubmitInput {
@@ -87,7 +92,10 @@ export async function handleSubmission(deps: SubmitDeps, input: SubmitInput): Pr
 
   const form = await deps.cloud.getForm(site.siteId, input.formKey);
   if (!form) return deny(404, "form_not_found", allowOrigin);
-  const checked = checkSubmission(form, body.answers);
+  const order = form.id === ORDER_FORM.id;
+  // The sold-out note is written here only, never taken from the visitor.
+  const answers = order && body.answers && typeof body.answers === "object" ? { ...(body.answers as Record<string, unknown>), sold_out: undefined } : body.answers;
+  const checked = checkSubmission(form, answers);
   if (!checked.ok) return { status: 422, body: { error: "invalid", field: checked.field }, allowOrigin };
   if (plan) {
     // One sender can use at most a tenth of the site's monthly answers, so nobody can
@@ -98,7 +106,21 @@ export async function handleSubmission(deps: SubmitDeps, input: SubmitInput): Pr
     if (!(await deps.limiter.hit(`form:month:${site.siteId}`, plan.answersPerMonth, 30 * 86_400_000)).allowed) return deny(429, "plan_limit", allowOrigin);
   }
 
+  // A basket order with an item the owner has since marked sold out is kept (the chat message
+  // has gone already) and flagged, so the owner sees it before confirming. Orders v2 will refuse.
+  // Only looked up when the order names items (sites published before keys send none).
+  const named = Array.isArray(body.keys) && body.keys.some((k) => typeof k === "string" && k !== "");
+  const flagged = order && named && deps.soldOut ? soldOutLines(body.keys, await deps.soldOut(site.projectId)) : [];
   const lang = body.lang === "am" || body.lang === "en" ? body.lang : null;
+  if (flagged.length) {
+    // The owner sees their own item names (from the live site), never the visitor's words.
+    const names = deps.itemNames ? await deps.itemNames(site.ownerId, site.projectId) : new Map<string, Partial<Record<"en" | "am", string>>>();
+    const said = (key: string) => {
+      const n = names.get(key);
+      return (lang && n?.[lang]) || n?.en || n?.am || key;
+    };
+    checked.data.sold_out = [...new Set(flagged.map((f) => f.key))].map(said).join("\n").slice(0, 2000);
+  }
   const submission = await deps.cloud.addSubmission({
     siteId: site.siteId,
     projectId: site.projectId,
@@ -111,5 +133,5 @@ export async function handleSubmission(deps: SubmitDeps, input: SubmitInput): Pr
   // Telegram alerts only on a plan that includes them (Free: the answer waits in Messages). A
   // linked Free owner keeps the link, so alerts resume after an upgrade without relinking.
   if (plan?.telegramNotify === true) await deps.notifier?.notify(submission, form).catch((e: unknown) => console.error("notify failed", e instanceof Error ? e.message : "unknown"));
-  return { status: 201, body: { ok: true }, allowOrigin };
+  return { status: 201, body: flagged.length ? { ok: true, soldOut: flagged.map((f) => f.key) } : { ok: true }, allowOrigin };
 }
