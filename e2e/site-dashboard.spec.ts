@@ -197,6 +197,49 @@ test("business info: saved without AI and served by the public Data API", async 
   await expect(page.getByLabel("Phone number")).toHaveValue("0911 22 33 44");
 });
 
+test("sold out: one switch per item, shown by the public Data API at once, back in stock, in Amharic too", async ({ page }, info) => {
+  const projectId = await publishedSite(page, info, "sold");
+  const { siteKey, origin } = await siteCredentials(page, projectId);
+  const infoApi = async () => (await page.request.get(`/api/public/sites/${projectId}/info?key=${encodeURIComponent(siteKey)}`, { headers: { Origin: origin } })).json();
+  expect((await infoApi()).soldOut).toBeUndefined();
+
+  await page.goto(`/en/dashboard/${projectId}?tab=info`);
+  const panel = page.getByRole("region", { name: "Sold out today" });
+  await expect(panel.getByText("Everything is available")).toBeVisible();
+  const macchiato = panel.getByRole("switch", { name: "Macchiato: sold out" });
+  await expect(macchiato).not.toBeChecked();
+  await expectNoSeriousA11yIssues(page);
+  await expectNoHorizontalScroll(page);
+
+  await panel.getByText("Macchiato", { exact: true }).click();
+  await expect(macchiato).toBeChecked();
+  await expect(panel.getByText("Macchiato is marked sold out. Your site shows it within a minute.")).toBeVisible();
+  await expect(panel.getByText("1 sold out")).toBeVisible();
+  // The live site's answer has it at once (the server's copy was dropped): only the key.
+  expect((await infoApi()).soldOut).toEqual(["macchiato"]);
+  // Kept after a reload; keyboard works too.
+  await page.reload();
+  await expect(macchiato).toBeChecked();
+  await macchiato.focus();
+  await page.keyboard.press("Space");
+  await expect(macchiato).not.toBeChecked();
+  await expect(panel.getByText("Macchiato is available again.")).toBeVisible();
+  await expect.poll(async () => (await infoApi()).soldOut).toBeUndefined();
+
+  // Items the live site doesn't have, bad keys and other owners' sites are refused.
+  expect((await page.request.put(`/api/projects/${projectId}/availability`, { data: { key: "pizza", soldOut: true }, headers: { origin: String(info.project.use.baseURL) } })).status()).toBe(404);
+  expect((await page.request.put(`/api/projects/${projectId}/availability`, { data: { key: "Bad Key!", soldOut: true }, headers: { origin: String(info.project.use.baseURL) } })).status()).toBe(400);
+
+  // Amharic, on a phone-width screen.
+  await page.goto(`/am/dashboard/${projectId}?tab=info`);
+  const am = page.getByRole("region", { name: "ዛሬ ያለቁ" });
+  await am.getByText("ማኪያቶ", { exact: true }).click();
+  await expect(am.getByRole("switch", { name: "ማኪያቶ፦ አልቋል" })).toBeChecked();
+  await expect(am.getByText("1 አልቀዋል")).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  expect((await infoApi()).soldOut).toEqual(["macchiato"]);
+});
+
 test("settings: take the site offline and put it back, and restore an earlier version", async ({ page }, info) => {
   const projectId = await publishedSite(page, info, "rest");
   // A second version to go back from.
