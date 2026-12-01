@@ -9,10 +9,11 @@ const TEXT = {
     saved2: /Saved as version 2/,
     open: "Add a section",
     faq: "Questions and answers",
-    added: "I added “Questions and answers” to the home page.",
+    added: /^I added “Questions and answers” to the “Home” page, after “[^”]+”\./,
     ask: "Tell me your 3 most common questions",
     after: /^After “(Questions people ask|ብዙ ጊዜ የሚጠየቁ ጥያቄዎች)”$/,
-    where: "Where",
+    where: "Where on the page",
+    already: "Already on this page",
     undo: "Undo this change",
     restored: "Brought back version 1",
     chat: "Chat",
@@ -24,10 +25,11 @@ const TEXT = {
     saved2: /ስሪት 2/,
     open: "ክፍል ይጨምሩ",
     faq: "ጥያቄና መልስ",
-    added: "«ጥያቄና መልስ»ን ወደ ዋናው ገጽ ጨምሬያለሁ።",
+    added: /^«ጥያቄና መልስ»ን ወደ «[^»]+» ገጽ፣ ከ«[^»]+» በኋላ ጨምሬያለሁ።/,
     ask: "በብዛት የሚጠየቁትን 3 ጥያቄዎችና መልሶቻቸውን ይንገሩኝ",
     after: /^ከ«(ብዙ ጊዜ የሚጠየቁ ጥያቄዎች|Questions people ask)» በኋላ$/,
-    where: "የት",
+    where: "በገጹ ላይ የት",
+    already: "በዚህ ገጽ ላይ አለ",
     undo: "ይህን ለውጥ ይመልሱ",
     restored: "ስሪት 1 ተመልሷል",
     chat: "ውይይት",
@@ -60,21 +62,26 @@ for (const lang of ["en", "am"] as const) {
     const where = dialog.getByLabel(t.where);
     const hasFaq = () => where.locator("option").filter({ hasText: t.after });
 
-    // Escape closes it, and it opens again.
+    // Escape closes it and hands focus back to its button; it opens again.
     await opener.click();
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
     await opener.click();
     await expect(dialog.getByRole("button", { name: new RegExp(`^${t.faq} `) })).toBeVisible();
     await expect(hasFaq()).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: new RegExp(`^${t.faq} `) })).not.toContainText(t.already);
     await expectNoHorizontalScroll(page);
     await expectNoSeriousA11yIssues(page);
 
     await dialog.getByRole("button", { name: new RegExp(`^${t.faq} `) }).click();
     await expect(dialog).toBeHidden();
-    // Phones go straight to the site with its new section.
-    if (phone) await expect(page.getByRole("tab", { name: t.preview })).toHaveAttribute("aria-selected", "true");
+    // Phones go straight to the site with its new section, keyboard focus on the Preview tab; computers back to the message box.
+    if (phone) {
+      await expect(page.getByRole("tab", { name: t.preview })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab", { name: t.preview })).toBeFocused();
+    } else await expect(page.getByRole("textbox", { name: /Your message|መልዕክትዎ/ })).toBeFocused();
     await toChat();
     await expect(page.getByText(t.added).first()).toBeVisible();
     await expect(page.getByText(t.ask).first()).toBeVisible();
@@ -85,6 +92,7 @@ for (const lang of ["en", "am"] as const) {
     // The site now has the section: the gallery lists it on the home page (the e2e preview is a blank stand-in).
     await opener.click();
     await expect(hasFaq()).toHaveCount(1);
+    await expect(dialog.getByRole("button", { name: new RegExp(`^${t.faq} `) })).toContainText(t.already);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 

@@ -69,9 +69,13 @@ function say(c: StarterContext, en: string, am: string): Text {
   return out;
 }
 
-/** A plain string (not per language) in the site's first language. */
-function first(c: StarterContext, en: string, am: string): string {
-  return c.languages[0] === "am" ? am : en;
+/**
+ * A placeholder for a plain string (not per language), readable on every language's pages:
+ * "[your account number / የሂሳብ ቁጥርዎ]" on a bilingual site.
+ */
+function either(c: StarterContext, en: string, am: string): string {
+  const words = c.languages.map((l) => (l === "am" ? am : en));
+  return `[${words.join(" / ")}]`;
 }
 
 // Shared by the form entry and lib/cloud/forms.ts (re-exported from lib/schema.ts).
@@ -181,7 +185,7 @@ export const sectionRegistry = {
           purpose: { en: "Where you are; opens the maps app", am: "ያሉበትን ቦታ ያሳያል፤ የካርታ መተግበሪያውን ይከፍታል" },
           category: "contact",
           // With an address the map shows it; without one, the place is still to be given.
-          starter: (c) => ({ type: "map", heading: say(c, "Find us", "እኛን ለማግኘት"), ...(c.hasAddress ? {} : { query: first(c, "[your area and city]", "[አካባቢዎና ከተማዎ]") }) }),
+          starter: (c) => ({ type: "map", heading: say(c, "Find us", "እኛን ለማግኘት"), ...(c.hasAddress ? {} : { query: either(c, "your area and city", "አካባቢዎና ከተማዎ") }) }),
         },
       ],
     },
@@ -204,8 +208,8 @@ export const sectionRegistry = {
             type: "pay",
             heading: say(c, "How to pay", "እንዴት እንደሚከፍሉ"),
             methods: [
-              { kind: "telebirr", account: first(c, "[your Telebirr number]", "[የቴሌብር ቁጥርዎ]"), holder: say(c, "[name on the account]", "[የሂሳቡ ባለቤት ስም]") },
-              { kind: "cbe", account: first(c, "[your account number]", "[የሂሳብ ቁጥርዎ]"), holder: say(c, "[name on the account]", "[የሂሳቡ ባለቤት ስም]") },
+              { kind: "telebirr", account: either(c, "Telebirr number", "የቴሌብር ቁጥርዎ"), holder: say(c, "[name on the account]", "[የሂሳቡ ባለቤት ስም]") },
+              { kind: "cbe", account: either(c, "account number", "የሂሳብ ቁጥርዎ"), holder: say(c, "[name on the account]", "[የሂሳቡ ባለቤት ስም]") },
             ],
           }),
         },
@@ -305,6 +309,7 @@ export const sectionRegistry = {
           category: "contact",
           starter: (c) => ({
             type: "cta",
+            id: "cta",
             heading: say(c, "[what should visitors do next?]", "[ጎብኚዎች ቀጥሎ ምን ያድርጉ?]"),
             body: say(c, "[one line on why they should]", "[ለምን እንደሚገባቸው በአንድ መስመር]"),
             primaryAction: { label: say(c, "Contact us", "ያግኙን"), href: "#contact" },
@@ -345,10 +350,10 @@ export const sectionRegistry = {
             id: "plans",
             layout: "pricing",
             heading: say(c, "Plans and prices", "ጥቅሎችና ዋጋዎች"),
-            items: [0, 1, 2].map((i) => ({
+            items: [0, 1, 2].map(() => ({
               title: say(c, "[plan name]", "[የጥቅሉ ስም]"),
-              subtitle: say(c, "[its price and what it is for]", "[ዋጋውና ለምን እንደሆነ]"),
-              ...(i === 1 ? { badge: say(c, "Most chosen", "በብዛት የሚመረጥ") } : {}),
+              // The price field takes a real amount; until the owner gives one, it is written here.
+              subtitle: say(c, "[price]", "[ዋጋ]"),
               meta: [say(c, "[what is included]", "[የሚካተተው]"), say(c, "[something else included]", "[ሌላ የሚካተት]")],
               action: { label: say(c, "Ask about this plan", "ስለዚህ ጥቅል ይጠይቁ"), href: "#contact" },
             })),
@@ -370,7 +375,8 @@ export const sectionRegistry = {
           name: { en: "Numbers", am: "ቁጥሮች" },
           purpose: { en: "2 to 4 big numbers: years, customers, rooms", am: "ከ2 እስከ 4 ትላልቅ ቁጥሮች፦ ዓመታት፣ ደንበኞች፣ ክፍሎች" },
           category: "trust",
-          starter: (c) => ({ type: "stats", items: [0, 1, 2].map(() => ({ value: say(c, "[number]", "[ቁጥር]"), label: say(c, "[what it counts]", "[የሚቆጥረው]") })) }),
+          // Four, so the band fills its rows on phones (two by two) and on computers.
+          starter: (c) => ({ type: "stats", id: "stats", items: [0, 1, 2, 3].map(() => ({ value: say(c, "[number]", "[ቁጥር]"), label: say(c, "[what it counts]", "[የሚቆጥረው]") })) }),
         },
       ],
     },

@@ -53,7 +53,10 @@ describe("adding a block", () => {
     expect(suggestedPosition([s("hero"), s("contact")], "faq")).toBe(1);
     expect(suggestedPosition([s("about"), s("contact")], "faq")).toBe(1);
     expect(suggestedPosition([s("contact")], "faq")).toBe(0);
-    expect(suggestedPosition([s("hero"), s("cta")], "contact")).toBe(2);
+    // Contact and map go last, but above a closing call to action.
+    expect(suggestedPosition([s("hero"), s("cta")], "contact")).toBe(1);
+    expect(suggestedPosition([s("hero"), s("contact"), s("cta"), s("cta")], "map")).toBe(2);
+    expect(suggestedPosition([s("hero"), s("contact")], "map")).toBe(2);
   });
 
   it("keeps everything else as written, and goes where the owner chose", () => {
@@ -102,6 +105,8 @@ describe("adding a block", () => {
   it("the gallery lists the blocks and each page's sections", () => {
     const c = blockCatalogue(starter)!;
     expect(c.blocks.map((b) => b.id)).toEqual(BLOCK_IDS);
+    expect(c.blocks.find((b) => b.id === "team")!.type).toBe("cards");
+    expect(c.blocks.find((b) => b.id === "faq")!.type).toBe("faq");
     expect(c.pages.map((p) => p.path)).toEqual(["/", "/menu"]);
     expect(c.pages[0]!.sections[0]).toEqual({ type: "hero", label: expect.objectContaining({ en: expect.any(String) }) });
     expect(blockCatalogue("nope")).toBeNull();

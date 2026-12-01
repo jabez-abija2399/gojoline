@@ -67,6 +67,8 @@ function Account({ account }: { account: string }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-site bg-primary-soft px-3 py-2">
       <span className="font-heading text-xl font-bold tabular-nums tracking-wide [overflow-wrap:anywhere]">{account}</span>
+      {/* A "[your account number]" still to be filled has nothing to copy. */}
+      {!/^\[.*\]$/.test(account) && (
       <button
         type="button"
         className="arrow-link min-h-11 text-sm"
@@ -82,6 +84,7 @@ function Account({ account }: { account: string }) {
       >
         <span aria-live="polite">{copied ? uiText("copiedNumber", lang) : uiText("copyNumber", lang)}</span>
       </button>
+      )}
     </div>
   );
 }

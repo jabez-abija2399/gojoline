@@ -1,6 +1,6 @@
 import { siteSchema } from "@/templates/site/src/lib/schema";
 import type { Section, Text } from "@/templates/site/src/lib/types";
-import { BLOCKS, findBlock, sectionAnchor, sectionRegistry, type Block, type Words } from "@/templates/site/src/sections/registry";
+import { BLOCKS, SECTION_TYPES, findBlock, sectionAnchor, sectionRegistry, type Block, type Words } from "@/templates/site/src/sections/registry";
 
 /** The blocks an owner can add in one tap (templates/site/src/sections/registry.ts). */
 export const BLOCK_IDS = BLOCKS.map((b) => b.id) as [string, ...string[]];
@@ -8,11 +8,12 @@ export const MAX_SECTIONS = 30;
 
 /** Sections that close a page: a new block goes above them. */
 const CLOSING = new Set<Section["type"]>(["contact", "cta", "map", "form"]);
-/** Blocks that are themselves a page's close: they go at the end. */
+/** Blocks that are themselves a page's close: they go at the end (above a closing call to action). */
 const GOES_LAST = new Set(["contact", "map"]);
 
 export type BlockCatalogue = {
-  blocks: { id: string; category: Block["category"]; name: Words; purpose: Words }[];
+  /** `type`: the section type it adds (the gallery marks blocks already on the chosen page). */
+  blocks: { id: string; type: Section["type"]; category: Block["category"]; name: Words; purpose: Words }[];
   pages: { path: string; title: Text; nav?: Text; sections: { type: Section["type"]; label: Text }[] }[];
 };
 
@@ -27,6 +28,11 @@ function parse(siteJson: string): SiteLike | null {
   }
 }
 
+/** The section type a block adds. */
+export function blockType(id: string): Section["type"] {
+  return SECTION_TYPES.find((t) => sectionRegistry[t].meta.blocks.some((b) => b.id === id))!;
+}
+
 /** What the "Add a section" gallery shows: the blocks, and each page with the sections already on it. */
 export function blockCatalogue(siteJson: string): BlockCatalogue | null {
   const site = parse(siteJson);
@@ -36,15 +42,18 @@ export function blockCatalogue(siteJson: string): BlockCatalogue | null {
     return h ?? sectionRegistry[s.type].meta.name;
   };
   return {
-    blocks: BLOCKS.map((b) => ({ id: b.id, category: b.category, name: b.name, purpose: b.purpose })),
+    blocks: BLOCKS.map((b) => ({ id: b.id, type: blockType(b.id), category: b.category, name: b.name, purpose: b.purpose })),
     pages: site.pages.map((p) => ({ path: p.path, title: p.title, ...(p.nav ? { nav: p.nav } : {}), sections: p.sections.map((s) => ({ type: s.type, label: label(s) })) })),
   };
 }
 
 /** Where a block goes when the owner doesn't say: above the page's closing sections (contact, call to action, map, form), below a top banner. */
 export function suggestedPosition(sections: Section[], blockId: string): number {
-  if (GOES_LAST.has(blockId)) return sections.length;
   let at = sections.length;
+  if (GOES_LAST.has(blockId)) {
+    while (at > 0 && sections[at - 1]!.type === "cta") at--;
+    return at;
+  }
   while (at > 0 && CLOSING.has(sections[at - 1]!.type)) at--;
   return Math.max(at, sections[0]?.type === "hero" ? 1 : 0);
 }

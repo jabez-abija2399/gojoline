@@ -11,7 +11,7 @@ import type { BlockCatalogue } from "@/lib/template/blocks";
 type T = Messages["builder"];
 type Category = BlockCatalogue["blocks"][number]["category"];
 type Words = { en?: string; am?: string };
-export type BlockAdded = { name: string; page: string; ask: string };
+export type BlockAdded = { name: string; page: string; after: string; ask: string };
 
 const CATEGORIES: Category[] = ["info", "trust", "showcase", "sell", "contact"];
 const ICONS: Record<string, LucideIcon> = {
@@ -99,13 +99,20 @@ export function BlocksDialog({ t, locale, projectId, open, onClose, onAdded }: {
       setError({ block: block.id, text });
       return;
     }
-    const data = (await res.json()) as { versions: unknown; version: { number: number } };
-    const pageName = page === "/" ? t.blocksAddedHome : format(t.blocksAddedPage, { page: pageLabel(current) });
-    onAdded(data, { name: pick(block.name, locale), page: pageName, ask: t.blocksAsk[block.id] ?? "" });
-    onClose();
+    const data = (await res.json()) as { versions: unknown; version: { number: number }; position: number };
+    // The same page name as in the picker, and the section it now follows.
+    const before = current.sections[data.position - 1];
+    onAdded(data, {
+      name: pick(block.name, locale),
+      page: format(t.blocksAddedPage, { page: pageLabel(current) }),
+      after: before ? format(t.blocksAddedAfter, { section: pick(before.label, locale) }) : "",
+      ask: t.blocksAsk[block.id] ?? "",
+    });
+    // Closed here and now: focus goes back to the button that opened it, then the parent moves it on (the close event tells the parent).
+    ref.current?.close();
   }
 
-  const select = "min-h-11 w-full rounded-lg border border-line bg-white px-3 text-base text-ink lg:min-h-9 lg:text-sm";
+  const select = "min-h-11 w-full rounded-lg border border-line bg-white px-3 text-base text-ink disabled:cursor-not-allowed disabled:opacity-60 lg:min-h-9 lg:text-sm";
 
   return (
     <dialog
@@ -122,19 +129,17 @@ export function BlocksDialog({ t, locale, projectId, open, onClose, onAdded }: {
       className="m-auto max-h-[92dvh] w-[min(96vw,44rem)] overflow-y-auto rounded-2xl border border-line bg-white p-0 text-ink shadow-2xl backdrop:bg-scrim open:animate-[pop-in_0.2s_ease-out]"
     >
       <div className="flex flex-col gap-4 p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <h2 id={`${uid}-title`} className="text-lg font-semibold">
-              {t.blocksTitle}
-            </h2>
-            <p id={`${uid}-intro`} className="text-sm text-ink-muted">
-              {t.blocksIntro}
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id={`${uid}-title`} className="text-lg font-semibold">
+            {t.blocksTitle}
+          </h2>
           <button type="button" onClick={close} aria-disabled={busy ? true : undefined} aria-label={t.close} className="flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-sunken hover:text-ink aria-disabled:opacity-50 lg:size-9">
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
+        <p id={`${uid}-intro`} className="-mt-2 text-base text-ink-muted">
+          {t.blocksIntro}
+        </p>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
@@ -200,6 +205,8 @@ export function BlocksDialog({ t, locale, projectId, open, onClose, onAdded }: {
                   <ul className="grid gap-2.5 sm:grid-cols-2">
                     {blocks.map((block) => {
                       const Icon = ICONS[block.id] ?? LayoutPanelTop;
+                      // Still allowed (a second FAQ, more cards), but the owner sees it is there.
+                      const already = current?.sections.some((x) => x.type === block.type);
                       return (
                         <li key={block.id} className="flex flex-col gap-1.5">
                           <button
@@ -216,9 +223,10 @@ export function BlocksDialog({ t, locale, projectId, open, onClose, onAdded }: {
                               <span className="text-base font-medium leading-snug">
                                 {pick(block.name, locale)}
                               </span>
-                              <span className="text-sm text-ink-muted">
+                              <span className="text-base text-ink-muted">
                                 {pick(block.purpose, locale)}
                               </span>
+                              {already && <span className="mt-1 w-fit rounded-full bg-sunken px-2 py-0.5 text-sm font-semibold text-ink">{t.blocksAlready}</span>}
                             </span>
                           </button>
                           {error?.block === block.id && (

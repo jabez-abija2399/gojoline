@@ -102,4 +102,6 @@ if (container.firstElementChild && data) {
   // since every published page is prerendered with its own content.
   // Cards' own pages are built from the whole site here, as the published build does.
   void Promise.all([import("./site"), import("./lib/details")]).then(([{ site }, { findBuiltPage }]) => start(site, false, findBuiltPage));
+  // Words still to be filled ("[your question]") are marked in the preview, never on a published site.
+  void import("./lib/placeholder-marks").then((m) => m.markPlaceholders());
 }

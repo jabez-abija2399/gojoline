@@ -233,6 +233,15 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
             {t.nextLabel}
           </p>
           <ul aria-labelledby="chat-next" className="chips-scroll flex gap-2 overflow-x-auto px-4 py-1.5">
+            {/* First, so phones see it without scrolling the row: free and instant, unlike the suggestions. */}
+            {onBlocks && (
+              <li className="shrink-0">
+                <button type="button" onClick={onBlocks} className={`${chip} inline-flex items-center gap-2`}>
+                  <SquarePlus aria-hidden="true" className="size-4" />
+                  {t.blocksTitle}
+                </button>
+              </li>
+            )}
             {NEXT.map((id) => (
               <li key={id} className="shrink-0">
                 <button type="button" onClick={() => fill(t.next[id].text)} className={chip}>
@@ -245,14 +254,6 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
                 <button type="button" onClick={onLooks} className={`${chip} inline-flex items-center gap-2`}>
                   <Palette aria-hidden="true" className="size-4" />
                   {t.lookTitle}
-                </button>
-              </li>
-            )}
-            {onBlocks && (
-              <li className="shrink-0">
-                <button type="button" onClick={onBlocks} className={`${chip} inline-flex items-center gap-2`}>
-                  <SquarePlus aria-hidden="true" className="size-4" />
-                  {t.blocksTitle}
                 </button>
               </li>
             )}
