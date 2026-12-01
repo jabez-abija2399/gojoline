@@ -278,7 +278,8 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
     const missing = codeAnchors(sub.code).filter((a) => !anchors.has(a));
     if (missing.length) return { stage: "content", problems: missing.map((a) => `"#${a}": nothing on this page has that id. Ids on this page: ${[...anchors].join(", ") || "none"}.`), sub, fallback: fb };
     // Every word the code or content could show goes through the safety words check.
-    const words = normalizeText([sub.name, ...customTexts(sub.content).flatMap((t) => Object.values(t.text)), ...codeStrings(sub.code)].join("\n"));
+    // The whole source too (comments and names, camelCase split): a function turned into text would show them.
+    const words = normalizeText([sub.name, ...customTexts(sub.content).flatMap((t) => Object.values(t.text)), ...codeStrings(sub.code), sub.code.replace(/([a-z])([A-Z])/g, "$1 $2")].join("\n"));
     if (keywordCheck(words).length) return { stage: "safety", problems: ["refused by the safety words check"], sub };
     const placed = placeSection(siteJson, section, { id: input.id, page: input.page, position: input.position });
     if (!placed.ok) return { stage: "content", problems: [placed.reason], sub, fallback: fb };

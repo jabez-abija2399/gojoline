@@ -82,7 +82,7 @@ describe("special sections' own scripts", () => {
     expect(scanBuiltSite([page, chunk('import{a as e}from"./index-a.js";function t({content:n}){return e(n)}export{t as default};')])).toEqual([]);
   });
 
-  it.each(["(()=>0).constructor", 'Function("x")', "globalThis.x", "eval(1)", "a.__proto__", "process.env", "String.fromCharCode(1)", "document.body", "fetch(u)"])("trip on %s", (js) => {
+  it.each(["Buffer.from([104])", "new TextDecoder()", "(()=>0).constructor", 'Function("x")', "globalThis.x", "eval(1)", "a.__proto__", "process.env", "String.fromCharCode(1)", "document.body", "fetch(u)"])("trip on %s", (js) => {
     expect(scanBuiltSite([page, chunk(js)]).map((i) => i.rule)).toContain("custom-reach");
   });
 

@@ -11,8 +11,10 @@ import { customIds, loadCustom, registerCustom, type CustomComponent } from "../
 import { siteSchema } from "../src/lib/schema";
 import type { CustomSection, Lang, Site } from "../src/lib/types";
 import { sectionRegistry } from "../src/sections/registry";
-import { API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, checkCustomSource, codeAnchors, codeStrings } from "../scripts/custom-check";
+import { API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, PURE_GLOBALS, checkCustomSource, codeAnchors, codeStrings } from "../scripts/custom-check";
 import { loadersModule, usedCustomIds } from "../scripts/custom-sections";
+import { CUSTOM_STUB, usedIcons } from "../scripts/only-used-styles";
+import * as customLib from "../src/lib/custom";
 // @ts-expect-error: a plain .mjs build script without types.
 import { budgetProblems } from "../scripts/custom-budget.mjs";
 import Sample from "./fixtures/custom-sample";
@@ -45,6 +47,7 @@ describe("custom section checker", () => {
     ["stagger for the reveal", '  return <ol>{[1, 2].map((n, i) => <li key={i} className="reveal" style={stagger(i)}>{n}</li>)}</ol>;', 'import { stagger, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["class names joined with spaces", '  const on = true;\n  return <div className={"card p-4 " + (on ? "bg-primary text-on-primary" : "bg-surface") + ` rounded-site`} />;'],
     ["a handler declared once, without the event", "  const go = () => undefined;\n  return <button type=\"button\" onClick={go} />;"],
+    ["an icon by its written-out name", '  return <Icon className="size-6" name="star" />;', 'import { Icon, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["a content link", "  return <ContentLink link={content.cta} />;", 'import { ContentLink, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["an exported type", "  return null;\n}\nexport type Extra = { a: number };\nfunction unused() {"],
     ["as const", "  const xs = [1, 2] as const;\n  return <p>{xs[0]}</p>;"],
@@ -123,6 +126,7 @@ describe("custom section checker", () => {
     ["hiding an API name", "  const formHref = (x: number) => x;\n  return <p>{formHref(1)}</p>;", "imported helper"],
     ["a picture or link object written in code", '  const img = { src: "/1.webp" };\n  return <p>{String(img)}</p>;', 'with "src"'],
     ["globalThis", "  return <p>{String(globalThis)}</p>;", "globalThis"],
+    ["an icon whose name is chosen in code", '  const on = 1 > 0;\n  return <Icon name={on ? "star" : "check"} />;', "<Icon> needs its name written out"],
     ["classes", "  class A {}\n  return <p>{String(A)}</p>;", "classes"],
     ["dynamic import", '  void import("./x");\n  return null;', "Dynamic import"],
   ])("refuses %s", (_name, body, expected) => {
@@ -133,6 +137,15 @@ describe("custom section checker", () => {
   // Reviewers' attacks (2026-12-01) and variants: each must be refused, whatever else it does.
   it.each(readdirSync(new URL("./fixtures/attacks/", import.meta.url)).filter((f) => f.endsWith(".tsx")))("refuses attack %s", (name) => {
     expect(messages(poc(name)).length).toBeGreaterThan(0);
+  });
+
+  it("reads no built-in name but the pure ones (an allowlist, not a list of bad names)", () => {
+    const globals = ["Buffer", "process", "require", "module", "global", "globalThis", "self", "window", "document", "navigator", "location", "TextDecoder", "TextEncoder", "crypto", "queueMicrotask", "structuredClone", "performance", "Promise", "Symbol", "console", "Error", "RegExp", "Proxy", "Reflect", "WeakRef", "atob", "escape", "unescape", "Uint8Array", "DataView", "Blob", "URL", "URLSearchParams", "Response", "Image", "frames", "top", "name", "status", "origin", "length"];
+    for (const name of globals) {
+      const found = messages(wrap(`  void ${name};\n  return null;`));
+      expect(found.join(" | "), name).toContain(`"${name}" isn't available`);
+    }
+    for (const name of PURE_GLOBALS) expect(messages(wrap(`  void ${name};\n  return null;`)), name).toEqual([]);
   });
 
   it("the variants' shared frame passes, so each is refused for its own trick", () => {
@@ -332,6 +345,16 @@ describe("custom section rendering", () => {
 });
 
 describe("custom sections in the build", () => {
+  it("keeps the icons special sections draw, whatever the attribute order", () => {
+    expect([...usedIcons("{}", ['<Icon className="size-6" name="star" />', '<Icon name="check" />'])].sort()).toEqual(["check", "star"]);
+  });
+
+  it("gives sites without a special section stubs for every loader function", () => {
+    const real = Object.keys(customLib).sort();
+    const stubbed = [...CUSTOM_STUB.matchAll(/export (?:async )?function (\w+)/g)].map((m) => m[1]).sort();
+    expect(stubbed).toEqual(real);
+  });
+
   it("makes one loader per used section whose code exists", () => {
     const dir = mkdtempSync(join(tmpdir(), "site-"));
     mkdirSync(join(dir, "custom"));

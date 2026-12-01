@@ -93,7 +93,7 @@ function scanHtml(file: string, html: string, opts: ScanOptions, issues: ScanIss
  * (templates/site/scripts/custom-check.ts) and the CSP (no eval on published pages).
  */
 const CUSTOM_CHUNK = /^assets\/custom-[a-z0-9-]+-[\w-]+\.js$/;
-const CUSTOM_REACH = /\b(constructor|Function|globalThis|eval|__proto__|prototype|process|require|Reflect|getPrototypeOf|getOwnPropertyDescriptors?|fromCharCode|fromCodePoint|document|window|location|cookie|fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage)\b/;
+const CUSTOM_REACH = /\b(constructor|Function|globalThis|eval|__proto__|prototype|process|require|Reflect|getPrototypeOf|getOwnPropertyDescriptors?|fromCharCode|fromCodePoint|document|window|location|cookie|fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage|Buffer|TextDecoder|crypto|queueMicrotask|Promise)\b/;
 
 export function scanCustomChunk(file: string, js: string, issues: ScanIssue[]) {
   const m = CUSTOM_REACH.exec(js);

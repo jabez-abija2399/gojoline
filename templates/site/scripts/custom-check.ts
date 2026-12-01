@@ -50,6 +50,15 @@ const FORBIDDEN_NAMES = new Set([
   "fromCharCode", "fromCodePoint", "raw", "atob", "btoa", "escape", "unescape", "decodeURI", "decodeURIComponent",
 ]);
 
+/**
+ * The only built-in names custom code may read: pure helpers that reach neither the page, the
+ * network, Node nor a way to make text out of numbers (their risky members are refused by name).
+ */
+export const PURE_GLOBALS = new Set([
+  "Math", "JSON", "Number", "String", "Array", "Object", "Date", "Intl", "Map", "Set", "Boolean",
+  "isNaN", "isFinite", "parseInt", "parseFloat", "undefined", "NaN", "Infinity", "setTimeout", "clearTimeout", "setInterval", "clearInterval",
+]);
+
 /** `new` only for these. */
 const NEW_ALLOWED = new Set(["Date", "Map", "Set"]);
 /** Strings with letters any code may use: language codes, currencies, typeof results. */
@@ -167,6 +176,15 @@ export function checkCustomSource(source: string): CustomProblem[] {
         return add(node, "Getters and setters aren't allowed.");
       case ts.SyntaxKind.DeleteExpression:
         return add(node, "`delete` isn't allowed.");
+      // A loop that may never end would hang the build: use .map, .filter or for...of over a list.
+      case ts.SyntaxKind.WhileStatement:
+      case ts.SyntaxKind.DoStatement:
+      case ts.SyntaxKind.ForStatement:
+      case ts.SyntaxKind.ForInStatement:
+        return add(node, "Use .map, .filter or for...of over a list; while, do and for (;;) loops aren't allowed.");
+      case ts.SyntaxKind.EnumDeclaration:
+      case ts.SyntaxKind.ModuleDeclaration:
+        return add(node, "Enums and namespaces aren't allowed.");
     }
     if (ts.isAsExpression(node)) {
       // `as const` only.
@@ -236,17 +254,23 @@ export function checkCustomSource(source: string): CustomProblem[] {
 
   function checkIdentifier(node: ts.Identifier) {
     const parent = node.parent;
-    if (node.text === "arguments" && !inType(node)) return add(node, "`arguments` isn't allowed.");
-    if (!FORBIDDEN_NAMES.has(node.text)) return;
-    if (ts.isImportSpecifier(parent) || inType(node)) return;
-    // A key in an object literal or type (`{ open: true }`) or an attribute name isn't a lookup.
+    if (inType(node) || ts.isImportSpecifier(parent) || ts.isTypeAliasDeclaration(parent) || ts.isInterfaceDeclaration(parent) || ts.isTypeParameterDeclaration(parent)) return;
+    // A property's name (`x.y`, `{ y: 1 }`), an attribute's or a tag's name: not a lookup of a free name.
+    if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
+      if (FORBIDDEN_NAMES.has(node.text)) add(node, `".${node.text}" isn't available in custom sections.`);
+      return;
+    }
     if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isMethodDeclaration(parent)) && parent.name === node) return;
+    if (ts.isBindingElement(parent) && parent.propertyName === node) return;
     if (ts.isJsxAttribute(parent)) return;
-    // A declaration of the section's own (`const [open, setOpen] = ...`): its uses are its own.
-    if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isBindingElement(parent)) && parent.name === node) return;
-    if (ts.isPropertyAccessExpression(parent) && parent.name === node) return add(node, `".${node.text}" isn't available in custom sections.`);
-    if (declaredInScope(node)) return;
-    add(node, `"${node.text}" isn't available in custom sections.`);
+    if ((ts.isJsxOpeningElement(parent) || ts.isJsxSelfClosingElement(parent) || ts.isJsxClosingElement(parent)) && parent.tagName === node) return;
+    if ((ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) && parent.label === node) return;
+    // Its own declarations.
+    if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isBindingElement(parent) || ts.isFunctionDeclaration(parent) || ts.isFunctionExpression(parent)) && parent.name === node) return;
+    // Every other name is a value it reads: only its imports, its own names and a few pure built-ins.
+    if (node.text === "arguments") return add(node, "`arguments` isn't allowed.");
+    if (imported.has(node.text) || declaredInScope(node) || PURE_GLOBALS.has(node.text)) return;
+    add(node, `"${node.text}" isn't available in custom sections (only your own names, the imports and ${[...PURE_GLOBALS].join(", ")}).`);
   }
 
   /**
@@ -373,6 +397,12 @@ export function checkCustomSource(source: string): CustomProblem[] {
       add(node, `<${tag}> isn't allowed in custom sections.${hint}`);
     }
     if (!intrinsic && !imported.has(tag)) add(node, `<${tag}>: only plain elements and the imported helpers can be drawn.`);
+    // The build keeps only the icons it finds written out: an icon's name is always a literal.
+    if (tag === "Icon") {
+      const nameAttr = node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(file) === "name");
+      const literal = nameAttr && ts.isJsxAttribute(nameAttr) && nameAttr.initializer && ts.isStringLiteral(nameAttr.initializer) && /^[a-z-]+$/.test(nameAttr.initializer.text);
+      if (!literal) add(node, '<Icon> needs its name written out: <Icon name="star" />.');
+    }
     for (const prop of node.attributes.properties) {
       if (ts.isJsxSpreadAttribute(prop)) {
         add(prop, "Spread attributes ({...x}) aren't allowed: write each attribute.");

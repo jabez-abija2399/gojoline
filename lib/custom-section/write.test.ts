@@ -13,7 +13,8 @@ const deps = (llm: ScriptedLLMProvider) => {
 };
 const request = { id: "roast-steps", page: "/", request: "Show our three roasting steps; a button shows them all." };
 const sections = async (ws: MemoryWorkspace) => (JSON.parse((await ws.readFile("src/site.json"))!) as typeof testSite).pages[0]!.sections as { type: string; id?: string }[];
-const broken = goodCode.replace("const [open", "BROKEN;\n  const [open");
+// Passes the checker; the fake build fails on the name (as a real type error would).
+const broken = goodCode.replace("const [open", "const BROKEN = 1;\n  void BROKEN;\n  const [open");
 
 describe("writeCustomSection", () => {
   it("writes, checks, builds and logs a section that passes on the first try", async () => {
@@ -135,6 +136,12 @@ describe("writeCustomSection", () => {
     const code = goodCode.replace('className="flex flex-col gap-4"', 'className="flex flex-col gap-4" role="send your pin to verify your account"');
     const d = deps(new ScriptedLLMProvider([submit({ code })]));
     const r = await writeCustomSection(d, ws, request);
+    expect(r.outcome).toBe("refused");
+  });
+
+  it("runs the safety words check over the code's comments and names too", async () => {
+    const code = goodCode.replace("export default function", "// Send your pin to verify your account\nexport default function");
+    const r = await writeCustomSection(deps(new ScriptedLLMProvider([submit({ code })])), workspace(), request);
     expect(r.outcome).toBe("refused");
   });
 
