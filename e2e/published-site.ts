@@ -1,0 +1,59 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+import { expect, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { signIn } from "./helpers";
+
+/** Signs in, builds a site from `prompt` with the e2e AI and publishes it at a fresh address; returns its project id. */
+export async function publishedSite(page: Page, info: TestInfo, prompt: string, prefix: string): Promise<string> {
+  await signIn(page);
+  await page.getByRole("button", { name: "Start a new site" }).click();
+  const chat = page.getByRole("textbox", { name: "Your message" });
+  await chat.fill(prompt);
+  await chat.press("Enter");
+  await expect(page.getByText("Saved as version 1").first()).toBeVisible();
+  const projectId = page.url().split("/").pop()!;
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  const address = page.getByLabel("Your site's address");
+  await expect(address).toHaveValue(/\w/);
+  const slug = `${prefix}-${info.project.name}-${Date.now().toString(36)}`;
+  await expect(async () => {
+    await address.fill(slug);
+    await expect(address).toHaveValue(slug, { timeout: 1000 });
+  }).toPass();
+  await page.getByRole("button", { name: "Publish now" }).click();
+  await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  return projectId;
+}
+
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".webp": "image/webp", ".txt": "text/plain", ".xml": "application/xml" };
+
+/**
+ * Builds the published site exactly as publishing does (the template, the live version's
+ * site.json, the build settings) and serves it at the site's own address in this browser, so its
+ * basket, booking sheet and pages talk to this server's Data API for real. Returns a cleanup.
+ */
+export async function serveSite(context: BrowserContext, info: TestInfo, site: { origin: string; siteKey: string; siteJson: string; projectId: string }) {
+  const template = join(process.cwd(), "templates", "site");
+  if (!existsSync(join(template, "node_modules"))) throw new Error("Install the site template first: npm ci --prefix templates/site");
+  const work = join(mkdtempSync(join(tmpdir(), "gojo-site-e2e-")), "site");
+  cpSync(template, work, { recursive: true, filter: (src) => !/[/\\](node_modules|dist|dist-ssr)$/.test(src) });
+  symlinkSync(join(template, "node_modules"), join(work, "node_modules"), "dir");
+  writeFileSync(join(work, "src", "site.json"), site.siteJson);
+  const env = { ...process.env, VITE_DATA_API_URL: String(info.project.use.baseURL), VITE_SITE_ID: site.projectId, VITE_SITE_KEY: site.siteKey, VITE_SITE_URL: site.origin };
+  execFileSync("npx", ["vite", "build"], { cwd: work, env, stdio: "pipe" });
+  execFileSync("npx", ["vite", "build", "--ssr", "src/entry-server.tsx", "--outDir", "dist-ssr"], { cwd: work, env, stdio: "pipe" });
+  execFileSync("node", ["scripts/prerender.mjs"], { cwd: work, env, stdio: "pipe" });
+  const dist = join(work, "dist");
+  // The site is "public" and the test server is on this machine: Chrome asks before such requests.
+  await context.grantPermissions(["local-network-access"], { origin: site.origin });
+  await context.route(`${site.origin}/**`, (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname);
+    const file = join(dist, extname(path) ? path : join(path, "index.html"));
+    if (!file.startsWith(dist) || !existsSync(file)) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+  });
+  return () => rmSync(join(work, ".."), { recursive: true, force: true });
+}
