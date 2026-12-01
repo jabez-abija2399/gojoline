@@ -39,7 +39,7 @@ Always answer by calling ${SUBMIT_TOOL} once, with:
 - Colours: bg-primary + text-on-primary, bg-accent + text-on-accent, bg-surface, bg-primary-soft, border-line, rounded-site, font-heading. text-primary only for icons and large text (24 px, or 19 px bold); text-muted only on the page, bg-surface or card backgrounds (never on bg-primary-soft). No other colours, no arbitrary values ([...] except aspect-[4/3]), no style except stagger(i), no fixed positioning, no font-serif/mono, uppercase, italic, tracking or leading (Amharic needs the site's own).
 - Spacing: inside cards gap-2, gap-3 or gap-4 and p-4, p-5 or p-6; between items gap-4 to gap-6.
 - Mobile first: one column at 360 px, grid from md:. A grid's items fill its rows (3 items in md:grid-cols-3, not 2 of 3). Touch targets at least 44 px. Respect prefers-reduced-motion (motion-safe:) for any animation.
-- Accessible: a set of toggle buttons sits in role="group" with aria-labelledby (an id from useId on its label); each uses aria-pressed or aria-expanded. aria-live="polite" only on the short text that changes, never on a whole card. Headings in order; Picture uses image.alt.
+- Accessible: a set of toggle buttons sits in role="group" with aria-labelledby (an id from useId, imported from "react", on its label); each uses aria-pressed or aria-expanded. aria-live="polite" only on the short text that changes, never on a whole card. Headings in order; Picture uses image.alt.
 - Bars: <progress value max> or <meter> (the site colours them).
 - Small: no big data in code, no libraries. Amharic text runs longer and taller: no fixed heights on text.
 

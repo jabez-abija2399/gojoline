@@ -9,10 +9,11 @@ The `write_custom_section` writer alone (no builder agent around it), real check
 | 1 (first 3 cases) | 3/3 | 3/3 | $0.046 | $0.035–0.063 (first one wrote the cache) | 23 |
 | 2 (all 6) | 6/6 | 3/6 | $0.074 | $0.038–0.153 | 38 |
 | 3 (all 6, after the fixes below) | 6/6 | 5/6 | $0.059 | $0.036–0.114 (first one wrote the cache) | 31 |
+| 4 (all 6, the hardened allowlist checker and design vocabulary) | 6/6 | 5/6 | $0.067 | $0.039–0.135 (first one wrote the cache) | 32 |
 
 Across the 15 runs: every section built (none needed the fallback), 11 on the first try (73%), at most 2 tries. A first-try pass with a warm cache costs $0.036–0.076 (1,700–3,700 output tokens, ~5,100 cached prompt tokens read); each extra try about doubles it. Code was 1.7–4.3 KB of source; its own chunk at most 1.1 KB gzip in a production build (the fee calculator), and the school site's page script stayed at 96 KB gzip.
 
-What failed a first try, and what changed: `useRemembered("x", false)` typed its value as `false` (fixed in `custom-api.ts`: it widens to boolean); `list[i]` possibly undefined under `noUncheckedIndexedAccess` and a guessed `/stock/` photo name (both now in the writer's rules); in run 3, `<SectionTitle text={...}>` (a wrong prop: the build's type check caught it and the second try fixed it). No try was refused by the static checker: the model kept to the API. The builder agent's own turns (deciding to call the tool, the reply) come on top, like any edit.
+What failed a first try, and what changed: `useRemembered("x", false)` typed its value as `false` (fixed in `custom-api.ts`: it widens to boolean); `list[i]` possibly undefined under `noUncheckedIndexedAccess` and a guessed `/stock/` photo name (both now in the writer's rules); in run 3, `<SectionTitle text={...}>` (a wrong prop: the build's type check caught it and the second try fixed it). No try was refused by the static checker in runs 1–3. Run 4, after the security review's much stricter checker (number-literal indexes, no casts, words only from content, links only written out or via ContentLink, the site's own classes): still 6/6 built and 5/6 first try; the one miss imported useId from the API module instead of react (the rules now say where it comes from). The builder agent's own turns (deciding to call the tool, the reply) come on top, like any edit.
 
 ## 2026-11-17 · the recorded first build (`en-cafe-full`) · claude-opus-5-5, effort medium
 
