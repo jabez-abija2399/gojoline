@@ -10,6 +10,8 @@ import { NONCE_PLACEHOLDER, pageNonce, toLiteHtml } from "./strip";
 export interface HomeEntry {
   mode: "lite" | "full";
   html: string;
+  /** The React page's `Link` header (its font and logo preloads), ready but for the nonce. */
+  link?: string;
   at: number;
 }
 
@@ -27,29 +29,34 @@ export function selfOrigin(env: Record<string, string | undefined> = process.env
   return env.LITE_HOME_ORIGIN || `http://127.0.0.1:${env.PORT || 3000}`;
 }
 
-async function fetchText(url: string, headers: Record<string, string>): Promise<string> {
+async function fetchPage(url: string, headers: Record<string, string>): Promise<{ text: string; link: string | null }> {
   const res = await fetch(url, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10_000) });
   if (res.status !== 200) throw new Error(`lite home: ${url} answered ${res.status}`);
-  return res.text();
+  return { text: await res.text(), link: res.headers.get("link") };
 }
+
+const fetchText = async (url: string, headers: Record<string, string>) => (await fetchPage(url, headers)).text;
 
 /** Renders the React page for a signed-out visitor and turns it into the script-light page. */
 export async function renderHome(lang: Locale, theme: Theme, origin = selfOrigin()): Promise<HomeEntry> {
   const headers: Record<string, string> = { [LITE_RENDER_HEADER]: "1", accept: "text/html" };
   // The page reads the visitor's light/dark choice; everything else is the same for every signed-out visitor.
   if (theme !== "system") headers.cookie = `${cookieName("theme")}=${theme}`;
-  const [full, script] = await Promise.all([fetchText(`${origin}/${lang}`, headers), fetchText(`${origin}${LITE_SCRIPT_PATH}`, {}).catch(() => null)]);
+  const [page, script] = await Promise.all([fetchPage(`${origin}/${lang}`, headers), fetchText(`${origin}${LITE_SCRIPT_PATH}`, {}).catch(() => null)]);
+  const full = page.text;
   const at = Date.now();
+  // Next sends the Ethiopic font and the logo as preloads in this header, not in the HTML: keep them.
+  const pageNonceValue = pageNonce(full);
+  const link = page.link ? (pageNonceValue ? page.link.replaceAll(pageNonceValue, NONCE_PLACEHOLDER) : page.link) : undefined;
   try {
     if (script === null) throw new Error("lite home: the script is missing (run scripts/build-lite.mjs)");
     const version = createHash("sha256").update(script).digest("hex").slice(0, 12);
     const html = toLiteHtml(full, { scriptSrc: `${LITE_SCRIPT_PATH}?v=${version}`});
-    return { mode: "lite", html, at };
+    return { mode: "lite", html, link, at };
   } catch (err) {
     // Never a broken page: the React page, as rendered, with the nonce swapped per request.
     console.error("lite home: serving the full page", err);
-    const nonce = pageNonce(full);
-    return { mode: "full", html: nonce ? full.replaceAll(nonce, NONCE_PLACEHOLDER) : full, at };
+    return { mode: "full", html: pageNonceValue ? full.replaceAll(pageNonceValue, NONCE_PLACEHOLDER) : full, link, at };
   }
 }
 

@@ -21,6 +21,8 @@ export interface LiteRequest {
  */
 export function liteHomeLocale(req: LiteRequest, env: Record<string, string | undefined> = process.env): Locale | null {
   if (env.LITE_HOME === "off") return null;
+  // On Vercel nothing listens on this server's own port, so the page can't be rendered from inside.
+  if (env.VERCEL && !env.LITE_HOME_ORIGIN) return null;
   if (req.method !== "GET") return null;
   const lang = /^\/(en|am)$/.exec(req.pathname)?.[1];
   if (!lang || !isLocale(lang)) return null;

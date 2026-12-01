@@ -27,5 +27,8 @@ describe("who gets the script-light home page", () => {
     expect(liteHomeLocale(req("/en", { headers: new Headers({ "x-gojo-lite-render": "1" }) }), {})).toBeNull();
     // Switched off.
     expect(liteHomeLocale(req("/en"), { LITE_HOME: "off" })).toBeNull();
+    // Vercel: no server of its own to render from, unless told where one is.
+    expect(liteHomeLocale(req("/en"), { VERCEL: "1" })).toBeNull();
+    expect(liteHomeLocale(req("/en"), { VERCEL: "1", LITE_HOME_ORIGIN: "https://app.example" })).toBe("en");
   });
 });

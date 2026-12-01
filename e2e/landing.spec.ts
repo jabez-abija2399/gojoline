@@ -314,6 +314,8 @@ test("signed-out visitors get the home page without React's scripts; signed-in a
     const csp = res!.headers()["content-security-policy"]!;
     const nonce = await page.locator("script[src]").evaluate((s: HTMLScriptElement) => s.nonce);
     expect(csp).toContain(`'nonce-${nonce}'`);
+    // The React page's preloads come along (the Ethiopic font on Amharic pages).
+    if (lang === "am") expect(res!.headers()["link"] ?? "").toMatch(/ethiopic[^>]*\.woff2>;[^,]*rel=preload/i);
   }
   // Phones: the menu closes with Escape and gives focus back.
   if (info.project.name === "mobile") {

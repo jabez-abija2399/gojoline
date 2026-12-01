@@ -42,6 +42,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/l
       "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
       "content-security-policy": cspFromEnv(nonce),
       "x-gojo-home": entry.mode,
+      ...(entry.link ? { link: entry.link.replaceAll(NONCE_PLACEHOLDER, nonce) } : {}),
     },
   });
 }

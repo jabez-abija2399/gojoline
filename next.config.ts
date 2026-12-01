@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // The script-light home page's script: its address carries a hash of its contents (?v=), so it never changes.
+      { source: "/landing/:file(.+\\.js)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Template pictures (public/templates/) change only when the templates are re-shot: cache them a day,
       // and serve a stale copy for a week while refreshing. Pictures only, never a page or a redirect.
       {
