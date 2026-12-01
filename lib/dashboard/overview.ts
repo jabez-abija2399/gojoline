@@ -18,7 +18,11 @@ export type SiteState = "live" | "resting" | "draft" | "taken_down";
  */
 export const loadHeader = cache(async (ownerId: string, projectId: string) => {
   const svc = services();
-  const [sites, counts] = await Promise.all([ownerSites(ownerId).catch(() => []), svc.cloud?.countSubmissions(ownerId, projectId).catch(() => none) ?? none]);
+  const [sites, counts, ordersWaiting] = await Promise.all([
+    ownerSites(ownerId).catch(() => []),
+    svc.cloud?.countSubmissions(ownerId, projectId).catch(() => none) ?? none,
+    svc.orders.waiting(ownerId, projectId).catch(() => 0),
+  ]);
   const entry = sites.find((s) => s.project.id === projectId);
   // The sidebar's list already holds the site; only an older project (past its 100) is looked up.
   const site = entry ? entry.site : ((await svc.publish?.sites.getByProject(ownerId, projectId).catch(() => null)) ?? null);
@@ -28,6 +32,8 @@ export const loadHeader = cache(async (ownerId: string, projectId: string) => {
     project: entry?.project ?? null,
     site,
     counts,
+    /** Orders waiting for the owner (new, or a payment to check): counted on the Messages tab. */
+    ordersWaiting,
     address,
     status,
     /** Published before the live site read business info and counted visits: one more publish brings them. */

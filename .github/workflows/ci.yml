@@ -39,6 +39,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # The orders e2e builds a published site from the template and serves it to the browser.
+      - run: npm ci --prefix templates/site --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
       - uses: actions/upload-artifact@v4

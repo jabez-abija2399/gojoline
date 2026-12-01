@@ -40,6 +40,7 @@ export async function POST(request: Request) {
           canEditByTelegram: async (u) => (await svc.entitlements(u)).telegramEdits,
           availability: svc.publish && svc.builder ? { store: svc.availability, sites: svc.publish.sites, projects: svc.builder.store } : undefined,
           availabilityChanged: (id) => svc.publicSites.invalidate(id),
+          orders: svc.orders,
         },
         update,
       );

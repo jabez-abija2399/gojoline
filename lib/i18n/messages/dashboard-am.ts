@@ -1,3 +1,4 @@
+import { ordersAm } from "./orders-am";
 import type { dashboardEn } from "./dashboard-en";
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
@@ -127,6 +128,7 @@ export const dashboardAm: Shape<typeof dashboardEn> = {
     hours: "የመክፈቻና የመዝጊያ ሰዓት አንድ ሊሆኑ አይችሉም።",
     failed: "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።",
   },
+  orders: ordersAm,
   soldOut: {
     title: "ያለቁ",
     intro: "ያለቀውን ምልክት ያድርጉ። ድረ-ገጽዎ በአንድ ወይም በሁለት ደቂቃ ውስጥ «አልቋል» ያሳያል፤ ደንበኞችም ሊያዝዙት አይችሉም። መልሰው እስኪቀይሩት ድረስ ይቆያል። AI አያስፈልግም።",

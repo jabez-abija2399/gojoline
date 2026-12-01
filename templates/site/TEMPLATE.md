@@ -140,7 +140,7 @@ For a person, use first-person, warm copy; `highlights` and `facts` only with fa
 
 ## Ordering on Telegram
 
-`ordering: { "enabled": true, "delivery": true }` turns the site into a simple shop: every priced `menu` item and `cards` item gets an "Add" button, a pill at the bottom shows the basket and its total, and the visitor sends the order to the owner's Telegram (or WhatsApp) with every item, the total, pickup or delivery and their note already written. Orders also appear in the owner's dashboard. Nothing to build: no form section, no buttons in content.
+`ordering: { "enabled": true, "delivery": true }` turns the site into a simple shop: every priced `menu` item and `cards` item gets an "Add" button, a pill at the bottom shows the basket and its total, and the visitor sends the order to the owner's Telegram (or WhatsApp) with every item, the total, pickup or delivery and their note already written. On a published site the order is saved first with a number (A-0001) and the visitor gets an order page (`/track-order`, built in: never make a page with that path) where they follow it and add their transfer's transaction ID; the accounts shown there come from the site's `pay` section, so add one when the owner takes Telebirr or bank transfers. Orders also appear in the owner's dashboard. Nothing to build: no form section, no buttons in content.
 
 - Turn it on for cafés, restaurants, bakeries, juice bars, shops, boutiques, butchers and anyone selling items with prices, once `business.telegram` or `business.whatsapp` is set (the schema refuses it otherwise). Ask for their Telegram if they want orders and haven't given it.
 - `delivery: true` when they deliver; leave it out for pickup only.

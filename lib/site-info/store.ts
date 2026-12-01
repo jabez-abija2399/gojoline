@@ -107,6 +107,7 @@ export class DbSiteSettingsStore implements SiteSettingsStore {
         url: sites.url,
         customDomain: sites.customDomain,
         offlineAt: sites.offlineAt,
+        publishedVersion: sites.publishedVersion,
         business: siteSettings.business,
         // The items marked sold out, in the same query (oldest first, capped).
         soldOut: sql<string[] | null>`(select array_agg(s.item_key order by s.created_at, s.item_key) from (select ${soldOutItems.itemKey} as item_key, ${soldOutItems.createdAt} as created_at from ${soldOutItems} where ${soldOutItems.projectId} = ${sites.projectId} order by ${soldOutItems.createdAt}, ${soldOutItems.itemKey} limit ${MAX_SOLD_OUT}) s)`,

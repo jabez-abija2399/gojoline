@@ -7,6 +7,9 @@ import { onlyUsedStyles } from "./scripts/only-used-styles";
 export default defineConfig({
   plugins: [onlyUsedStyles(), customSections(), react(), tailwindcss()],
   server: { port: 5173, strictPort: true, allowedHosts: true },
-  // No modulepreload helper: the lazy chunks (the basket sheet, custom sections) have no CSS or shared deps to preload.
-  build: { target: "es2020", cssMinify: true, modulePreload: false, rolldownOptions: { output: { chunkFileNames } } },
+  // No modulepreload helper: the lazy parts (the basket sheet, the order page) fetch their shared
+  // order API chunk in parallel themselves (components/Order.tsx), and the order page's prerendered
+  // HTML preloads both (scripts/prerender.mjs, from the manifest); special sections' chunks are
+  // preloaded on the pages that show them (same script). Custom chunks are named custom-<id>-<hash>.js.
+  build: { target: "es2020", cssMinify: true, modulePreload: false, manifest: true, rolldownOptions: { output: { chunkFileNames } } },
 });

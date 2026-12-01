@@ -9,6 +9,8 @@ import { escapeHtml, type TelegramClient } from "./client";
 import { toTelegramHtml } from "@/lib/chat/markdown";
 import { botText, fill } from "./messages";
 import { soldOutCommand } from "./sold-out";
+import { orderCommand } from "./orders";
+import type { OrderStore } from "@/lib/orders/types";
 import type { AvailabilityDeps } from "@/lib/availability/service";
 import type { PendingEdit, TelegramLink, TelegramStore } from "./store";
 
@@ -30,6 +32,8 @@ export interface BotDeps {
   /** "/soldout": sold-out switches on every plan; `changed` lets the public info catch up at once. */
   availability?: AvailabilityDeps;
   availabilityChanged?: (projectId: string) => void;
+  /** "/orders" and "/order A-0042 confirm": orders on every plan, like the dashboard. */
+  orders?: OrderStore;
 }
 
 /** Only the parts of a Telegram update we use; everything else is ignored. */
@@ -98,6 +102,14 @@ export async function handleUpdate(deps: BotDeps, raw: unknown): Promise<void> {
     if (!deps.availability) return say(t.failed);
     const args = text.replace(/^\/soldout(@\w+)?/i, "");
     return say(await soldOutCommand({ availability: deps.availability, limiter: deps.limiter, changed: deps.availabilityChanged }, { userId: link.userId, locale: link.locale }, project, args));
+  }
+  // Orders: no AI and no plan needed (the dashboard's buttons, by chat).
+  const orderCmd = /^\/(orders?)(@\w+)?(\s|$)/i.exec(text);
+  if (orderCmd) {
+    if (!deps.orders) return say(t.failed);
+    const command = orderCmd[1]!.toLowerCase() === "orders" ? "orders" : "order";
+    const args = text.slice(orderCmd[0].length);
+    return say(await orderCommand({ orders: deps.orders, limiter: deps.limiter }, { userId: link.userId, locale: link.locale }, { active: project, all: projects }, command, args));
   }
   // Bot edits only on a plan with telegramEdits (Business); without the check, no edits.
   if (!deps.canEditByTelegram || !(await deps.canEditByTelegram(link.userId))) return say(t.planEdits);

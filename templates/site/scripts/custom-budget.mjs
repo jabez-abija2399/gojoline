@@ -26,10 +26,13 @@ export function budgetProblems(dist, limits = { chunk: MAX_CUSTOM_CHUNK_GZIP, pa
     if (size > limits.chunk) problems.push(`src/custom/${id}.tsx: its built code is ${size} bytes gzip; the limit is ${limits.chunk}. Make the section simpler.`);
   }
   if (custom.length === 0) return problems;
-  // Every prerendered page: its page script and the special sections' scripts it preloads.
+  // Every prerendered page that shows a special section: its page script, what else it preloads,
+  // and the special sections' scripts. Pages without one keep the template's own budgets (the order
+  // tracking page preloads its own chunks and is measured with the template).
   for (const rel of readdirSync(dist, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith("index.html"))) {
     const html = readFileSync(join(dist, rel), "utf8");
     const scripts = [...html.matchAll(/<(?:script type="module" crossorigin src|link rel="modulepreload" crossorigin href)="[^"]*\/assets\/([\w.-]+\.js)"/g)].map((m) => m[1]);
+    if (!scripts.some((f) => custom.includes(f))) continue;
     const total = [...new Set(scripts)].filter((f) => files.includes(f)).reduce((n, f) => n + gz(f), 0);
     if (total > limits.page) problems.push(`/${rel.replace(/index\.html$/, "")}: its scripts are ${total} bytes gzip with its special sections; the limit is ${limits.page}. Make the special sections smaller, or use fewer on this page.`);
   }

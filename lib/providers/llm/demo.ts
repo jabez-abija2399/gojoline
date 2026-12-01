@@ -20,6 +20,22 @@ function withStarterLook(example: string): string {
   }
 }
 
+/**
+ * The site with ordering on (delivery too), a Telegram handle to send orders to and a "How to pay"
+ * section (Telebirr), for the orders e2e.
+ */
+function withOrdering(json: string, on: boolean): string {
+  if (!on) return json;
+  try {
+    const site = JSON.parse(json) as { business?: Record<string, unknown>; pages?: { path: string; sections: unknown[] }[] };
+    const pay = { type: "pay", id: "pay", heading: { en: "How to pay", am: "እንዴት እንደሚከፍሉ" }, methods: [{ kind: "telebirr", account: "0911 223 344", holder: { en: "Bole Buna", am: "ቦሌ ቡና" } }] };
+    const pages = (site.pages ?? []).map((p) => (p.path === "/" ? { ...p, sections: [...p.sections, pay] } : p));
+    return JSON.stringify({ ...site, pages, business: { ...site.business, telegram: "@bolebuna_orders" }, ordering: { enabled: true, delivery: true } }, null, 2);
+  } catch {
+    return json;
+  }
+}
+
 export class DemoLLMProvider implements LLMProvider {
   async complete(req: LLMRequest): Promise<LLMResponse> {
     const last = req.messages.at(-1);
@@ -44,14 +60,16 @@ export class DemoLLMProvider implements LLMProvider {
     } else if (owner.toLowerCase().includes("break it")) {
       content = [toolUseBlock("write_file", { path: "src/site.json", content: "BROKEN" }), toolUseBlock("run_build", {})];
     } else {
-      const name = owner.replace(/["\\\n]/g, "").slice(0, 40);
+      // "with orders" also turns ordering on (with delivery and a Telegram handle), for the orders e2e.
+      const orders = /\bwith orders\b/i.test(owner);
+      const name = owner.replace(/\s*with orders\b/i, "").replace(/["\\\n]/g, "").slice(0, 40);
       const match = /"name": \{\s*"en": "([^"]*)"/.exec(current);
       // "slowly" also writes a working note first, as the real model does between tool calls:
       // e2e checks it never reaches the owner's screen.
       const note = /\bslowly\b/i.test(owner) ? [textBlock("Primary #B85C7A (contrast vs #FCF7F6 is 4.9:1).")] : [];
       // A new site is written whole (as the real model does), an existing one edited in place.
       content = match && isNew
-        ? [...note, toolUseBlock("write_file", { path: "src/site.json", content: current.replace(match[0], match[0].replace(match[1]!, name)) }), toolUseBlock("run_build", {})]
+        ? [...note, toolUseBlock("write_file", { path: "src/site.json", content: withOrdering(current.replace(match[0], match[0].replace(match[1]!, name)), orders) }), toolUseBlock("run_build", {})]
         : match
         ? [...note, toolUseBlock("search_replace", { path: "src/site.json", old_string: match[0], new_string: match[0].replace(match[1]!, name) }), toolUseBlock("run_build", {})]
         : [textBlock("I could not find the site name.")];

@@ -80,6 +80,9 @@ import { DbVisitsDailyStore, MemoryVisitsDailyStore } from "@/lib/visits/daily";
 import type { VisitDeps } from "@/lib/visits/stats";
 import { PublicSiteCache } from "@/lib/cloud/site-cache";
 import { DbAvailabilityStore, MemoryAvailabilityStore, type AvailabilityStore } from "@/lib/availability/store";
+import { DbOrderStore } from "@/lib/orders/db-store";
+import { MemoryOrderStore } from "@/lib/orders/memory-store";
+import type { OrderStore } from "@/lib/orders/types";
 import { TelegramNotifier } from "@/lib/telegram/notifier";
 import { DbTelegramStore, MemoryTelegramStore, type TelegramStore } from "@/lib/telegram/store";
 import { DbFeedbackStore, MemoryFeedbackStore } from "@/lib/feedback/store";
@@ -242,6 +245,8 @@ interface Services {
   publicSites: PublicSiteCache;
   /** Items the owner marked sold out on their live site. */
   availability: AvailabilityStore;
+  /** Orders from live sites' baskets (lib/orders). */
+  orders: OrderStore;
   /** Owner feedback and the team's replies. */
   feedback: FeedbackStore;
   /** Admin analytics counters (link clicks, publishes); counts only. */
@@ -291,6 +296,8 @@ export function services(): Services {
       moderation: null,
       siteSettings: db ? new DbSiteSettingsStore(db) : new MemorySiteSettingsStore(),
       availability: db ? new DbAvailabilityStore(db) : new MemoryAvailabilityStore(),
+      // The memory store finds a project's owner through its published site (orders need one).
+      orders: db ? new DbOrderStore(db) : new MemoryOrderStore(async (id) => (await globalForServices.gojoServices?.publish?.cloud?.publicSite(id))?.ownerId ?? null),
       visits: { counter: new MemoryVisitCounter(), daily: new MemoryVisitsDailyStore(async () => null) },
       analyticsEvents: db ? new DbEventStore(db) : new MemoryEventStore(),
       checkText: (texts, ctx) => checkOwnerText(texts, null, ctx),

@@ -2,6 +2,8 @@
 // Output is written for the AI agent: one problem per line, with the path to fix.
 import { existsSync, readFileSync } from "node:fs";
 import { siteSchema, themeWarnings } from "../src/lib/schema.ts";
+import { priceConflicts } from "../src/lib/items.ts";
+import type { Site } from "../src/lib/types.ts";
 
 // A path may be given to check another file (a preset); the default is the site itself.
 const raw = readFileSync(process.argv[2] ?? new URL("../src/site.json", import.meta.url), "utf8");
@@ -37,6 +39,12 @@ if (!result.success) {
     Object.values(v).forEach(walk);
   };
   walk(result.data);
+  // A site that takes orders charges each item one price (the menu's): it must not show two.
+  if (result.data.ordering?.enabled) {
+    for (const c of priceConflicts(result.data as Site)) {
+      problems.push(`Item "${c.key}" shows different prices (${c.prices.map((p) => `${p.amountMinor / 100} ${p.currency}`).join(" and ")}). Orders are charged one price: give it the same price everywhere, or give one of them its own "id".`);
+    }
+  }
   const customIds = result.data.pages.flatMap((p) => p.sections.flatMap((s) => (s.type === "custom" ? [s.id] : [])));
   // TypeScript's parser loads only for a site with special sections (most builds never pay for it).
   if (customIds.length) problems.push(...(await customProblems(customIds)));

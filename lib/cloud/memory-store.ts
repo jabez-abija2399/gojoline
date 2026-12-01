@@ -13,7 +13,7 @@ export class MemoryCloudStore implements CloudStore {
   async publicSite(projectId: string) {
     for (const s of this.sites.all()) {
       if (s.projectId === projectId) {
-        return { siteId: s.id, projectId: s.projectId, ownerId: s.ownerId, siteKey: s.siteKey, status: s.status, url: s.url, customDomain: s.customDomain, offline: Boolean(s.offlineAt) };
+        return { siteId: s.id, projectId: s.projectId, ownerId: s.ownerId, siteKey: s.siteKey, status: s.status, url: s.url, customDomain: s.customDomain, offline: Boolean(s.offlineAt), publishedVersion: s.publishedVersion ?? null };
       }
     }
     return null;

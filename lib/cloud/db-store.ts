@@ -11,7 +11,7 @@ export class DbCloudStore implements CloudStore {
 
   async publicSite(projectId: string) {
     const [row] = await this.db
-      .select({ siteId: sites.id, projectId: sites.projectId, ownerId: sites.ownerId, siteKey: sites.siteKey, status: sites.status, url: sites.url, customDomain: sites.customDomain, offlineAt: sites.offlineAt })
+      .select({ siteId: sites.id, projectId: sites.projectId, ownerId: sites.ownerId, siteKey: sites.siteKey, status: sites.status, url: sites.url, customDomain: sites.customDomain, offlineAt: sites.offlineAt, publishedVersion: sites.publishedVersion })
       .from(sites)
       .where(eq(sites.projectId, projectId))
       .limit(1);

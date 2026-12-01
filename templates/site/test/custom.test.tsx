@@ -252,6 +252,10 @@ describe("custom section checker", () => {
     const page = (preload: boolean) => `<script type="module" crossorigin src="/assets/index-AbCd1234.js"></script>${preload ? '<link rel="modulepreload" crossorigin href="/assets/custom-roast-steps-Ab-d1234.js">' : ""}`;
     writeFileSync(join(dist, "index.html"), page(true));
     writeFileSync(join(dist, "am", "index.html"), page(false));
+    // A page without special sections (the order tracking page and its own preloads) isn't counted here.
+    mkdirSync(join(dist, "track-order"));
+    writeFileSync(join(dist, "assets", "OrderTrack-AbCd1234.js"), randomBytes(2_000));
+    writeFileSync(join(dist, "track-order", "index.html"), `${page(false)}<link rel="modulepreload" crossorigin href="/assets/OrderTrack-AbCd1234.js">`);
     expect(budgetProblems(dist, { chunk: 3_000, page: 10_000 })).toEqual([]);
     expect(budgetProblems(dist, { chunk: 1_000, page: 10_000 })[0]).toContain("src/custom/roast-steps.tsx");
     // Only the page that shows the section counts it.

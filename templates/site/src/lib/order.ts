@@ -1,5 +1,5 @@
 import { formatPrice } from "./i18n";
-import type { Lang, Price, Site } from "./types";
+import type { Lang, Page, Price, Site } from "./types";
 
 /** One line in a visitor's basket. `key` is stable for the same item on the same site. */
 export interface OrderLine {
@@ -22,6 +22,17 @@ export interface OrderDetails {
 
 export const MAX_QTY = 99;
 export const MAX_LINES = 40;
+
+/**
+ * Locked: the order tracking page of a site that takes orders ("/track-order", "/am/track-order").
+ * The order number and its secret travel in the link's #fragment, which browsers never send to the
+ * host (so they stay out of its logs): "#n=A-0042&t=<secret>".
+ */
+export const TRACK_PATH = "/track-order";
+
+export function trackFragment(number: string, token: string): string {
+  return `#n=${encodeURIComponent(number)}&t=${encodeURIComponent(token)}`;
+}
 
 export type OrderAction =
   | { type: "add"; line: Omit<OrderLine, "qty"> }
@@ -86,6 +97,12 @@ const digits = (v: string) => v.replace(/[^\d]/g, "");
  */
 export function orderingOn(site: Site): boolean {
   return Boolean(site.ordering?.enabled && (site.business.telegram || (site.business.whatsapp && digits(site.business.whatsapp).length >= 9)));
+}
+
+/** The order tracking page every ordering site gets (prerendered shell; the status loads in the browser). */
+export function trackPage(site: Site): (Page & { track: true }) | null {
+  if (!orderingOn(site) || site.pages.some((p) => p.path === TRACK_PATH)) return null;
+  return { path: TRACK_PATH, title: { en: "Your order", am: "ትዕዛዝዎ" }, sections: [], track: true };
 }
 
 /**
