@@ -3,19 +3,12 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { ArrowLeft, House, Inbox, Megaphone, Settings, Sparkles, Store } from "lucide-react";
-import dynamic from "next/dynamic";
+// Each tab's client panels load only with their tab (components/dashboard/tab-panels.tsx).
+import { AvailabilityPanel, BookingSetupPanel, BookingsPanel, BusinessPanel, GrowPanel, MessagesPanel, OrdersPanel, SettingsPanel } from "@/components/dashboard/tab-panels";
+import { bookingSetupView } from "@/lib/bookings/setup-view";
 import { HomePanel } from "@/components/dashboard/home-panel";
 import { loadGrow, loadHeader, loadHome } from "@/lib/dashboard/overview";
 import { AppShell } from "@/components/app/app-shell";
-// Each section's client code loads only with its own tab.
-const MessagesPanel = dynamic(() => import("@/components/dashboard/messages-panel").then((m) => m.MessagesPanel));
-const BusinessPanel = dynamic(() => import("@/components/dashboard/business-panel").then((m) => m.BusinessPanel));
-const BookingsPanel = dynamic(() => import("@/components/dashboard/bookings-panel").then((m) => m.BookingsPanel));
-const BookingSetupPanel = dynamic(() => import("@/components/dashboard/booking-setup-panel").then((m) => m.BookingSetupPanel));
-const OrdersPanel = dynamic(() => import("@/components/dashboard/orders-panel").then((m) => m.OrdersPanel));
-const AvailabilityPanel = dynamic(() => import("@/components/dashboard/availability-panel").then((m) => m.AvailabilityPanel));
-const SettingsPanel = dynamic(() => import("@/components/dashboard/settings-panel").then((m) => m.SettingsPanel));
-const GrowPanel = dynamic(() => import("@/components/dashboard/grow-panel").then((m) => m.GrowPanel));
 import { currentUser } from "@/lib/auth/session";
 import { FREE } from "@/lib/billing/entitlements";
 import { PLAN_FEATURES, PLAN_IDS } from "@/lib/billing/plans";
@@ -58,7 +51,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   const showcaseStore = services().growth.showcase;
   // Messages: the orders' first page with the page (one EXISTS first), so nothing loads or shifts after.
 
-  const [home, grow, versions, latest, showcaseOn, plan, orders, bookings] = await Promise.all([
+  const [home, grow, versions, latest, showcaseOn, plan, orders, bookings, bookingSetup] = await Promise.all([
     tab === "home" ? loadHome(user.id, id, lang) : null,
     tab === "grow" ? loadGrow(user.id, id, lang) : null,
     tab === "settings" ? builder.store.listVersions(user.id, id).catch(() => []) : null,
@@ -68,6 +61,8 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     tab === "settings" ? services().entitlements(user.id).catch(() => FREE) : FREE,
     tab === "messages" ? firstOrderPage(services().orders, user.id, id).catch(() => null) : null,
     tab === "messages" ? firstBookingPage(services().bookings, user.id, id).catch(() => null) : null,
+    // The booking setup comes with the page (no skeleton, nothing moves when it arrives).
+    tab === "info" ? bookingSetupView(user.id, id).catch(() => null) : null,
   ]);
   const canDownload = plan.siteDownload;
   const t = getMessages(lang);
@@ -152,7 +147,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             {/* Day-to-day first: what has run out today. */}
             <AvailabilityPanel t={d.soldOut} locale={lang} projectId={id} />
             {/* When customers can book: operational, like sold out and the hours below. */}
-            <BookingSetupPanel t={d.bookings.setup} locale={lang} projectId={id} />
+            {bookingSetup && <BookingSetupPanel t={d.bookings.setup} locale={lang} projectId={id} initial={bookingSetup} />}
             <BusinessPanel t={d} locale={lang} projectId={id} state={{ live: published, outdated: header.outdated }} />
           </>
         )}

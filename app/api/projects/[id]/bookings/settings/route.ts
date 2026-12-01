@@ -2,7 +2,7 @@ import { json } from "@/lib/api/guard";
 import { readJsonCapped } from "@/lib/api/body";
 import { ownerRoute } from "@/lib/api/owner";
 import { bookingSetupSchema, keyServices } from "@/lib/bookings/settings";
-import { suggestServices } from "@/lib/bookings/suggest";
+import { bookingSetupView } from "@/lib/bookings/setup-view";
 import { services } from "@/lib/server/services";
 
 /**
@@ -14,20 +14,8 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/projects/[i
   const { id } = await ctx.params;
   const r = await ownerRoute(id, { mutating: false });
   if (!r.ok) return r.response;
-  const svc = services();
-  const [setup, site] = await Promise.all([svc.bookings.getSetup(r.user.id, id), svc.publish?.sites.getByProject(r.user.id, id) ?? null]);
-  if (!setup) return json(404, { error: "not_found" });
-  const live = site?.status === "published" && site.publishedVersion != null;
-  const siteJson = live ? await r.builder.store.versionFile(r.user.id, id, site.publishedVersion!, "src/site.json").catch(() => null) : null;
-  return json(200, {
-    settings: setup.settings,
-    services: setup.services,
-    saved: setup.saved,
-    live,
-    // The live site has a booking section (customers can see the Book buttons).
-    onSite: Boolean(siteJson && /"type"\s*:\s*"booking"/.test(siteJson)),
-    suggestions: suggestServices(siteJson),
-  });
+  const view = await bookingSetupView(r.user.id, id);
+  return view ? json(200, view) : json(404, { error: "not_found" });
 }
 
 export async function PUT(request: Request, ctx: RouteContext<"/api/projects/[id]/bookings/settings">) {

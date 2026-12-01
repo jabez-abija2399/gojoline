@@ -8,7 +8,7 @@ import { format } from "@/lib/i18n/format";
 import { itemPrice } from "@/lib/availability/price";
 import { phoneLinks } from "@/lib/dashboard/phone";
 import type { OwnerBookingJson, OwnerBookingList } from "@/lib/bookings/owner";
-import { formatDay, formatTime, toMin } from "@/templates/site/src/lib/booking-time";
+import { addDays, addisDate, formatDay, formatTime, timeLines, toMin } from "@/templates/site/src/lib/booking-time";
 import { Confirm, Modal } from "./dialog";
 
 type T = Messages["dashboard"]["bookings"];
@@ -48,6 +48,8 @@ export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale:
   const [busy, setBusy] = useState<Action | null>(null);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<{ text: string; alert?: boolean } | null>(null);
+  // "Today" as Addis Ababa reads it, fixed for this view (day headings).
+  const [today] = useState(() => addisDate(Date.now()));
 
   useEffect(() => {
     if (first.current) {
@@ -113,16 +115,27 @@ export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale:
     setNote({ text: format(action === "block" ? t.blocked : t.cancelledPhone, { n: d.cancelled }) });
   }
 
-  if (error)
-    return (
-      <section aria-labelledby="dash-bookings-title" className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 sm:p-6">
-        <h2 id="dash-bookings-title" className="text-base font-semibold">{t.title}</h2>
-        <div role="alert" className="flex flex-col items-start gap-3">
-          <p>{t.loadFailed}</p>
-          <button type="button" onClick={() => setAttempt((a) => a + 1)} className={`${button} border border-line font-medium`}>{t.retry}</button>
-        </div>
-      </section>
-    );
+  /** Confirm straight from the list (a request's row), with what happened said aloud. */
+  async function quickConfirm(number: string) {
+    if (busy) return;
+    setBusy("confirm");
+    const res = await fetch(`/api/projects/${projectId}/bookings/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "confirm" }) }).catch(() => null);
+    setBusy(null);
+    if (res?.ok) {
+      const d = (await res.json()) as { booking: OwnerBookingJson };
+      setList((l) => l.map((x) => (x.number === number ? d.booking : x)));
+      setNote({ text: format(t.saved.confirm, { number }) });
+    } else setNote({ text: res?.status === 409 ? t.changed : t.failed, alert: true });
+  }
+
+  const dayHeading = (d: string) => (d === today ? t.today : d === addDays(today, 1) ? t.tomorrow : formatDay(d, locale));
+  // Rows under their day (list order is already by time).
+  const days: { date: string; items: OwnerBookingJson[] }[] = [];
+  for (const x of list) {
+    const last = days.at(-1);
+    if (last?.date === x.date) last.items.push(x);
+    else days.push({ date: x.date, items: [x] });
+  }
   const stamp = new Intl.DateTimeFormat(locale === "am" ? "am-ET" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" });
   const b = open?.booking;
 
@@ -144,30 +157,67 @@ export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale:
         </p>
       )}
       <p role={note?.alert ? "alert" : "status"} className={note?.alert ? "text-danger" : "sr-only"}>{note?.text}</p>
-      {list.length === 0 ? (
+      {error ? (
+        // The views stay above, so another one can be tried.
+        <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line p-4">
+          <p>{t.loadFailed}</p>
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className={`${button} border border-line font-medium`}>{t.retry}</button>
+        </div>
+      ) : list.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line p-4">
-          <p className="text-ink-muted">{t.empty}</p>
+          <p className="text-ink-muted">{t.emptyViews[view]}</p>
           {view !== "all" && <button type="button" onClick={() => setView("all")} className={`${button} border border-line font-medium`}>{t.showAll}</button>}
         </div>
       ) : (
-        <ul className={`flex flex-col divide-y divide-line transition-opacity ${loading ? "opacity-60" : ""}`}>
-          {list.map((x) => (
-            <li key={x.number}>
-              <button type="button" onClick={() => void load(x.number).then((ok) => !ok && setNote({ text: t.failed, alert: true }))} className={`flex min-h-16 w-full items-center gap-3 py-2 text-start hover:bg-sunken ${x.status === "requested" ? "border-s-4 border-s-coral ps-3" : "ps-0"}`}>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="sr-only">{t.openPrefix} </span>
-                    <span className="font-semibold tabular-nums">{x.number}</span>
-                    <Badge status={x.status} t={t} />
-                  </span>
-                  <span className="font-medium [overflow-wrap:anywhere]">{when(x, locale)}</span>
-                  <span className="text-sm text-ink-muted [overflow-wrap:anywhere]">{[say(x.service.name, locale), x.people > 1 ? format(t.peopleN, { n: x.people }) : "", x.name].filter(Boolean).join(" · ")}</span>
-                </span>
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-muted rtl:rotate-180" />
-              </button>
-            </li>
+        <div className={`flex flex-col transition-opacity ${loading ? "opacity-60" : ""}`}>
+          {days.map((group) => (
+            <section key={group.date} aria-label={dayHeading(group.date)}>
+              {/* The day stays in view while its bookings scroll under it. */}
+              <h3 className="sticky top-0 z-10 border-b border-line bg-white py-2 text-sm font-semibold text-ink-muted">{dayHeading(group.date)}</h3>
+              <ul className="flex flex-col divide-y divide-line">
+                {group.items.map((x) => {
+                  const tl = timeLines(toMin(x.time), locale);
+                  const call = x.status === "requested" && x.phone ? phoneLinks(x.phone) : null;
+                  return (
+                    <li key={x.number} className={`flex flex-wrap items-center gap-x-2 gap-y-1 py-2 ${x.status === "requested" ? "border-s-4 border-s-coral ps-3" : ""}`}>
+                      <button type="button" onClick={() => void load(x.number).then((ok) => !ok && setNote({ text: t.failed, alert: true }))} className="flex min-h-14 min-w-0 flex-1 basis-56 items-center gap-3 rounded-lg text-start hover:bg-sunken">
+                        <span className="w-24 shrink-0">
+                          <span className="block font-semibold tabular-nums">{tl.main}</span>
+                          {tl.sub && <span className="block text-sm text-ink-muted">{tl.sub}</span>}
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="sr-only">{t.openPrefix} </span>
+                            <span className="font-semibold tabular-nums">{x.number}</span>
+                            <Badge status={x.status} t={t} />
+                          </span>
+                          <span className="text-sm text-ink-muted [overflow-wrap:anywhere]">{[say(x.service.name, locale), x.people > 1 ? format(t.peopleN, { n: x.people }) : "", x.name].filter(Boolean).join(" · ")}</span>
+                        </span>
+                        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-muted rtl:rotate-180" />
+                      </button>
+                      {x.status === "requested" && (
+                        <span className="flex gap-2">
+                          <button type="button" onClick={() => void quickConfirm(x.number)} aria-disabled={busy !== null || undefined} className={`${button} bg-ink text-white hover:bg-ink-hover aria-disabled:opacity-60`}>
+                            <Check aria-hidden="true" className="size-4" />
+                            {t.actions.confirm}
+                            <span className="sr-only"> {x.number}</span>
+                          </button>
+                          {call && (
+                            <a href={call.tel} className={`${button} border border-line font-medium text-ink hover:bg-sunken`}>
+                              <Phone aria-hidden="true" className="size-4" />
+                              {t.call}
+                              <span className="sr-only"> {x.number}</span>
+                            </a>
+                          )}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
 
       <Modal open={Boolean(b)} onClose={() => setOpen(null)} title={b ? format(t.detailTitle, { number: b.number }) : ""} closeLabel={t.close} labelId="dash-booking-title" wide>
