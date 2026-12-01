@@ -64,6 +64,13 @@ describe("sourceOf, deviceOf, isBot", () => {
 });
 
 describe("recordVisit", () => {
+  it("takes a special section's fall-back report without counting a view, and refuses a bad section id", async () => {
+    const { visit, counter } = setup();
+    expect(await visit({ raw: JSON.stringify({ path: "/", ref: "", custom: "roast-steps" }) })).toBe(204);
+    expect(await visit({ raw: JSON.stringify({ path: "/", ref: "", custom: "../x" }) })).toBe(400);
+    expect(await counter.day(PROJECT, "2026-11-16")).toBeNull();
+  });
+
   it("counts a person once a day however many pages they open, and the source on their first visit", async () => {
     const { visit, counter } = setup();
     expect(await visit({ ref: "https://t.me/" })).toBe(204);

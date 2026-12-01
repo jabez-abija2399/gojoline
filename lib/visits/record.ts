@@ -5,6 +5,7 @@ import type { PublicSite } from "@/lib/cloud/types";
 import { addisDay } from "@/lib/dashboard/stats";
 import type { RateLimiter } from "@/lib/rate-limit";
 import { deviceOf, isBot, sourceOf } from "./classify";
+import { reportError } from "@/lib/observability/report";
 import type { VisitCounter } from "./counter";
 
 /** What the site's beacon sends (under 300 bytes): the page, where the visitor came from, and the site key. */
@@ -14,6 +15,8 @@ export const visitBody = z
     ref: z.string().max(150),
     src: z.string().max(20).optional(),
     key: z.string().max(64).optional(),
+    /** A special section that fell back to its standard section in this visitor's browser (not a view). */
+    custom: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/).optional(),
   })
   .strict();
 
@@ -73,6 +76,12 @@ export async function recordVisit(deps: VisitDeps, input: VisitInput): Promise<{
   // Browsers say where a request came from; anything but another site (the published one) is ignored.
   if (input.fetchSite && input.fetchSite !== "cross-site" && input.fetchSite !== "same-site") return { status: 204, allowOrigin };
   if (site.offline || isBot(input.userAgent)) return { status: 204, allowOrigin };
+  // A special section's guard fell back: reported (a few an hour per site), never counted as a view.
+  if (body.data.custom) {
+    const reported = await deps.limiter.hit(`custom-fell-back:${site.projectId}`, 10, 3_600_000);
+    if (reported.allowed) reportError("special section fell back", new Error("custom section guard"), { projectId: site.projectId, section: body.data.custom, path: body.data.path });
+    return { status: 204, allowOrigin };
+  }
 
   const now = (deps.now ?? Date.now)();
   const day = addisDay(now);

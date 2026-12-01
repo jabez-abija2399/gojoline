@@ -9,6 +9,7 @@ import type { Text } from "./lib/types";
 import { styleString, themeVariables } from "./lib/theme";
 import type { Lang, Site } from "./lib/types";
 import type { BuiltPage } from "./lib/details";
+import { whenCustomReady } from "./lib/custom";
 import "./styles.css";
 // Locked (not owner-editable): motion and depth shared by every site, old and new.
 import "./motion.css";
@@ -99,14 +100,19 @@ function start(site: Site, prerendered: boolean, find: (site: Site, path: string
 const data = document.getElementById("site-data")?.textContent;
 if (container.firstElementChild && data) {
   // Published page: its own content is in the page, so the script doesn't carry the whole site.
-  start(JSON.parse(data) as Site, true);
+  const site = JSON.parse(data) as Site;
+  // This page's special sections (their own small scripts) first, so it renders what was prerendered.
+  whenCustomReady(site.pages, () => start(site, true));
   if (document.readyState === "complete") countVisit();
   else addEventListener("load", countVisit, { once: true });
 } else if (import.meta.env.DEV) {
   // Live preview (the dev server only): the whole site. Published builds leave this chunk out,
   // since every published page is prerendered with its own content.
   // Cards' own pages are built from the whole site here, as the published build does.
-  void Promise.all([import("./site"), import("./lib/details"), import("./lib/items")]).then(([{ site }, { findBuiltPage }, { withItemKeys }]) => start(withItemKeys(site), false, findBuiltPage));
+  void Promise.all([import("./site"), import("./lib/details"), import("./lib/items")]).then(([{ site }, { findBuiltPage }, { withItemKeys }]) => {
+    const full = withItemKeys(site);
+    whenCustomReady(full.pages, () => start(full, false, findBuiltPage));
+  });
   // Words still to be filled ("[your question]") are marked in the preview, never on a published site.
   void import("./lib/placeholder-marks").then((m) => m.markPlaceholders());
 }

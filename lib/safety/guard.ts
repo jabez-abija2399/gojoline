@@ -13,8 +13,20 @@ const CONFUSABLES: Record<string, string> = {
 };
 const CONFUSABLE_RE = new RegExp(`[${Object.keys(CONFUSABLES).join("")}]`, "g");
 
+/**
+ * Letters drawn as symbols that NFKC leaves alone: squared and negative circled/squared Latin
+ * capitals (🄰 🅐 🅰) and regional indicators (🇦, flags), read as the letters they show.
+ */
+const SYMBOL_LETTERS = /[\u{1F130}-\u{1F149}\u{1F150}-\u{1F169}\u{1F170}-\u{1F189}\u{1F1E6}-\u{1F1FF}]/gu;
+const symbolLetter = (c: string) => {
+  const cp = c.codePointAt(0)!;
+  const base = cp >= 0x1f1e6 ? 0x1f1e6 : cp >= 0x1f170 ? 0x1f170 : cp >= 0x1f150 ? 0x1f150 : 0x1f130;
+  return String.fromCharCode(65 + cp - base);
+};
+
 export function normalizeText(text: string): string {
   return text
+    .replace(SYMBOL_LETTERS, symbolLetter)
     .normalize("NFKC")
     .replace(CONFUSABLE_RE, (c) => CONFUSABLES[c] ?? c)
     .replace(/[​-‏‪-‮⁠-⁤﻿­]/g, "")

@@ -1,7 +1,7 @@
 import { SECTION_TYPES, type SectionType } from "@/lib/agent/progress";
 
 /** The build timeline's state: pure, so the builder can track it without loading the timeline's UI. */
-export type TimelineKey = "understand" | "plan" | "write" | "check" | "fix" | "finish" | "save" | "ready";
+export type TimelineKey = "understand" | "plan" | "write" | "special" | "check" | "fix" | "finish" | "save" | "ready";
 export interface Timeline {
   steps: { key: TimelineKey; done: boolean }[];
   edits: number;
@@ -21,6 +21,8 @@ const KNOWN_SECTIONS = new Set<string>(SECTION_TYPES);
 /** Only the template's section types become names on screen; anything else is dropped. */
 const isSection = (name?: string): name is SectionType => typeof name === "string" && KNOWN_SECTIONS.has(name);
 const isEdit = (name?: string) => name === "write_file" || name === "search_replace";
+/** The special-section tool (pilot): writes, checks and builds one section in about a minute. */
+const SPECIAL = "write_custom_section";
 
 /**
  * Advances the timeline from the agent's real progress events (no timers): understanding until
@@ -45,7 +47,10 @@ export function nextTimeline(tl: Timeline, event: ProgressEvent): Timeline {
       break;
     case "tool_start":
       finish("understand", "plan");
-      if (event.name === "run_build") {
+      if (event.name === SPECIAL) {
+        finish("write", "fix");
+        start("special");
+      } else if (event.name === "run_build") {
         finish("write", "fix");
         start("check");
       } else if (isEdit(event.name) && !open("fix") && !open("finish") && !open("check")) start("write");
@@ -59,7 +64,10 @@ export function nextTimeline(tl: Timeline, event: ProgressEvent): Timeline {
     case "tool":
       // The call already ran; its step started when it began streaming.
       finish("understand", "plan");
-      if (isEdit(event.name)) {
+      if (event.name === SPECIAL) {
+        edits += 1;
+        finish("special");
+      } else if (isEdit(event.name)) {
         edits += 1;
         if (!has("write")) start("write");
       } else if (event.name === "run_build" && !open("check")) {

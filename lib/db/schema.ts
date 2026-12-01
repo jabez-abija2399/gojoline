@@ -797,3 +797,72 @@ export const nudges = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.kind] })],
 );
+
+/**
+ * Every try at writing a custom section (pilot, docs/DECISIONS.md 2026-12-01): which check it
+ * reached, its problems and its AI cost, so the first-try pass rate and the cost per section can
+ * be measured and good sections turned into template components (scripts/custom-sections.mts).
+ */
+export const customSectionAttempts = pgTable(
+  "custom_section_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** One call of the tool: its tries share it. */
+    runId: uuid("run_id").notNull(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    sectionId: text("section_id").notNull(),
+    sectionName: text("section_name"),
+    /** 1 to 3. */
+    attempt: integer("attempt").notNull(),
+    /** Where it stopped: answer, static, content, safety, build; "passed" when it built. */
+    stage: text("stage").notNull(),
+    ok: boolean("ok").notNull(),
+    /** On the last try: "passed", "fallback" (a standard section instead) or "failed"; null before. */
+    outcome: text("outcome"),
+    /** The problems fed back to the AI (clipped). */
+    problems: text("problems"),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    cacheReadTokens: integer("cache_read_tokens").notNull(),
+    cacheWriteTokens: integer("cache_write_tokens").notNull(),
+    /** Integer nano-USD (1e-9 USD). */
+    costNanoUsd: bigint("cost_nano_usd", { mode: "number" }).notNull(),
+    codeBytes: integer("code_bytes").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("custom_section_attempts_created_idx").on(t.createdAt), index("custom_section_attempts_project_idx").on(t.projectId, t.sectionId)],
+);
+
+/**
+ * The human check on special sections: one row per project and hash of their code and content.
+ * A version with special sections is published only when its hash is approved here.
+ */
+export const customSectionReviews = pgTable(
+  "custom_section_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id").notNull(),
+    slug: text("slug").notNull(),
+    hash: text("hash").notNull(),
+    /** pending, approved, rejected, or superseded (a newer request for the project replaced it). */
+    status: text("status").notNull().default("pending"),
+    /** The sections' code, content and fallback as checked (ReviewSection[]). */
+    sections: jsonb("sections").$type<unknown[]>().notNull(),
+    /** Their prerendered HTML (en, am) and the site's CSS, for the admin's preview. */
+    preview: jsonb("preview").$type<Record<string, unknown>>().notNull(),
+    note: text("note"),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** When admins were emailed about it (at most one email per project an hour). */
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("custom_section_reviews_project_hash_uq").on(t.projectId, t.hash), index("custom_section_reviews_status_idx").on(t.status, t.createdAt)],
+);

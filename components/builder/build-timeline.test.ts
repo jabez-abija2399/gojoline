@@ -56,6 +56,14 @@ describe("build timeline", () => {
     expect(keys(tl)).toEqual(["understand", "write", "finish*"]);
   });
 
+  it("shows a special section (pilot) as its own step that says it takes about a minute", () => {
+    const during = run([{ type: "plan" }, { type: "tool_start", name: "write_custom_section" }]);
+    expect(keys(during)).toEqual(["understand", "plan", "special*"]);
+    const tl = run([{ type: "tool_start", name: "write_custom_section" }, { type: "tool", name: "write_custom_section" }, { type: "build", ok: true }, { type: "done" }]);
+    expect(keys(tl)).toEqual(["understand", "special", "ready"]);
+    expect(tl.edits).toBe(1);
+  });
+
   it("still works with only executed-tool events (older servers)", () => {
     const tl = run([{ type: "plan" }, { type: "tool", name: "write_file" }, { type: "tool", name: "run_build" }, { type: "build", ok: true }, { type: "done" }]);
     expect(keys(tl)).toEqual(["understand", "plan", "write", "check", "ready"]);

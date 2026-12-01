@@ -519,6 +519,26 @@ export interface CtaSection {
   image?: Image;
 }
 
+/**
+ * A section written for this one site when no other section fits (pilot, docs/DECISIONS.md
+ * 2026-12-01). Its component is src/custom/<id>.tsx, written by Gojoline's custom-section tool
+ * and checked before it builds; it may use React and src/custom-api.ts only. Every word it shows
+ * comes from `content`, never from the code, so every language works.
+ */
+export interface CustomSection {
+  type: "custom";
+  /** Names its code file (src/custom/<id>.tsx) and is the section's anchor on the page. */
+  id: string;
+  /** What it is, for the builder and admins ("Roast timeline"). Not shown on the site. */
+  name: string;
+  /** Everything it shows: words as Text, pictures as Image, links, prices, numbers, on/off switches, and lists or groups of these. */
+  content: { [key: string]: CustomValue };
+  /** The closest standard section with the same words, shown if the code fails in a browser. */
+  fallback?: Exclude<Section, CustomSection>;
+}
+
+export type CustomValue = Text | Image | Link | Price | number | boolean | CustomValue[] | { [key: string]: CustomValue };
+
 export type Section =
   | HeroSection
   | AboutSection
@@ -541,7 +561,8 @@ export type Section =
   | QuoteSection
   | MarqueeSection
   | TabsSection
-  | GiveSection;
+  | GiveSection
+  | CustomSection;
 
 export interface Page {
   /** "/" for the home page, otherwise "/menu", "/about" (lowercase, no trailing slash) */

@@ -15,8 +15,11 @@ export interface Workspace {
   writeFile(path: string, content: string): Promise<void>;
   deleteFile(path: string): Promise<void>;
   listFiles(): Promise<string[]>;
-  /** Type check + validation + production build. */
-  runBuild(): Promise<BuildResult>;
+  /**
+   * Type check + validation + production build, stopped after `timeoutMs` (default BUILD_TIMEOUT_MS):
+   * a build runs code written for the site, which must never hang a request.
+   */
+  runBuild(opts?: { timeoutMs?: number }): Promise<BuildResult>;
 }
 
 /**
@@ -26,8 +29,15 @@ export interface Workspace {
 const EDITABLE = [/^src\/site\.json$/, /^src\/styles\.css$/, /^public\/images\/[\w.-]+\.(?:webp|png|jpe?g|avif)$/];
 const READABLE_EXTRA = [/^TEMPLATE\.md$/, /^index\.html$/, /^src\/(?:[\w-]+\/)*[\w-]+\.tsx?$/];
 const LOCKED: RegExp[] = [];
+/**
+ * A custom section's code (pilot, docs/DECISIONS.md 2026-12-01). Saved in versions like
+ * site.json, but written only by the custom-section tool, after its checks (lib/custom-section).
+ */
+export const CUSTOM_CODE = /^src\/custom\/[a-z][a-z0-9-]{1,40}\.tsx$/;
 
 export const MAX_FILE_BYTES = 200_000;
+/** Longest a sandbox build may run (Docker and Vercel alike). */
+export const BUILD_TIMEOUT_MS = 300_000;
 
 export type PathCheck = { ok: true; path: string } | { ok: false; reason: string };
 
@@ -49,6 +59,9 @@ export function checkReadPath(raw: string): PathCheck {
 export function checkWritePath(raw: string): PathCheck {
   const read = checkReadPath(raw);
   if (!read.ok) return read;
+  if (CUSTOM_CODE.test(read.path)) {
+    return { ok: false, reason: `${read.path} is a custom section's code: change it only with write_custom_section` };
+  }
   if (LOCKED.some((re) => re.test(read.path))) {
     return { ok: false, reason: `${read.path} is part of the template core and can't be changed` };
   }
@@ -80,7 +93,8 @@ export class MemoryWorkspace implements Workspace {
   async listFiles() {
     return [...this.files.keys()].sort();
   }
-  async runBuild() {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the memory build has no time to limit
+  async runBuild(_opts?: { timeoutMs?: number }) {
     this.builds += 1;
     return { ...this.build(this.files), durationMs: 1 };
   }

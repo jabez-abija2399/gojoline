@@ -6,7 +6,7 @@ describe("path rules", () => {
   it.each(["src/site.json", "src/styles.css", "public/images/a.webp"])("allows writing %s", (p) => {
     expect(checkWritePath(p).ok).toBe(true);
   });
-  it.each(["src/site.ts", "src/sections/Hero.tsx", "src/App.tsx", "src/x.ts", "public/images/a.svg", "public/vercel.json", "package.json", "vite.config.ts", "../secrets", "/etc/passwd", "src/../package.json", "src/lib/schema.ts", "src/main.tsx", "scripts/prerender.mjs", "node_modules/x/index.js", "public/evil.js", ".env"])(
+  it.each(["src/custom/roast-steps.tsx", "src/custom/../site.ts", "src/site.ts", "src/sections/Hero.tsx", "src/App.tsx", "src/x.ts", "public/images/a.svg", "public/vercel.json", "package.json", "vite.config.ts", "../secrets", "/etc/passwd", "src/../package.json", "src/lib/schema.ts", "src/main.tsx", "scripts/prerender.mjs", "node_modules/x/index.js", "public/evil.js", ".env"])(
     "blocks writing %s",
     (p) => expect(checkWritePath(p).ok).toBe(false),
   );

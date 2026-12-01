@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "check": "tsc --noEmit && node --experimental-strip-types scripts/validate.ts",
-    "build": "npm run check && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
+    "build": "npm run check && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs && node --experimental-strip-types --no-warnings scripts/custom-budget.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run"
   },
@@ -21,7 +21,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "6.3.0",
     "tailwindcss": "4.3.5",
-    "typescript": "^5.9.0",
+    "typescript": "5.9.3",
     "vite": "8.3.8",
     "vitest": "^5.1.0",
     "zod": "^4.6.7"

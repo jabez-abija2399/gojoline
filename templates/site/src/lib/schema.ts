@@ -2,6 +2,10 @@ import { z } from "zod";
 import { contrast, parseHex, readableOn } from "./color.ts";
 import { text } from "./schema-parts.ts";
 import { sectionSchemas } from "../sections/registry.ts";
+import { missingLanguages } from "./custom-content.ts";
+
+/** Custom sections a site may have (pilot): each is code to check, build and keep up. */
+export const MAX_CUSTOM_SECTIONS = 3;
 
 /**
  * Runtime schema mirroring types.ts; the builder and `npm run check` validate site.ts with it. Each
@@ -97,6 +101,17 @@ export const siteSchema = z
       }
       if (d.layout === "pricing") ctx.addIssue({ code: "custom", message: "Plans (pricing layout) have no detail pages", path: ["pages"] });
     }
+    // Custom sections: one code file each (its id), and their words in every language of the site.
+    const customIds: string[] = [];
+    site.pages.forEach((p, pi) =>
+      p.sections.forEach((sec, si) => {
+        if (sec.type !== "custom") return;
+        customIds.push(sec.id);
+        for (const m of missingLanguages(sec.content, site.languages)) ctx.addIssue({ code: "custom", message: m.message, path: ["pages", pi, "sections", si, "content", ...m.path] });
+      }),
+    );
+    if (new Set(customIds).size !== customIds.length) ctx.addIssue({ code: "custom", message: "Custom section ids must be unique across the site", path: ["pages"] });
+    if (customIds.length > MAX_CUSTOM_SECTIONS) ctx.addIssue({ code: "custom", message: `At most ${MAX_CUSTOM_SECTIONS} custom sections per site`, path: ["pages"] });
     for (const p of paths) {
       if (site.languages.some((l) => p === `/${l}` || p.startsWith(`/${l}/`))) {
         ctx.addIssue({ code: "custom", message: `Page path ${p} clashes with a language prefix`, path: ["pages"] });

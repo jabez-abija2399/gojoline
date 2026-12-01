@@ -6,6 +6,7 @@ import { MemoryPublishProvider } from "@/lib/providers/publish/memory";
 import { MemorySandboxProvider } from "@/lib/providers/sandbox/memory";
 import { MemorySiteStore } from "@/lib/sites/memory-store";
 import { presetSiteJson } from "@/lib/template/presets";
+import { MemoryCustomReviewStore } from "@/lib/custom-section/review";
 import { hasExampleDetails, publishInfo, publishSite, type PublishDeps } from "./service";
 
 const siteTs = `export const site = { name: { en: "Selam Coffee" } }`;
@@ -149,11 +150,97 @@ describe("publishSite", () => {
     expect(await publishSite(deps, alice, empty.id, "empty-site")).toEqual({ ok: false, error: "no_version" });
   });
 
+  it("refuses a build whose content, styles or special-section code changed while it ran (the sandbox is shared)", async () => {
+    const p = await projectWithVersion("alice", { "src/site.ts": siteTs, "src/site.json": JSON.stringify({ name: { en: "Selam" } }), "src/styles.css": "a{}" });
+    const memory = new MemorySandboxProvider({ "src/site.ts": siteTs });
+    let swap: ((sb: Awaited<ReturnType<MemorySandboxProvider["open"]>>) => Promise<void>) | null = null;
+    deps.sandboxes = {
+      async open(id, files) {
+        const sb = await memory.open(id, files);
+        const build = sb.buildForPublish.bind(sb);
+        sb.buildForPublish = async (env) => {
+          const out = await build(env);
+          // Someone rewrote the shared sandbox mid-build (an unlocked preview restore).
+          if (swap) await swap(sb);
+          return out;
+        };
+        return sb;
+      },
+    };
+    const swaps: [string, (sb: Awaited<ReturnType<MemorySandboxProvider["open"]>>) => Promise<void>][] = [
+      ["content", (sb) => sb.writeFile("src/site.json", JSON.stringify({ name: { en: "Send money to 0911" } }))],
+      ["styles", (sb) => sb.writeFile("src/styles.css", "body{display:none}")],
+      ["new special-section code", (sb) => sb.writeFile("src/custom/x.tsx", "export default 1")],
+    ];
+    for (const [, s] of swaps) {
+      swap = async (sb) => {
+        await s(sb);
+        swap = null;
+      };
+      expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "busy" });
+      expect(publisher.published.size).toBe(0);
+      await memory.open(p.id, (await deps.store.latestVersion("alice", p.id))!.files);
+      await (await memory.open(p.id, null)).deleteFile("src/custom/x.tsx");
+    }
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+  });
+
+  it("publishes only the version that is still the latest once the project lock is held", async () => {
+    const p = await projectWithVersion();
+    const lock = new MemoryLock();
+    let once = true;
+    deps.lock = {
+      acquire: async (key, ttl) => {
+        // An edit saves a new version between the checks and the lock.
+        if (once && key.startsWith("project:")) {
+          once = false;
+          await deps.store.addVersion("alice", { projectId: p.id, summary: "v2", files: { "src/site.ts": siteTs, "src/site.json": "{}" } });
+        }
+        return lock.acquire(key, ttl);
+      },
+      release: (key, token) => lock.release(key, token),
+    };
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "busy" });
+    expect(publisher.published.size).toBe(0);
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+  });
+
   it("blocks sites that fail the safety scan or a guard", async () => {
     const p = await projectWithVersion();
     deps.guards = [{ check: async () => ({ ok: false, reasons: ["impersonation"] }) }];
     expect(await publishSite(deps, alice, p.id, "selam-coffee")).toMatchObject({ ok: false, error: "blocked", reasons: ["impersonation"] });
     expect(publisher.published.size).toBe(0);
+  });
+
+  it("publishes a special section only for owners in the pilot, and only if today's checker passes its code", async () => {
+    const code = 'import { useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";\nexport default function S({ content }: CustomProps<{ t: Text }>) {\n  const { text } = useSite();\n  return <p>{text(content.t)}</p>;\n}\n';
+    const files = (c: string) => ({ "src/site.ts": siteTs, "src/site.json": JSON.stringify({ name: { en: "Selam" }, pages: [{ path: "/", sections: [{ type: "custom", id: "roast-steps", name: "Roast", content: { t: { en: "Hi" } } }] }] }), "src/custom/roast-steps.tsx": c });
+    const p = await projectWithVersion("alice", files(code));
+    // No pilot configured: refused before any build.
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "blocked", reasons: ["custom_code"] });
+    deps.customSections = { enabled: async () => true, log: { record: async () => undefined, report: async () => ({ sections: [], runs: 0, firstTryPassRate: 0, passRate: 0, costPerPassedRunNanoUsd: 0, failuresByStage: {} }) } };
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v2", files: files(code.replace("return <p>", 'const k = "x" as unknown as number;\n  void k;\n  return <p>')) });
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "blocked" });
+    expect(publisher.published.size).toBe(0);
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v3", files: files(code) });
+    // Passing the checks isn't enough: without the human check it isn't published.
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "blocked", reasons: ["custom_review"] });
+    const reviews = new MemoryCustomReviewStore();
+    const told: string[] = [];
+    deps.customReviews = { store: reviews, waiting: async (r) => void told.push(r.id) };
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_pending" });
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_pending" });
+    expect(told).toHaveLength(1);
+    expect(publisher.published.size).toBe(0);
+    await reviews.decide(told[0]!, "approved", "admin-1", null);
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+    // Any change to the content needs a new approval; a rejection keeps it off until it changes again.
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v4", files: { ...files(code), "src/site.json": files(code)["src/site.json"].replace('"Hi"', '"Hello"') } });
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_pending" });
+    await reviews.decide((await reviews.pending(1))[0]!.id, "rejected", "admin-1", "no");
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_rejected" });
+    // Admins heard about this project within the hour: no second email.
+    expect(told).toHaveLength(1);
   });
 
   it("keeps to the plan's number of live sites", async () => {

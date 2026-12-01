@@ -21,6 +21,16 @@ export class MemorySandboxProvider implements SandboxProvider {
   }
 }
 
+/** The special sections in a site.json, with their headings (what the stand-in build shows of them). */
+function customSections(json: string | undefined): { id: string; heading: Partial<Record<"en" | "am", string>> }[] {
+  try {
+    const site = JSON.parse(json ?? "{}") as { pages?: { sections?: { type?: unknown; id?: unknown; content?: { heading?: Partial<Record<"en" | "am", string>> } }[] }[] };
+    return (site.pages ?? []).flatMap((p) => (p.sections ?? []).flatMap((s) => (s.type === "custom" && typeof s.id === "string" && /^[a-z][a-z0-9-]{1,40}$/.test(s.id) ? [{ id: s.id, heading: s.content?.heading ?? {} }] : [])));
+  } catch {
+    return [];
+  }
+}
+
 class MemorySiteSandbox extends MemoryWorkspace implements SiteSandbox {
   constructor(
     readonly id: string,
@@ -47,7 +57,13 @@ class MemorySiteSandbox extends MemoryWorkspace implements SiteSandbox {
     const build = await this.runBuild();
     if (!build.ok) return { ...build, files: [] };
     const name = /"en": "([^"]*)"/.exec(this.files.get("src/site.json") ?? "")?.[1] ?? "Site";
-    const html = `<!doctype html><html lang="en"><head><title>${name.replace(/[<>&"]/g, "")}</title><script type="module" src="/assets/index-test.js"></script></head><body><h1>${name.replace(/[<>&"]/g, "")}</h1><footer><a href="${env.VITE_REPORT_URL ?? ""}">Report</a></footer></body></html>`;
-    return { ...build, files: [{ path: "index.html", data: Buffer.from(html) }, { path: "assets/index-test.js", data: Buffer.from("console.log(1)") }] };
+    const clean = (s: string) => s.replace(/[<>&"]/g, "");
+    const custom = customSections(this.files.get("src/site.json"));
+    const page = (lang: "en" | "am") =>
+      `<!doctype html><html lang="${lang}"><head><title>${clean(name)}</title><script type="module" src="/assets/index-test.js"></script></head><body><h1>${clean(name)}</h1>${custom.map((s) => `<section id="${s.id}" data-custom="${s.id}" class="custom-section section"><h2>${clean(s.heading[lang] ?? "")}</h2></section>`).join("")}<footer><a href="${env.VITE_REPORT_URL ?? ""}">Report</a></footer></body></html>`;
+    const files = [{ path: "index.html", data: Buffer.from(page("en")) }, { path: "assets/index-test.js", data: Buffer.from("console.log(1)") }];
+    // A site with special sections also gets its Amharic page and a stylesheet (the admin's preview reads them).
+    if (custom.length) files.push({ path: "am/index.html", data: Buffer.from(page("am")) }, { path: "assets/index-test.css", data: Buffer.from(".custom-section{padding:16px}") });
+    return { ...build, files };
   }
 }

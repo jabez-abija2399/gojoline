@@ -55,6 +55,7 @@ Every Gojoline site is this Vite + React + Tailwind project. **Every change is a
 | `posts` | News and updates, newest first (see "News posts") | `heading`, `items[]` (`title`, `date`, `summary`, `body`, `image`, `tag`) or `from` + `limit`, `action` |
 | `pay` | How to pay: Telebirr and bank accounts with copy buttons (see "How to pay") | `heading`, `intro`, `methods[]` (`kind`, `name`, `account`, `holder`), `note` |
 | `form` | Contact, booking, order or registration forms. Answers reach the owner's dashboard and Telegram | `id` (required, e.g. `"booking"`), `kind`, `heading`, `intro`, `fields[]`, `submitLabel`, `successMessage` |
+| `custom` | A "special section" made for this site with its own code (`src/custom/<id>.tsx`), with a standard `fallback` section. Only the `write_custom_section` tool creates or changes one, and only when it is offered and no section above can show what the owner asked for. You may change the words in its `content` with search_replace (same keys, every language) or move or remove the section; never write one by hand or change its `id` | `id`, `name`, `content` |
 
 Form fields: `{ "name": "phone", "label": {...}, "type": "tel", "required": true }`. Types: text, email, tel, date, time, number, select (with `options`), textarea. Keep forms short (2 to 6 fields). Never ask for passwords, PINs, card numbers, bank details or ID numbers. Add a form when the owner wants bookings, orders, registrations or messages; link to it with `"#<id>"` (for example a hero button to `"#booking"`).
 

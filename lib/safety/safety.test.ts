@@ -68,6 +68,10 @@ describe("guard hardening", () => {
   const json = (fields: { name: string; label: Record<string, string> }[], extra = "") =>
     ({ "src/site.json": JSON.stringify({ name: { en: `Cafe ${extra}` }, pages: [{ path: "/", sections: [{ type: "form", fields }] }] }) });
 
+  it.each(["ⒺⓃⓉⒺⓇ ⓎⓄⓊⓇ ⓅⒾⓃ", "🅴🅽🆃🅴🆁 🆈🅾🆄🆁 🅿🅸🅽", "🇪🇳🇹🇪🇷 🇾🇴🇺🇷 🇵🇮🇳", "🄴🄽🅃🄴🅁 🅈🄾🅄🅁 🄿🄸🄽", "🅔🅝🅣🅔🅡 🅨🅞🅤🅡 🅟🅘🅝"])("reads letters drawn as symbols: %s", (s) => {
+    expect(keywordCheck(normalizeText(s))).toContain("phishing");
+  });
+
   it("finds hidden words and refuses forms that ask for PINs or passwords", async () => {
     expect(keywordCheck(normalizeText("enter your P\u200bIN"))).toContain("phishing");
     expect(credentialFields(json([{ name: "telebirr_pin", label: { en: "Telebirr PIN" } }]))).toBe(true);

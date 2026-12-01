@@ -1,4 +1,8 @@
 import "server-only";
+import { customCodeProblems } from "@/lib/custom-section/guard";
+import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
+import { reviewGate, type CustomReviewDeps } from "@/lib/custom-section/review";
+import { changedBuildInputs } from "./build-inputs";
 import { keepPublishedItems } from "@/lib/availability/service";
 import type { AvailabilityStore } from "@/lib/availability/store";
 import { newPayees, type PayAccount } from "@/lib/safety/payments";
@@ -48,6 +52,13 @@ export interface PublishDeps {
   /** Origin of the public Data API the site's forms post to (defaults to the app's origin). */
   dataApiOrigin?: string;
   guards?: PublishGuard[];
+  /** Special sections (pilot): who may publish them. Without it, a site with one isn't published. */
+  customSections?: CustomSectionPilot;
+  /**
+   * The human check on special sections: a version with one goes live only once an admin approved
+   * that exact code and content. Without it, such a version isn't published.
+   */
+  customReviews?: CustomReviewDeps;
   /** Where form definitions are stored at publish time. */
   cloud?: CloudStore;
   assets?: AssetStore;
@@ -97,6 +108,8 @@ export type PublishError =
   | "ordering_restricted"
   | "paused"
   | "disk_full"
+  | "review_pending"
+  | "review_rejected"
   | "failed";
 
 export type PublishOutcome =
@@ -159,7 +172,7 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
     if (firstLive && (await deps.sites.countPublished(user.id, projectId)) >= (plan?.maxSites ?? 1)) {
       return { ok: false, error: "plan_limit" };
     }
-    return await deployLocked(deps, user, projectId, { existing, slug, latest, plan, project, formScan });
+    return await deployLocked(deps, user, projectId, { existing, slug, latest, plan, project, formScan, mustBeLatest: true });
   } finally {
     if (ownerToken) await deps.lock.release(`publish-owner:${user.id}`, ownerToken);
   }
@@ -216,7 +229,7 @@ async function deployLocked(
   deps: PublishDeps,
   user: PublishUser,
   projectId: string,
-  ctx: { existing: Site | null; slug: string; latest: NonNullable<Awaited<ReturnType<ProjectStore["latestVersion"]>>>; plan: Awaited<ReturnType<EntitlementsResolver>> | null; project: NonNullable<Awaited<ReturnType<ProjectStore["getProject"]>>>; formScan: ReturnType<typeof scanForms>; count?: boolean },
+  ctx: { existing: Site | null; slug: string; latest: NonNullable<Awaited<ReturnType<ProjectStore["latestVersion"]>>>; plan: Awaited<ReturnType<EntitlementsResolver>> | null; project: NonNullable<Awaited<ReturnType<ProjectStore["getProject"]>>>; formScan: ReturnType<typeof scanForms>; count?: boolean; mustBeLatest?: boolean },
 ): Promise<PublishOutcome> {
   const { existing, slug, latest, plan, project, formScan } = ctx;
   // Claim the address in our database before anything is deployed (atomic, unique).
@@ -225,14 +238,24 @@ async function deployLocked(
   const token = await deps.lock.acquire(`project:${projectId}`, 6 * 60_000);
   if (!token) return { ok: false, error: "busy" };
   try {
+    // The version checked above must still be the latest once the project is ours (an edit that
+    // landed in between is published on the next try, after its own checks).
+    if (ctx.mustBeLatest && (await deps.store.latestVersion(user.id, projectId))?.number !== latest.number) return { ok: false, error: "busy" };
     const reserved = existing ?? (await deps.sites.getByProject(user.id, projectId));
     const badgeOn = !plan || plan.badge;
     const apiOrigin = deps.dataApiOrigin ?? new URL(deps.appUrl).origin;
     const url = deps.publisher.urlFor(slug);
+    // Special sections: published only for owners in the pilot, and only if they pass today's checks (before any build runs them).
+    const pilot = deps.customSections ? await deps.customSections.enabled(user.id).catch(() => false) : false;
+    const customProblems = await customCodeProblems(latest.files, pilot);
+    if (customProblems.length) {
+      await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: ["custom_code"], problems: customProblems.slice(0, 5), version: latest.number } }).catch(() => undefined);
+      return { ok: false, error: "blocked", reasons: ["custom_code"] };
+    }
     const build = await buildLiveFiles(deps, { ownerId: user.id, projectId, locale: project.locale, files: latest.files, siteKey: reserved?.siteKey ?? null, url, slug });
     if (!build.ok) {
       console.warn("publish build failed", projectId, build.output.slice(-1500));
-      return { ok: false, error: "build_failed" };
+      return { ok: false, error: build.changed ? "busy" : "build_failed" };
     }
     const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
     if (issues.length) return { ok: false, error: "blocked", issues };
@@ -242,6 +265,14 @@ async function deployLocked(
         await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: verdict.reasons, version: latest.number } }).catch(() => undefined);
         return { ok: false, error: "blocked", reasons: verdict.reasons };
       }
+    }
+
+    // Special sections: an admin approves this exact code and content first (admins' own sites too).
+    const review = await reviewGate(deps.customReviews, { projectId, ownerId: user.id, slug, files: latest.files, built: build.files });
+    if (review.gate === "unavailable") return { ok: false, error: "blocked", reasons: ["custom_review"] };
+    if (review.gate === "pending" || review.gate === "rejected") {
+      await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: [`custom_review_${review.gate}`], review: review.review?.id, version: latest.number } }).catch(() => undefined);
+      return { ok: false, error: review.gate === "pending" ? "review_pending" : "review_rejected" };
     }
 
     // The plan alone decides (Free: shown); nothing the AI writes can change it. Added after the
@@ -328,7 +359,7 @@ async function deployLocked(
 export async function buildLiveFiles(
   deps: Pick<PublishDeps, "sandboxes" | "assets" | "settings" | "appUrl" | "dataApiOrigin" | "publisher">,
   site: { ownerId: string; projectId: string; locale: "en" | "am"; files: Record<string, string>; siteKey: string | null; url: string; slug: string },
-): Promise<{ ok: true; files: PublishFile[] } | { ok: false; output: string }> {
+): Promise<{ ok: true; files: PublishFile[] } | { ok: false; output: string; changed?: string[] }> {
   const apiOrigin = deps.dataApiOrigin ?? new URL(deps.appUrl).origin;
   const sandbox = await deps.sandboxes.open(site.projectId, site.files);
   const photos = deps.assets ? await deps.assets.files(site.ownerId, site.projectId) : [];
@@ -349,6 +380,13 @@ export async function buildLiveFiles(
     ...(deps.publisher.setResting ? { VITE_REST_AT_HOST: "1" } : {}),
   });
   if (!build.ok) return { ok: false, output: build.output };
+  // What was built must be exactly what was checked: nothing may have rewritten the sandbox's
+  // content, styles or special sections while the build ran (it is shared with the preview).
+  const changed = await changedBuildInputs(sandbox, site.files);
+  if (changed.length) {
+    reportError("build inputs changed during a publish build", new Error(changed.join(",")), { projectId: site.projectId });
+    return { ok: false, output: `changed during the build: ${changed.join(", ")}`, changed };
+  }
   // Sample photos are published from our own library, never from the sandbox's copy: a name
   // that isn't in the library is dropped.
   const files = build.files.flatMap((f) => {

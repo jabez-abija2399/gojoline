@@ -204,6 +204,7 @@ async function runEdit(deps: BotDeps, link: TelegramLink, projectId: string, req
       const verified = deps.isVerified ? await deps.isVerified(link.userId) : false;
       const r = await publishSite(deps.publish, { id: link.userId, verified }, projectId, site.slug);
       if (r.ok) return say(fill(t.doneLive, { reply }));
+      if (r.error === "review_pending") return say(fill(t.doneReview, { reply }));
     }
   }
   return say(outcome.status === "changed" ? fill(t.done, { reply }) : reply || t.help);

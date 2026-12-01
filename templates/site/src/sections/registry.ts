@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { cardDetail, fact, icon, id, image, itemId, link, price, text } from "../lib/schema-parts.ts";
 import type { Lang, Section, Text } from "../lib/types.ts";
+import { checkCustomContent } from "../lib/custom-content.ts";
 
 /**
  * Every section type in one place: its validation schema and what the builder knows about it
@@ -103,6 +104,29 @@ export const formSectionSchema = z
     successMessage: text,
   })
   .strict();
+
+/** A custom section's id: names its file, src/custom/<id>.tsx, and is its anchor. */
+export const CUSTOM_ID = /^[a-z][a-z0-9-]{1,40}$/;
+
+export const customSectionSchema = z
+  .object({
+    type: z.literal("custom"),
+    id: z.string().regex(CUSTOM_ID, "Custom section id: lowercase letters, numbers, dashes (its code is src/custom/<id>.tsx)").refine((v) => !["root", "main", "site-data"].includes(v), "This id is used by the page itself; choose another"),
+    name: z.string().trim().min(2).max(60),
+    content: z.record(z.string(), z.unknown()),
+    fallback: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict()
+  .superRefine((s, ctx) => {
+    for (const p of checkCustomContent(s.content)) ctx.addIssue({ code: "custom", message: p.message, path: ["content", ...p.path] });
+    if (s.fallback) {
+      // A standard section (checked by its own schema), never another custom one.
+      const type = s.fallback.type;
+      const entry = typeof type === "string" && type !== "custom" && type in sectionRegistry ? sectionRegistry[type as Exclude<SectionType, "custom">] : null;
+      const parsed = entry?.schema.safeParse(s.fallback);
+      if (!parsed?.success) ctx.addIssue({ code: "custom", message: "fallback must be a valid standard section (not custom)", path: ["fallback"] });
+    }
+  });
 
 // The order here is the order of the schema's union (and of its error messages).
 export const sectionRegistry = {
@@ -456,6 +480,13 @@ export const sectionRegistry = {
     name: { en: "Form", am: "ቅጽ" },
     purpose: { en: "Bookings, orders or messages sent to your dashboard", am: "ወደ ዳሽቦርድዎ የሚላኩ ቦታ ማስያዣዎች፣ ትዕዛዞች ወይም መልዕክቶች" },
     category: "contact",
+    blocks: [],
+  }),
+  // Code written for one site by the custom-section tool (pilot); never added in one tap.
+  custom: entry("custom", customSectionSchema, {
+    name: { en: "Special section", am: "ልዩ ክፍል" },
+    purpose: { en: "Made for this site when no standard section fits", am: "ከመደበኛ ክፍሎቹ አንዱም ሳይስማማ ሲቀር ለዚህ ድረ-ገጽ የተሠራ ክፍል" },
+    category: "info",
     blocks: [],
   }),
 } satisfies { [K in SectionType]: { type: K; schema: z.ZodType; meta: SectionMeta<SectionOf<K>> } };

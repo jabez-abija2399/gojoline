@@ -1,6 +1,6 @@
 import "server-only";
 import { Sandbox } from "@vercel/sandbox";
-import type { BuildResult } from "@/lib/agent/workspace";
+import { BUILD_TIMEOUT_MS, type BuildResult } from "@/lib/agent/workspace";
 import { isVersionedPath, lockedTemplateFiles, stockFilesFor, templateFiles } from "@/lib/template/files";
 import type { SandboxProvider, SiteSandbox } from "./types";
 
@@ -148,10 +148,11 @@ class VercelSiteSandbox implements SiteSandbox {
     await this.syncStock();
   }
 
-  async runBuild(): Promise<BuildResult> {
+  async runBuild(opts: { timeoutMs?: number } = {}): Promise<BuildResult> {
     const started = Date.now();
     await this.syncLocked();
-    const res = await this.sandbox.runCommand({ cmd: "npm", args: ["run", "build", "--silent"], cwd: ROOT });
+    // Killed (SIGKILL) by the sandbox at the limit, like Docker's: a build may run code written for the site.
+    const res = await this.sandbox.runCommand({ cmd: "npm", args: ["run", "build", "--silent"], cwd: ROOT, timeoutMs: opts.timeoutMs ?? BUILD_TIMEOUT_MS });
     const output = `${await res.stdout()}\n${await res.stderr()}`.trim();
     return { ok: res.exitCode === 0, output: tail(output, 6000), durationMs: Date.now() - started };
   }
@@ -159,7 +160,7 @@ class VercelSiteSandbox implements SiteSandbox {
   async buildForPublish(env: Record<string, string>) {
     const started = Date.now();
     await this.syncLocked();
-    const res = await this.sandbox.runCommand({ cmd: "npm", args: ["run", "build", "--silent"], cwd: ROOT, env });
+    const res = await this.sandbox.runCommand({ cmd: "npm", args: ["run", "build", "--silent"], cwd: ROOT, env, timeoutMs: BUILD_TIMEOUT_MS });
     const output = tail(`${await res.stdout()}\n${await res.stderr()}`.trim(), 6000);
     if (res.exitCode !== 0) return { ok: false, output, durationMs: Date.now() - started, files: [] };
     const list = await this.sandbox.runCommand({ cmd: "find", args: ["dist", "-type", "f"], cwd: ROOT });

@@ -30,8 +30,8 @@ export class LazySiteSandbox implements SiteSandbox {
   async listFiles() {
     return (await this.ready).listFiles();
   }
-  async runBuild() {
-    return (await this.ready).runBuild();
+  async runBuild(opts?: { timeoutMs?: number }) {
+    return (await this.ready).runBuild(opts);
   }
   async snapshotFiles() {
     return (await this.ready).snapshotFiles();
