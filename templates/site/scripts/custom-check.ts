@@ -371,22 +371,29 @@ export function checkCustomSource(source: string): CustomProblem[] {
   }
 
   /** Names holding state (`const [open, setOpen] = useState(...)`, useRemembered) and ids (useId). */
-  function hookNames(): { state: Set<string>; ids: Set<string> } {
+  function hookNames(): { state: Set<string>; picked: Set<string>; ids: Set<string> } {
     const state = new Set<string>();
+    const picked = new Set<string>();
     const ids = new Set<string>();
+    // A list or set the visitor fills: it starts empty ([] or new Set()), so code can't seed a picture.
+    const empty = (e: ts.Expression | undefined) => !!e && ((ts.isArrayLiteralExpression(e) && e.elements.length === 0) || (ts.isNewExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "Set" && !e.arguments?.length));
     const visit = (n: ts.Node): void => {
       if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer) && ts.isIdentifier(n.initializer.expression)) {
         const hook = n.initializer.expression.text;
         if ((hook === "useState" || hook === "useRemembered") && ts.isArrayBindingPattern(n.name)) {
           const first = n.name.elements[0];
-          if (first && ts.isBindingElement(first) && ts.isIdentifier(first.name)) state.add(first.name.text);
+          if (first && ts.isBindingElement(first) && ts.isIdentifier(first.name)) {
+            state.add(first.name.text);
+            const initial = n.initializer.arguments[hook === "useState" ? 0 : 1];
+            if (empty(initial)) picked.add(first.name.text);
+          }
         }
         if (hook === "useId" && ts.isIdentifier(n.name)) ids.add(n.name.text);
       }
       ts.forEachChild(n, visit);
     };
     visit(file);
-    return { state, ids };
+    return { state, picked, ids };
   }
 
   /** A plain name or a.b.c path, or a literal. */
@@ -395,9 +402,15 @@ export function checkCustomSource(source: string): CustomProblem[] {
     return ts.isPropertyAccessExpression(e) && simple(e.expression);
   }
 
-  /** A selected/active condition: a state value, its negation, or state === a name, path or literal. */
+  /**
+   * A selected/active condition: a state value, its negation, state === a name, path or literal, or
+   * membership in a list or set the visitor fills (picked.includes(i), picked.has(id)).
+   */
   function stateCondition(e: ts.Expression): boolean {
-    const { state } = hookNames();
+    const { state, picked } = hookNames();
+    if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["includes", "has"].includes(e.expression.name.text) && ts.isIdentifier(e.expression.expression) && picked.has(e.expression.expression.text)) {
+      return e.arguments.length === 1 && simple(e.arguments[0]!);
+    }
     if (ts.isParenthesizedExpression(e)) return stateCondition(e.expression);
     if (ts.isIdentifier(e)) return state.has(e.text);
     if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) return stateCondition(e.operand);
