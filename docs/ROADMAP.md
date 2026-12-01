@@ -168,6 +168,12 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [ ] AI photos and logo (the founder is looking for a free image service)
 - [x] Pay-by-transfer block on sites ("How to pay": telebirr and bank accounts with copy, receipt to Telegram/WhatsApp), one reminder email to owners who built but never published, own-address (.et/.com) guide in the Publish window
 
+## Components (2026-12-01)
+- [x] Public component registry for other builders: Ethiopian date, pay by transfer, order on Telegram (shadcn format, /en/components)
+- [ ] Section registry inside the site template (one place per section)
+- [ ] Tap-to-add blocks in the builder (no AI cost)
+- [ ] Static home page without React for signed-out visitors
+
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 
