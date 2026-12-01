@@ -94,6 +94,24 @@ describe("sites worker", () => {
     expect((await get("https://abeni.afridea.et/", env(), { headers: { "if-none-match": `"x", W/${etag}` } })).status).toBe(304);
   });
 
+  it("serves a file the publish didn't change from the earlier deployment its pointer names", async () => {
+    const reads: string[] = [];
+    const e = env({
+      reads,
+      extra: {
+        "sites/abeni/current.json": pointer({ files: [...FILES, "images/a.webp"], from: { "images/a.webp": "d1old000", "assets/app-1.js": "../x", "about/index.html": 5 } }),
+        "sites/abeni/d/d1old000/images/a.webp": "photo",
+      },
+    });
+    expect(await (await get("https://abeni.afridea.et/images/a.webp", e)).text()).toBe("photo");
+    // Malformed entries are ignored: the current deployment's own file.
+    expect(await (await get("https://abeni.afridea.et/assets/app-1.js", e)).text()).toBe("js");
+    expect(await (await get("https://abeni.afridea.et/about", e)).text()).toBe("<h1>about</h1>");
+    expect(reads.filter((k) => k.includes("/d/"))).toEqual(["sites/abeni/d/d1old000/images/a.webp", `sites/abeni/d/${D}/assets/app-1.js`, `sites/abeni/d/${D}/about/index.html`]);
+    // Only files of the current list are served from an earlier deployment.
+    expect((await get("https://abeni.afridea.et/secret.html", env({ extra: { "sites/abeni/current.json": pointer({ files: FILES, from: { "secret.html": "d1old000" } }) } }))).status).toBe(404);
+  });
+
   it("uses the site's 404 page, and never serves older deployments or odd paths", async () => {
     const r = await get("https://abeni.afridea.et/secret");
     expect(r.status).toBe(404);
