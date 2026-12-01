@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
  * Pure helpers for the sandbox runner (deploy/server/runner/server.ts): names, paths, the exact
- * `docker` arguments it may use, and a small tar writer. Kept free of I/O so they are unit-tested.
+ * `docker` arguments it may use, and a small tar writer and reader. Kept free of I/O so they are unit-tested.
  * Node runs this file directly (type stripping): erasable TypeScript only.
  */
 
@@ -118,6 +118,108 @@ export function tarFiles(files: { path: string; data: Buffer }[]): Buffer {
   }
   blocks.push(Buffer.alloc(1024, 0));
   return Buffer.concat(blocks);
+}
+
+/** Folders the app may read back whole (`/pack`): the publish build's output only. */
+export const PACK_DIRS = new Set(["dist"]);
+/** Largest archive `/pack` returns: a site's publish cap (15 MB) plus tar headers. */
+export const MAX_PACK_BYTES = 24 * 1024 * 1024;
+
+/**
+ * `docker exec` arguments that write one folder of the site as a ustar archive to stdout (symlinks
+ * stay links and are dropped by `untar`; a name too long for ustar makes tar fail, so the app
+ * falls back to reading files one by one). Null for any folder outside PACK_DIRS.
+ */
+export function packArgs(name: string, dir: unknown): string[] | null {
+  if (typeof dir !== "string" || !PACK_DIRS.has(dir)) return null;
+  return ["exec", "-u", "node", "-w", "/site", name, "tar", "-c", "--format=ustar", "-f", "-", "--", dir];
+}
+
+/** `docker exec` arguments that print a packable folder's size in bytes (`du -sb`), checked before packing. */
+export function packSizeArgs(name: string, dir: unknown): string[] | null {
+  if (typeof dir !== "string" || !PACK_DIRS.has(dir)) return null;
+  return ["exec", "-u", "node", "-w", "/site", name, "du", "-sb", "--", dir];
+}
+
+/** The minimal stream shapes `pipeCapped` uses (Node's Readable and http.ServerResponse fit). */
+export interface ByteSource {
+  on(event: "data", fn: (chunk: Buffer) => void): unknown;
+  on(event: "end", fn: () => void): unknown;
+  on(event: "error", fn: (e: unknown) => void): unknown;
+  pause(): unknown;
+  resume(): unknown;
+}
+export interface ByteSink {
+  write(chunk: Buffer): boolean;
+  once(event: "drain", fn: () => void): unknown;
+}
+
+/**
+ * Copies `source` into `sink` as it arrives (nothing is held whole in memory), respecting
+ * back-pressure. Past `max` bytes it stops copying, calls `onOver` (which kills the source and
+ * drops the connection) and answers "over"; otherwise "done" when the source ends.
+ */
+export function pipeCapped(source: ByteSource, sink: ByteSink, max: number, onOver: () => void): Promise<"done" | "over" | "error"> {
+  return new Promise((resolve) => {
+    let sent = 0;
+    let finished = false;
+    const finish = (how: "done" | "over" | "error") => {
+      if (finished) return;
+      finished = true;
+      resolve(how);
+    };
+    source.on("data", (chunk) => {
+      if (finished) return;
+      sent += chunk.length;
+      if (sent > max) {
+        onOver();
+        return finish("over");
+      }
+      if (!sink.write(chunk)) {
+        source.pause();
+        sink.once("drain", () => source.resume());
+      }
+    });
+    source.on("end", () => finish("done"));
+    source.on("error", () => finish("error"));
+  });
+}
+
+/**
+ * Reads a ustar archive: regular files only (folders, links and anything else are skipped).
+ * Throws on a damaged archive or a repeated file name, so the caller never publishes part of one
+ * as if it were whole, nor two files under one name.
+ */
+export function untar(archive: Buffer): { path: string; data: Buffer }[] {
+  const files: { path: string; data: Buffer }[] = [];
+  const seen = new Set<string>();
+  const text = (from: number, len: number) => {
+    const raw = archive.subarray(from, from + len);
+    const end = raw.indexOf(0);
+    return raw.subarray(0, end === -1 ? raw.length : end).toString("utf8");
+  };
+  let at = 0;
+  while (at + 512 <= archive.length) {
+    const header = archive.subarray(at, at + 512);
+    if (header.every((b) => b === 0)) return files;
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : header[i]!;
+    if (parseInt(text(at + 148, 8).trim(), 8) !== sum) throw new Error("tar: bad header");
+    const size = parseInt(text(at + 124, 12).trim() || "0", 8);
+    if (!Number.isSafeInteger(size) || size < 0 || at + 512 + size > archive.length) throw new Error("tar: bad size");
+    const type = String.fromCharCode(header[156]!);
+    const prefix = text(at + 345, 155);
+    const name = text(at, 100);
+    if (type === "0" || type === "\0") {
+      const path = prefix ? `${prefix}/${name}` : name;
+      // One name, one file: a repeated entry is never a real build's output.
+      if (seen.has(path)) throw new Error("tar: repeated path");
+      seen.add(path);
+      files.push({ path, data: Buffer.from(archive.subarray(at + 512, at + 512 + size)) });
+    }
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  throw new Error("tar: truncated");
 }
 
 /** Which running workspaces to stop: idle too long, then the least recently used beyond `max`. */

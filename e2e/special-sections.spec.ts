@@ -21,9 +21,19 @@ async function siteWaitingForCheck(page: Page, name: string) {
   const dialog = page.getByRole("dialog", { name: "Publish your site" });
   await dialog.getByLabel("Your site's address").fill(slug);
   await dialog.getByRole("button", { name: "Publish now" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Your special section is waiting for a quick check by Gojoline, usually within a day");
+  // Waiting for the check is a calm note, not an error, and there is nothing to press again yet.
+  await expect(dialog.locator("#publish-error[role=status]")).toContainText("Your special section is waiting for a quick check by Gojoline, usually within a day");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Publish now" })).toHaveCount(0);
   await expectNoSeriousA11yIssues(page);
   return { projectId, slug, dialog };
+}
+
+/** Publishes again from the top bar (the dialog's own button is hidden while a check is pending). */
+async function publishAgain(page: Page, dialog: ReturnType<Page["getByRole"]>) {
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await dialog.getByRole("button", { name: "Publish now" }).click();
 }
 
 /** Each test signs in its own admin (one sign-in code per contact at a time). */
@@ -56,7 +66,7 @@ test("a special section is published once an admin approves its exact code and c
   await expect(admin.getByRole("listitem").filter({ hasText: slug })).toHaveCount(0);
   await close();
 
-  await dialog.getByRole("button", { name: "Publish now" }).click();
+  await publishAgain(page, dialog);
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
   await expect(page.getByText(`https://${slug}.sites.example`).first()).toBeVisible();
 });
@@ -71,13 +81,13 @@ test("a rejected special section stays off; a changed one waits for a new check"
   await item.getByRole("button", { name: "Reject" }).click();
   await expect(admin.getByRole("listitem").filter({ hasText: slug })).toHaveCount(0);
 
-  await dialog.getByRole("button", { name: "Publish now" }).click();
+  await publishAgain(page, dialog);
   await expect(dialog.getByRole("alert")).toContainText("couldn't approve your special section");
 
   // New content is a new request.
   expect((await page.request.post("/api/test/custom-section", { data: { projectId, heading: "Our roast" } })).ok()).toBe(true);
   await dialog.getByRole("button", { name: "Publish now" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("waiting for a quick check");
+  await expect(dialog.locator("#publish-error[role=status]")).toContainText("waiting for a quick check");
   await admin.reload();
   await expect(admin.getByRole("listitem").filter({ hasText: slug })).toBeVisible();
   await close();

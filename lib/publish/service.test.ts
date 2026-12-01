@@ -39,9 +39,22 @@ describe("publishSite", () => {
     const r = await publishSite(deps, alice, p.id, "selam-coffee");
     expect(r).toMatchObject({ ok: true, site: { slug: "selam-coffee", url: "https://selam-coffee.sites.example", publishedVersion: 1 } });
     expect(publisher.published.get("selam-coffee")![0]!.data.toString()).toContain("https://gojoline.com/en/report?site=selam-coffee");
+    // The dialog checks this after a dropped connection.
+    expect((await publishInfo(deps, alice, p.id))?.publishedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
     // A second publish ignores a new slug: the address stays.
     const again = await publishSite(deps, alice, p.id, "other-name");
     expect(again.ok && again.site.slug).toBe("selam-coffee");
+  });
+
+  it("tells the owner each stage as the publish reaches it (and stops where a build fails)", async () => {
+    const p = await projectWithVersion();
+    const stages: string[] = [];
+    expect((await publishSite(deps, alice, p.id, "selam-coffee", { onStage: (s) => stages.push(s) })).ok).toBe(true);
+    expect(stages).toEqual(["preparing", "building", "checking", "going_live"]);
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v2", files: { "src/site.ts": siteTs, "src/site.json": '{"name":{"en":"BROKEN"}}' } });
+    stages.length = 0;
+    expect(await publishSite(deps, alice, p.id, "selam-coffee", { onStage: (s) => stages.push(s) })).toMatchObject({ ok: false, error: "build_failed" });
+    expect(stages).toEqual(["preparing", "building"]);
   });
 
   it("records and announces a live site's changed payment account, not an unchanged one", async () => {
