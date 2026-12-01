@@ -1,0 +1,36 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "gojoline",
+  "homepage": "https://gojoline.afridea.et/en/components",
+  "items": [
+    {
+      "name": "ethiopian-date",
+      "type": "registry:component",
+      "title": "Ethiopian date",
+      "description": "Ethiopian calendar dates, exact on every computer: ኅዳር 21 ቀን 2019 ዓ.ም., with the Gregorian date beside it if you like.",
+      "files": [
+        { "path": "registry/gojoline/components/ethiopian-date.tsx", "type": "registry:component" },
+        { "path": "registry/gojoline/lib/ethiopian-calendar.ts", "type": "registry:lib" }
+      ]
+    },
+    {
+      "name": "pay-transfer",
+      "type": "registry:component",
+      "title": "Pay by transfer (telebirr and banks)",
+      "description": "telebirr and Ethiopian bank accounts with a one-tap copy button and a link to send the receipt on Telegram, in English or Amharic.",
+      "dependencies": ["lucide-react"],
+      "files": [{ "path": "registry/gojoline/components/pay-transfer.tsx", "type": "registry:component" }]
+    },
+    {
+      "name": "telegram-order",
+      "type": "registry:component",
+      "title": "Order on Telegram",
+      "description": "Writes the order out (items, exact total in Birr) and opens the shop's Telegram chat with it ready to send.",
+      "dependencies": ["lucide-react"],
+      "files": [
+        { "path": "registry/gojoline/components/telegram-order-button.tsx", "type": "registry:component" },
+        { "path": "registry/gojoline/lib/telegram-order.ts", "type": "registry:lib" }
+      ]
+    }
+  ]
+}

@@ -170,6 +170,12 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [x] Section registry (2026-12-01): one entry per site section in `templates/site/src/sections/registry.ts` (schema, en/am names and purpose, category, anchor, one-tap blocks with [placeholder] starters); the schema union and App's renderer come from it; tests check every type has a schema, component, TEMPLATE.md row and valid starters in en, am and both
 - [x] "Add a section" in the builder (2026-12-01): a gallery next to "Try another look" with 13 ready blocks by category (questions, steps, times, news, testimonials, numbers, gallery, team, pricing, how to pay, contact, map, call to action), page and place to choose; added as a new version without the AI or credits, Undo takes it away, the chat says what to tell the AI to fill it; publishing waits until the placeholders are filled
 
+## Components (2026-12-01)
+- [x] Public component registry for other builders: Ethiopian date, pay by transfer, order on Telegram (shadcn format, /en/components)
+- [x] Section registry inside the site template (one place per section): `templates/site/src/sections/registry.ts`
+- [x] Tap-to-add blocks in the builder (no AI cost): "Add a section" gallery, 13 blocks
+- [ ] Static home page without React for signed-out visitors
+
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 

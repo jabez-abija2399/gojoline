@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import type { Locale } from "@/lib/i18n/config";
+import { componentsPage } from "@/lib/i18n/messages/components-page";
 import { format, type Messages } from "@/lib/i18n";
 import { services } from "@/lib/server/services";
 import { LanguageSwitch } from "./language-switch";
@@ -33,6 +34,7 @@ export function SiteFooter({ locale, t }: { locale: Locale; t: Messages }) {
         { href: `/${locale}#faq`, label: f.questions },
         { href: `https://t.me/${bot}`, label: f.telegramBot, external: true },
         { href: `/${locale}/report`, label: f.report },
+        { href: `/${locale}/components`, label: componentsPage[locale].link },
       ],
     },
     {
