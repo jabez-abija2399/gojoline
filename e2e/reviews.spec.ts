@@ -37,6 +37,8 @@ test("reviews: a customer writes one, the owner approves and publishes, it shows
     await expect(form.getByRole("radio", { name: "5 stars" })).toBeChecked();
     await form.getByLabel("Your review").fill("The best macchiato on Bole Road, and kind people.");
     await form.getByLabel("Phone or email (optional)").fill("0911 22 33 44");
+    // In the middle of the screen: whatever sits under the fixed header after scrolling counts as covered for axe.
+    await form.getByLabel("Your review").evaluate((e) => e.scrollIntoView({ block: "center" }));
     await expectNoHorizontalScroll(customer);
     await expectNoSeriousA11yIssues(customer);
     await customer.clock.fastForward(4000);

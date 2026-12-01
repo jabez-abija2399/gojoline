@@ -132,7 +132,7 @@ export default function ReviewForm({ business, onClose }: { business: string; on
         <input id="review-name" name="name" autoComplete="name" maxLength={MAX_REVIEW_NAME} aria-required="true" aria-invalid={errors.name ? true : undefined} aria-describedby={describe("name")} className={input} />
         {error("name")}
         <label className="flex min-h-11 items-center gap-2">
-          <input type="checkbox" name="initials" className="size-5" />
+          <input type="checkbox" name="initials" className="size-6 shrink-0" />
           {w.initials}
         </label>
       </div>
