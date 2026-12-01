@@ -26,6 +26,11 @@ export interface Workspace {
 const EDITABLE = [/^src\/site\.json$/, /^src\/styles\.css$/, /^public\/images\/[\w.-]+\.(?:webp|png|jpe?g|avif)$/];
 const READABLE_EXTRA = [/^TEMPLATE\.md$/, /^index\.html$/, /^src\/(?:[\w-]+\/)*[\w-]+\.tsx?$/];
 const LOCKED: RegExp[] = [];
+/**
+ * A custom section's code (pilot, docs/DECISIONS.md 2026-12-01). Saved in versions like
+ * site.json, but written only by the custom-section tool, after its checks (lib/custom-section).
+ */
+export const CUSTOM_CODE = /^src\/custom\/[a-z][a-z0-9-]{1,40}\.tsx$/;
 
 export const MAX_FILE_BYTES = 200_000;
 
@@ -49,6 +54,9 @@ export function checkReadPath(raw: string): PathCheck {
 export function checkWritePath(raw: string): PathCheck {
   const read = checkReadPath(raw);
   if (!read.ok) return read;
+  if (CUSTOM_CODE.test(read.path)) {
+    return { ok: false, reason: `${read.path} is a custom section's code: change it only with write_custom_section` };
+  }
   if (LOCKED.some((re) => re.test(read.path))) {
     return { ok: false, reason: `${read.path} is part of the template core and can't be changed` };
   }

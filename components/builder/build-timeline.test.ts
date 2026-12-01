@@ -56,6 +56,12 @@ describe("build timeline", () => {
     expect(keys(tl)).toEqual(["understand", "write", "finish*"]);
   });
 
+  it("shows a custom section (pilot) as writing, and its build as checking", () => {
+    const tl = run([{ type: "tool_start", name: "write_custom_section" }, { type: "tool", name: "write_custom_section" }, { type: "build", ok: true }, { type: "done" }]);
+    expect(keys(tl)).toEqual(["understand", "write", "ready"]);
+    expect(tl.edits).toBe(1);
+  });
+
   it("still works with only executed-tool events (older servers)", () => {
     const tl = run([{ type: "plan" }, { type: "tool", name: "write_file" }, { type: "tool", name: "run_build" }, { type: "build", ok: true }, { type: "done" }]);
     expect(keys(tl)).toEqual(["understand", "plan", "write", "check", "ready"]);

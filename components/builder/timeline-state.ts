@@ -20,7 +20,8 @@ type ProgressEvent = { type: string; name?: string; ok?: boolean };
 const KNOWN_SECTIONS = new Set<string>(SECTION_TYPES);
 /** Only the template's section types become names on screen; anything else is dropped. */
 const isSection = (name?: string): name is SectionType => typeof name === "string" && KNOWN_SECTIONS.has(name);
-const isEdit = (name?: string) => name === "write_file" || name === "search_replace";
+// write_custom_section (pilot) writes a section, like a file edit.
+const isEdit = (name?: string) => name === "write_file" || name === "search_replace" || name === "write_custom_section";
 
 /**
  * Advances the timeline from the agent's real progress events (no timers): understanding until

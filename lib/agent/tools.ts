@@ -46,6 +46,19 @@ export interface ToolOutcome {
   build?: BuildResult;
   /** Set when a file changed. */
   changedPath?: string;
+  /** Tools that change several files (extra tools): every path, with its content before the call (null: it didn't exist). */
+  originals?: Record<string, string | null>;
+  /** AI cost the tool itself spent (extra tools that call a model), nano-USD. */
+  costNanoUsd?: number;
+}
+
+/**
+ * A tool the agent gets only for some owners (a pilot), run by its own code. It must leave the
+ * workspace building or exactly as it found it, and report what it changed and spent.
+ */
+export interface ExtraTool {
+  definition: ToolDefinition;
+  run(input: unknown, ws: Workspace, opts: { budgetLeftNanoUsd: number; signal?: AbortSignal }): Promise<ToolOutcome>;
 }
 
 const MAX_TOOL_OUTPUT = 12_000;

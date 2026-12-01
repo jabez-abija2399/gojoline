@@ -34,6 +34,7 @@ import { VercelSandboxProvider } from "@/lib/providers/sandbox/vercel";
 import { MemoryRateLimiter, type RateLimiter } from "@/lib/rate-limit";
 import { DenyAllRateLimiter, UpstashRateLimiter } from "@/lib/rate-limit/upstash";
 import { templateFiles } from "@/lib/template/files";
+import { customSectionPilot } from "@/lib/custom-section/pilot";
 import { MemoryLock, RedisLock, type Lock } from "@/lib/lock";
 import { MemoryWaitlistStore, type WaitlistStore } from "@/lib/waitlist/store";
 import type { PublishDeps } from "@/lib/publish/service";
@@ -324,6 +325,8 @@ export function services(): Services {
       // Claude Haiku sizes requests when an API key is set (never in e2e: the word list does).
       const key = process.env.SAYSITE_ANTHROPIC_API_KEY;
       svc.builder.sizer = key && !isE2E(process.env) ? new LLMRequestSizer(new AnthropicLLMProvider(key), usage, process.env.SIZE_MODEL || "claude-haiku-5-5") : new HeuristicSizer();
+      // Custom sections (pilot): admins and CUSTOM_SECTIONS_USERS only; never in e2e (the demo model can't write code).
+      if (!isE2E(process.env)) svc.builder.customSections = customSectionPilot(process.env, db);
     }
     svc.publish = pickPublish(process.env, svc.builder);
     if (!db && svc.publish && svc.builder) svc.growth.showcase = new MemoryShowcaseStore(svc.publish.sites as MemorySiteStore, svc.builder.store);

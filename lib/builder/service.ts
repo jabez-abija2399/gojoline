@@ -19,6 +19,8 @@ import type { ChatMessage, ProjectStore } from "@/lib/projects/types";
 import { biggerSize, DEFAULT_CAP_CENTS_PER_CREDIT, DEFAULT_FIRST_BUILD_CAP_CENTS, firstBuildCapNano, MAX_TURNS_BY_SIZE, sizeRank, type RequestSize } from "@/lib/billing/credits";
 import type { LedgerMeta } from "@/lib/billing/store";
 import type { RequestSizer } from "@/lib/agent/size";
+import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
+import { customSectionTool } from "@/lib/custom-section/tool";
 
 /** Changes and cost cap per request size (from Admin → Settings). */
 export interface SizePricing {
@@ -62,6 +64,8 @@ export interface BuilderDeps {
   };
   /** Sizes requests before they run; without it every request is small. */
   sizer?: RequestSizer;
+  /** Custom sections (pilot): offered to the owners it allows; without it nobody gets them. */
+  customSections?: CustomSectionPilot;
 }
 
 /** Without admin settings: one change per request, no confirmation, the default cap. */
@@ -217,6 +221,9 @@ export async function sendOwnerMessage(
     opening.then((sb) => input.onEvent({ type: "preview", url: sb.previewUrl })).catch(() => undefined);
     const lazy = new LazySiteSandbox(opening, project.id);
     const siteJson = latest?.files["src/site.json"] ?? null;
+    // The custom-section tool (pilot) for owners it is on for; it logs every try with its cost.
+    const pilot = deps.customSections && (await deps.customSections.enabled(input.ownerId).catch(() => false)) ? deps.customSections : null;
+    const extraTools = pilot ? [customSectionTool({ llm: deps.llm, model: deps.model, usage: deps.usage, log: pilot.log, context: { userId: input.ownerId, projectId: project.id } })] : undefined;
 
     const result = await runAgent({
       llm: deps.llm,
@@ -240,6 +247,7 @@ export async function sendOwnerMessage(
       // A free build is the one anyone can start: its cap holds even if the prompt cache missed.
       strictBudget: free,
       maxTurns: MAX_TURNS_BY_SIZE[free || !latest ? "first_build" : size],
+      extraTools,
     });
 
     const sandbox = await opening;
