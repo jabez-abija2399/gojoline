@@ -156,6 +156,20 @@ describe("publishSite", () => {
     expect(publisher.published.size).toBe(0);
   });
 
+  it("publishes a special section only for owners in the pilot, and only if today's checker passes its code", async () => {
+    const code = 'import { useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";\nexport default function S({ content }: CustomProps<{ t: Text }>) {\n  const { text } = useSite();\n  return <p>{text(content.t)}</p>;\n}\n';
+    const files = (c: string) => ({ "src/site.ts": siteTs, "src/site.json": JSON.stringify({ name: { en: "Selam" }, pages: [{ path: "/", sections: [{ type: "custom", id: "roast-steps", name: "Roast", content: { t: { en: "Hi" } } }] }] }), "src/custom/roast-steps.tsx": c });
+    const p = await projectWithVersion("alice", files(code));
+    // No pilot configured: refused before any build.
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "blocked", reasons: ["custom_code"] });
+    deps.customSections = { enabled: async () => true, log: { record: async () => undefined, report: async () => ({ sections: [], runs: 0, firstTryPassRate: 0, passRate: 0, costPerPassedRunNanoUsd: 0, failuresByStage: {} }) } };
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v2", files: files(code.replace("return <p>", 'const k = "x" as unknown as number;\n  void k;\n  return <p>')) });
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "blocked" });
+    expect(publisher.published.size).toBe(0);
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v3", files: files(code) });
+    expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+  });
+
   it("keeps to the plan's number of live sites", async () => {
     const a = await projectWithVersion();
     const b = await projectWithVersion();

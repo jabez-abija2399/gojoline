@@ -3,6 +3,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+// The pages are rendered with an empty environment: the bundle already holds the VITE_* values it
+// needs (Vite inlines them), and code written for one site (src/custom/) runs in this process, so
+// nothing else (a token, a path, the builder's settings) may be readable here.
+for (const key of Object.keys(process.env)) if (key !== "NODE_ENV") delete process.env[key];
+
 const root = process.cwd();
 const dist = join(root, "dist");
 const template = readFileSync(join(dist, "index.html"), "utf8");
@@ -11,6 +16,16 @@ const { render, routes, siteUrl, prepare } = await import(pathToFileURL(join(roo
 await prepare();
 
 const escapeAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+// A page with special sections fetches their scripts alongside the page's own, not after it.
+const assetsDir = /<script type="module" crossorigin src="([^"]*\/)index-[\w-]+\.js"/.exec(template)?.[1] ?? "/assets/";
+const customChunks = existsSync(join(dist, "assets")) ? readdirSync(join(dist, "assets")).filter((f) => /^custom-[a-z0-9-]+-[\w-]+\.js$/.test(f)) : [];
+const preloads = (html) =>
+  [...new Set([...html.matchAll(/data-custom="([a-z][a-z0-9-]{1,40})"/g)].map((m) => m[1]))]
+    // Chunk names end in an 8-character hash (which may hold "-"): custom-<id>-<hash>.js.
+    .flatMap((id) => customChunks.filter((f) => f.length === `custom-${id}-`.length + 11 && f.startsWith(`custom-${id}-`)))
+    .map((f) => `<link rel="modulepreload" crossorigin href="${assetsDir}${f}">`)
+    .join("");
 const urls = routes();
 for (const url of urls) {
   const page = render(url);
@@ -19,7 +34,7 @@ for (const url of urls) {
   const base = page.head.includes('rel="icon"') ? template.replace(/<link rel="icon" href="\/favicon\.svg"[^>]*>\s*/, "") : template;
   const html = base
     .replace(`lang="<!--app-lang-->"`, `lang="${page.htmlAttrs.lang}" style="${escapeAttr(page.htmlAttrs.style)}"`)
-    .replace("<!--app-head-->", page.head)
+    .replace("<!--app-head-->", () => page.head + preloads(page.html))
     .replace("<!--app-html-->", page.html);
   const file = url === "/" ? join(dist, "index.html") : join(dist, url.slice(1), "index.html");
   mkdirSync(dirname(file), { recursive: true });

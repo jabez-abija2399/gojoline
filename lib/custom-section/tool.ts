@@ -27,7 +27,7 @@ delete json.$schema;
 export const customToolDefinition = {
   name: CUSTOM_TOOL,
   description: [
-    "Pilot: makes ONE section with its own code, for when NO section in the template guide can show what the owner asked for (for example an interactive size guide, a step-by-step tour with a toggle, a comparison the owner flips through). Always prefer standard sections: they are faster, cost less and are already tested.",
+    "Pilot: makes ONE section with its own code (call it a \"special section\" when you talk to the owner), for when NO section in the template guide can show what the owner asked for (for example an interactive size guide, a step-by-step tour with a toggle, a comparison the owner flips through). Always prefer standard sections: they are faster, cost less and are already tested.",
     "Write in `request` exactly what the section shows and does: every word in each site language (or the facts to write them from), any prices, and which photos to use (/images/... from the owner, /stock/... from the library). Another writer gets only this request and the site's languages, style and form ids.",
     "The tool writes the code and content, checks them and builds the site (up to 3 tries). Then it reports one of: added; a standard section added in its place; nothing changed. When it wasn't added as asked, tell the owner plainly.",
     "To change how an existing custom section looks or works, call it again with its id (and a full request). To change only its words, edit its `content` in site.json. Build the rest of your edits first: the tool needs a site that builds.",

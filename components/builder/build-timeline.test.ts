@@ -56,9 +56,11 @@ describe("build timeline", () => {
     expect(keys(tl)).toEqual(["understand", "write", "finish*"]);
   });
 
-  it("shows a custom section (pilot) as writing, and its build as checking", () => {
+  it("shows a special section (pilot) as its own step that says it takes about a minute", () => {
+    const during = run([{ type: "plan" }, { type: "tool_start", name: "write_custom_section" }]);
+    expect(keys(during)).toEqual(["understand", "plan", "special*"]);
     const tl = run([{ type: "tool_start", name: "write_custom_section" }, { type: "tool", name: "write_custom_section" }, { type: "build", ok: true }, { type: "done" }]);
-    expect(keys(tl)).toEqual(["understand", "write", "ready"]);
+    expect(keys(tl)).toEqual(["understand", "special", "ready"]);
     expect(tl.edits).toBe(1);
   });
 

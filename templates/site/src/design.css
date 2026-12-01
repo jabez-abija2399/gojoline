@@ -1498,3 +1498,39 @@
     letter-spacing: 0.02em;
   }
 }
+
+/*
+ * Special (custom) sections: a safety net for code written for one site. Muted text on the soft
+ * brand tint falls under 4.5:1 in some themes, so it takes the text colour there; bars use the
+ * site's colours; a disabled button looks disabled.
+ */
+@layer components {
+  .custom-section :is(.bg-primary-soft, .meta-item) .text-muted {
+    color: var(--site-text);
+  }
+  .custom-section :is(progress, meter) {
+    width: 100%;
+    height: 0.75rem;
+    accent-color: var(--site-primary);
+  }
+  .custom-section progress {
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--site-line);
+  }
+  .custom-section progress::-webkit-progress-bar {
+    background: var(--site-line);
+  }
+  .custom-section progress::-webkit-progress-value {
+    background: var(--site-primary);
+  }
+  .custom-section progress::-moz-progress-bar {
+    background: var(--site-primary);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}

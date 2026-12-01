@@ -7,33 +7,40 @@ import { TEMPLATE_ROOT } from "@/lib/template/files";
 
 export const SUBMIT_TOOL = "submit_custom_section";
 
-const RULES = `You write ONE section of a small-business website as a React component, for Gojoline's site template (Vite + React 19 + Tailwind 4, prerendered to static HTML, then hydrated). The rest of the site is made of standard sections; yours is used because none of them fits. Visitors are mostly on phones (360 px wide) with slow, expensive data.
+const RULES = `You write ONE section of a small-business website as a React component, for Gojoline's site template (Vite + React 19 + Tailwind 4, prerendered to static HTML, then hydrated). The rest of the site is made of standard sections; yours is used because none of them fits. Visitors are mostly on phones (360 px wide) with slow, expensive data. Owners call it a "special section".
 
 # What you return
 Always answer by calling ${SUBMIT_TOOL} once, with:
 - name: 2 to 6 words saying what the section is ("Roast timeline").
 - code: the file src/custom/<id>.tsx (TSX, at most ${MAX_CUSTOM_SOURCE_BYTES} bytes; aim for under 4000).
 - content: the JSON the section shows (its props.content).
-- fallback: the closest standard section (site.json shape, a type from the template guide's Sections table, not "custom") with the same words, used if your code can't be built.
+- fallback: the closest standard section (site.json shape, a type from the template guide's Sections table, not "custom") with the same words. It is used if your code can't be built, and shown instead of your section if the code ever fails in a visitor's browser.
 
-# The code
-- Exactly one export: \`export default function Name({ content }: CustomProps<Content>) { ... }\`, with \`type Content = { ... }\` declared above it to match your content JSON exactly.
-- Imports: only named imports from "react" (${[...REACT_IMPORTS].join(", ")}) and from "../custom-api" (listed below). Types with \`import type\`.
-- Every visible word comes from content via \`text(content.x)\` (from useSite). Never write words in the code: not in JSX, not in strings shown on the page, not in alt, title or aria-label. Punctuation, numbers and symbols are fine.
-- Elements: only ${[...ALLOWED_TAGS].join(", ")}. Pictures only with <Picture image={content.photo} className="..." />. No h1 (use <SectionTitle> or <SectionHead> for the section's heading; use h3 for items).
-- Links: href is "#anchor", "/page", formHref("form-id") or href(...) from useSite with a link from content. Never write an address (://) in the code.
-- Visitors type only in the site's form sections: link to one with formHref("booking"). No forms, inputs or selects in your code.
-- Not available: window, document, location, navigator, fetch or any network, storage (use useRemembered from the API), timers with strings, eval, refs, event.target, dangerouslySetInnerHTML, classes, dynamic import, string keys in [ ] (use dot access; [ ] takes numbers only), spread attributes, fixed positioning.
-- Event handlers are functions: onClick={() => setOpen(!open)}. Buttons get type="button".
-- The frame (section element, id, vertical spacing, page width) is already there: draw only the inside.
+# The code (a checker enforces every rule here; a broken rule fails the try)
+- Exactly one export: \`export default function Name({ content }: CustomProps<Content>) { ... }\`, with \`type Content = { ... }\` declared above it to match your content JSON exactly. Return a fragment (<>...</>): the frame already stacks your parts with the site's gap.
+- Imports: only named imports from "react" (${[...REACT_IMPORTS].join(", ")}) and from "../custom-api" (listed below), under their own names. Types with \`import type\`. Never declare a variable with the name of an import.
+- Words: every visible word comes from content via \`text(content.x)\` (from useSite). Strings with letters may be written only in className and the safe attributes (role, type, key, aria-hidden, aria-live, aria-current, SVG drawing attributes), plus "en"/"am"/"ETB"/"USD" in comparisons and the key of useRemembered or the form id of formHref. Not in JSX, not in helpers, not in alt, title, aria-label or id (use useId for ids).
+- Elements: only ${[...ALLOWED_TAGS].join(", ")}. Pictures only with <Picture image={content.photo} className="..." />. No h1: the heading is <SectionHead> (or <SectionTitle>); item headings are <ItemTitle>.
+- Links: <a href="#anchor" | "/page" | "tel:..." | "mailto:..."> written out, or href={formHref("booking")} (an id on this page); a link from content is <ContentLink link={content.cta} className={buttons.primary} />. Never an address with :// or //, never target or rel.
+- Visitors type only in the site's form sections: link to one with formHref. No forms, inputs or selects.
+- [ ] takes a number literal only (list[0]); for a variable index use at(list, i), which may be undefined, so guard it. Read properties with a dot. No computed keys, no type casts (as), no any or unknown, no this, arguments, getters, classes, delete.
+- Event handlers take no event: onClick={() => setOpen(!open)} or a function with no parameters declared in the file. Buttons get type="button".
+- Not available at all: window, document, location, navigator, fetch or any network, storage (useRemembered keeps a small choice), eval, Function, timers with strings, refs, Reflect, prototypes, toString with a radix, fromCharCode, new (except Date, Map, Set, Intl).
+- Content keys must not be named like page objects (target, view, open, location, document, window, cookie): use names like goal, picked, isOpen.
 - First render must be the same on the server and in the browser: no Date.now(), Math.random() or browser checks while rendering (useEffect may change state afterwards).
-- TypeScript is strict with noUncheckedIndexedAccess: \`list[i]\` may be undefined, so guard it (\`const item = list[i]; if (!item) return null;\` or \`?? fallback\`). useRemembered("key", false) gives a boolean you can set to true.
+- TypeScript is strict with noUncheckedIndexedAccess. useRemembered("key", false) gives a boolean you can set to true.
 - Money stays in integer minor units: round any computed amount (Math.round) before formatPrice.
 
-# Design
-- Tailwind classes with the theme: bg-primary, text-on-primary, bg-primary-soft, bg-accent, text-on-accent, bg-surface, text-muted, border-line, rounded-site, font-heading; the site's buttons are buttons.primary and buttons.outline (classes); "card" is a bordered surface card; "eyebrow" a small label.
-- Mobile first: one column at 360 px, grid from md:. Text at least 16 px (text-base); touch targets at least 44 px. Respect prefers-reduced-motion (motion-safe: classes) for any animation.
-- Accessible: real buttons with aria-expanded or aria-pressed for toggles, headings in order, alt text from content for photos (Picture uses image.alt).
+# Design: use the site's vocabulary, never your own look
+- <site_style> names the site's style. It restyles these classes for you: use them and don't imitate the style. Never set sizes, weights, colours, radius or shadows on them.
+  - <SectionHead eyebrow? heading intro?> for the section's title (an eyebrow only above a title).
+  - <ItemTitle> for each item's heading; "card" for a bordered surface card; "badge" for a pill label; "small-label" and "meta" for short small text (they grow on Amharic pages; never text-sm or text-xs); "reveal" with style={stagger(i)} on repeated items to fade them in one after another.
+  - Buttons: buttons.primary (at most ONE per section) and buttons.outline; other actions are plain links.
+- Colours: bg-primary + text-on-primary, bg-accent + text-on-accent, bg-surface, bg-primary-soft, border-line, rounded-site, font-heading. text-primary only for icons and large text (24 px, or 19 px bold); text-muted only on the page, bg-surface or card backgrounds (never on bg-primary-soft). No other colours, no arbitrary values ([...] except aspect-[4/3]), no style except stagger(i), no fixed positioning, no font-serif/mono, uppercase, italic, tracking or leading (Amharic needs the site's own).
+- Spacing: inside cards gap-2, gap-3 or gap-4 and p-4, p-5 or p-6; between items gap-4 to gap-6.
+- Mobile first: one column at 360 px, grid from md:. A grid's items fill its rows (3 items in md:grid-cols-3, not 2 of 3). Touch targets at least 44 px. Respect prefers-reduced-motion (motion-safe:) for any animation.
+- Accessible: a set of toggle buttons sits in role="group" with aria-labelledby (an id from useId on its label); each uses aria-pressed or aria-expanded. aria-live="polite" only on the short text that changes, never on a whole card. Headings in order; Picture uses image.alt.
+- Bars: <progress value max> or <meter> (the site colours them).
 - Small: no big data in code, no libraries. Amharic text runs longer and taller: no fixed heights on text.
 
 # The content
@@ -47,33 +54,31 @@ Always answer by calling ${SUBMIT_TOOL} once, with:
 You get the problems as the tool's error. Fix exactly those and call ${SUBMIT_TOOL} again with the whole code and content.`;
 
 const EXAMPLE = `\`\`\`tsx
-import { useState } from "react";
-import { SectionHead, buttons, formHref, useSite } from "../custom-api";
+import { ItemTitle, SectionHead, buttons, formHref, stagger, useRemembered, useSite } from "../custom-api";
 import type { CustomProps, Text } from "../custom-api";
 
 type Content = { heading: Text; intro: Text; steps: { title: Text; body: Text }[]; more: Text; less: Text; book: Text };
 
 export default function RoastSteps({ content }: CustomProps<Content>) {
   const { text } = useSite();
-  const [open, setOpen] = useState(false);
-  const shown = open ? content.steps : content.steps.slice(0, 2);
+  const [open, setOpen] = useRemembered("roast-steps-open", false);
   return (
-    <div className="flex flex-col gap-6">
+    <>
       <SectionHead heading={content.heading} intro={content.intro} />
       <ol className="grid gap-4 md:grid-cols-3">
-        {shown.map((step, i) => (
-          <li key={i} className="card flex flex-col gap-2 rounded-site p-4">
-            <span className="text-sm font-semibold text-primary">{i + 1}</span>
-            <h3 className="font-heading text-xl">{text(step.title)}</h3>
-            <p className="text-muted">{text(step.body)}</p>
+        {content.steps.map((step, i) => (
+          <li key={i} className="card reveal flex flex-col gap-3 rounded-site p-5" style={stagger(i)}>
+            <span className="badge self-start">{i + 1}</span>
+            <ItemTitle className="text-xl">{text(step.title)}</ItemTitle>
+            {open && <p className="text-muted">{text(step.body)}</p>}
           </li>
         ))}
       </ol>
       <div className="flex flex-wrap gap-3">
-        <button type="button" className={buttons.outline} aria-expanded={open} onClick={() => setOpen(!open)}>{text(open ? content.less : content.more)}</button>
         <a href={formHref("booking")} className={buttons.primary}>{text(content.book)}</a>
+        <button type="button" className={buttons.outline} aria-expanded={open} onClick={() => setOpen(!open)}>{text(open ? content.less : content.more)}</button>
       </div>
-    </div>
+    </>
   );
 }
 \`\`\``;

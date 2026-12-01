@@ -87,7 +87,21 @@ function scanHtml(file: string, html: string, opts: ScanOptions, issues: ScanIss
   }
 }
 
+/**
+ * A special section's own script (assets/custom-<id>-<hash>.js) holds only its code: names that
+ * reach code from strings, the page or Node never belong there. A tripwire behind the checker
+ * (templates/site/scripts/custom-check.ts) and the CSP (no eval on published pages).
+ */
+const CUSTOM_CHUNK = /^assets\/custom-[a-z0-9-]+-[\w-]+\.js$/;
+const CUSTOM_REACH = /\b(constructor|Function|globalThis|eval|__proto__|prototype|process|require|Reflect|getPrototypeOf|getOwnPropertyDescriptors?|fromCharCode|fromCodePoint|document|window|location|cookie|fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage)\b/;
+
+export function scanCustomChunk(file: string, js: string, issues: ScanIssue[]) {
+  const m = CUSTOM_REACH.exec(js);
+  if (m) issues.push({ file, rule: "custom-reach", detail: snippet(js, m.index) });
+}
+
 function scanJs(file: string, js: string, issues: ScanIssue[]) {
+  if (CUSTOM_CHUNK.test(file)) scanCustomChunk(file, js, issues);
   // The bundle is our template plus agent-written sections; catch the obvious abuse patterns.
   const rules: [string, RegExp][] = [
     ["password-field", /type\s*:\s*["']password["']/],

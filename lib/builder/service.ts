@@ -21,6 +21,7 @@ import type { LedgerMeta } from "@/lib/billing/store";
 import type { RequestSizer } from "@/lib/agent/size";
 import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
 import { customSectionTool } from "@/lib/custom-section/tool";
+import { customCodeProblems } from "@/lib/custom-section/guard";
 
 /** Changes and cost cap per request size (from Admin → Settings). */
 export interface SizePricing {
@@ -350,6 +351,9 @@ async function creditsAfter(deps: BuilderDeps, ownerId: string): Promise<{ credi
 export async function restoreVersion(deps: BuilderDeps, input: { ownerId: string; projectId: string; number: number }) {
   const version = await deps.store.getVersion(input.ownerId, input.projectId, input.number);
   if (!version) return null;
+  // A special section comes back only for owners in the pilot, and only if it passes today's checks.
+  const pilot = deps.customSections ? await deps.customSections.enabled(input.ownerId).catch(() => false) : false;
+  if ((await customCodeProblems(version.files, pilot)).length) return null;
   const token = await deps.lock.acquire(`project:${input.projectId}`, LOCK_TTL_MS);
   if (!token) return null;
   try {

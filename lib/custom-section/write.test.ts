@@ -60,7 +60,11 @@ describe("writeCustomSection", () => {
     const r = await writeCustomSection(d, ws, request);
     expect(d.llm.requests).toHaveLength(MAX_CUSTOM_ATTEMPTS);
     expect(r.outcome).toBe("fallback");
-    expect(r.message).toContain("Tell the owner plainly");
+    expect(r.message).toContain("Tell the owner exactly this");
+    expect(r.ownerMessage?.en).toBe("I couldn't make that special design this time, so I used a standard steps section with the same words. Want me to try again?");
+    expect(r.ownerMessage?.am).toContain("«ደረጃዎች»");
+    // Build errors stay out of what the owner is told.
+    expect(JSON.stringify(r.ownerMessage)).not.toContain("BROKEN");
     expect(await ws.readFile("src/custom/roast-steps.tsx")).toBeNull();
     expect((await sections(ws)).map((s) => s.type)).toEqual(["hero", "steps", "form", "cta"]);
     expect(r.originals).toEqual({ "src/site.json": JSON.stringify(testSite, null, 2) });
@@ -109,6 +113,29 @@ describe("writeCustomSection", () => {
     await writeCustomSection(d, ws, request);
     expect(d.log.attempts[0]).toMatchObject({ stage, ok: false });
     expect(d.log.attempts[0]!.problems).toContain(problem);
+  });
+
+  it("keeps the writer's standard section with the code, for browsers where the code fails", async () => {
+    const ws = workspace();
+    await writeCustomSection(deps(new ScriptedLLMProvider([submit({})])), ws, request);
+    const custom = (await sections(ws)).find((s) => s.type === "custom") as { fallback?: { type: string } };
+    expect(custom.fallback?.type).toBe("steps");
+  });
+
+  it("refuses links to anchors the page doesn't have, and accepts the page's own", async () => {
+    const d = deps(new ScriptedLLMProvider([submit({ code: goodCode.replace("<ol>", '<a href="#nowhere" className="underline" /><a href="#booking" className="underline" /><ol>') }), submit({})]));
+    await writeCustomSection(d, workspace(), request);
+    expect(d.log.attempts[0]).toMatchObject({ stage: "content" });
+    expect(d.log.attempts[0]!.problems).toContain('"#nowhere"');
+    expect(d.log.attempts[0]!.problems).not.toContain('"#booking"');
+  });
+
+  it("runs the safety words check over the code's own strings too", async () => {
+    const ws = workspace();
+    const code = goodCode.replace('className="flex flex-col gap-4"', 'className="flex flex-col gap-4" role="send your pin to verify your account"');
+    const d = deps(new ScriptedLLMProvider([submit({ code })]));
+    const r = await writeCustomSection(d, ws, request);
+    expect(r.outcome).toBe("refused");
   });
 
   it("asks again when the model answers without the tool", async () => {

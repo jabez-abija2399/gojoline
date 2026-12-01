@@ -8,7 +8,8 @@ import { keywordCheck } from "@/lib/safety/keywords";
 import { MAX_CUSTOM_SOURCE_BYTES } from "@/templates/site/scripts/custom-rules";
 import { customTexts, missingLanguages } from "@/templates/site/src/lib/custom-content";
 import { MAX_CUSTOM_SECTIONS } from "@/templates/site/src/lib/schema";
-import { customSectionSchema, sectionRegistry, SECTION_TYPES, type SectionType } from "@/templates/site/src/sections/registry";
+import { customSectionSchema, sectionAnchor, sectionRegistry, SECTION_TYPES, type SectionType } from "@/templates/site/src/sections/registry";
+import type { Section } from "@/templates/site/src/lib/types";
 import type { AttemptStage, CustomAttempt, CustomSectionLog, RunOutcome } from "./log";
 import { customCount, findCustom, formIds, parseSite, placeSection, siteLanguages } from "./place";
 import { customSystemPrompt, SUBMIT_TOOL, submitTool } from "./prompt";
@@ -38,6 +39,8 @@ export interface CustomWriteInput {
 }
 
 export interface CustomWriteResult {
+  /** When it wasn't added as asked: what to tell the owner, word for word, in each language. */
+  ownerMessage?: { en: string; am: string };
   outcome: RunOutcome | "refused" | "invalid";
   /** For the builder agent: what happened and what to tell the owner. */
   message: string;
@@ -62,6 +65,37 @@ const codePath = (id: string) => `src/custom/${id}.tsx`;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n[... more]` : s);
 const pathText = (path: (string | number | symbol)[]) => path.map((p) => (typeof p === "number" ? `[${p}]` : `.${String(p)}`)).join("");
 
+/** The owner's words when a special section wasn't made (fixed, so no error text ever reaches them). */
+export function ownerSentence(kind: "fallback" | "failed", type?: string): { en: string; am: string } {
+  if (kind === "failed") {
+    return {
+      en: "I couldn't make that special design this time, and nothing on your site changed. Want me to try again, or use a standard section?",
+      am: "ያንን ልዩ ዲዛይን በዚህ ጊዜ መሥራት አልቻልኩም፤ በድረ-ገጽዎ ላይ ምንም አልተቀየረም። እንደገና ልሞክር ወይስ መደበኛ ክፍል ልጠቀም?",
+    };
+  }
+  const name = type && SECTION_TYPES.includes(type as SectionType) ? sectionRegistry[type as SectionType].meta.name : { en: "standard", am: "መደበኛ" };
+  return {
+    en: `I couldn't make that special design this time, so I used a standard ${name.en.toLowerCase()} section with the same words. Want me to try again?`,
+    am: `ያንን ልዩ ዲዛይን በዚህ ጊዜ መሥራት አልቻልኩም፤ ስለዚህ ተመሳሳይ ቃላት ያለው መደበኛ «${name.am}» ክፍል ተጠቅሜያለሁ። እንደገና ልሞክር?`,
+  };
+}
+
+/** The tool's answer to the agent: the owner's sentence to pass on, and details it must never quote. */
+function forAgent(owner: { en: string; am: string }, what: string, details: string): string {
+  return `${what}\nTell the owner exactly this, in the language they wrote in, and nothing about errors or code:\nEN: ${owner.en}\nAM: ${owner.am}\n<details_for_you_only never_quote="true">\n${details}\n</details_for_you_only>`;
+}
+
+/** Ids a same-page link can reach on this page: its sections' anchors and the new section's own id. */
+function pageAnchors(site: { pages?: { path?: unknown; sections?: { type?: unknown; id?: unknown }[] }[] }, path: string, ownId: string): Set<string> {
+  const page = (site.pages ?? []).find((p) => p.path === path);
+  const ids = new Set<string>([ownId, "main"]);
+  for (const s of page?.sections ?? []) {
+    const anchor = typeof s.type === "string" && SECTION_TYPES.includes(s.type as SectionType) ? sectionAnchor(s as Section) : undefined;
+    if (anchor) ids.add(anchor);
+  }
+  return ids;
+}
+
 /** The standard section to use instead, if the code never builds: valid, and not custom. */
 function validFallback(raw: unknown): Record<string, unknown> | null {
   const type = (raw as { type?: unknown } | null)?.type;
@@ -77,7 +111,6 @@ function brief(input: CustomWriteInput, site: ReturnType<typeof parseSite> & { o
     `<site_languages>${JSON.stringify(siteLanguages(s))}</site_languages>`,
     `<site_style>${typeof s.theme?.style === "string" ? s.theme.style : "warm"}</site_style>`,
     `<form_ids>${JSON.stringify(formIds(s))}</form_ids>`,
-    `<takes_orders>${s.ordering?.enabled === true}</takes_orders>`,
     current ? `<current_code>\n${current.code}\n</current_code>\n<current_content>\n${JSON.stringify(current.content)}\n</current_content>` : "",
     `<request>\n${input.request}\n</request>`,
   ]
@@ -103,6 +136,7 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
   }
   if (!existing && !site.site.pages!.some((p) => p.path === input.page)) return { ...none, outcome: "invalid", message: `The site has no page "${input.page}".` };
   const languages = siteLanguages(site.site);
+  const anchors = pageAnchors(site.site, existing ? String(site.site.pages![existing.page]!.path) : input.page, input.id);
   const path = codePath(input.id);
   const oldCode = await ws.readFile(path);
   const oldSection = existing ? site.site.pages![existing.page]!.sections![existing.index] : null;
@@ -196,7 +230,8 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
         await record(pending, "fallback");
         return {
           outcome: "fallback",
-          message: `The custom section couldn't be made after ${attempts} tries (last problems:\n${summary}\n). A standard "${String(fallback.type)}" section with the same words was added in its place, and the site builds. Tell the owner plainly, in their language, that the special design couldn't be made this time and that you used a standard section instead; offer to adjust it.`,
+          message: forAgent(ownerSentence("fallback", String(fallback.type)), `The special section couldn't be made after ${attempts} tries. A standard "${String(fallback.type)}" section with the same words was added in its place, and the site builds.`, summary),
+          ownerMessage: ownerSentence("fallback", String(fallback.type)),
           attempts,
           costNanoUsd: cost,
           originals: { [SITE]: siteJson },
@@ -209,7 +244,8 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
   await record(pending, "failed");
   return {
     outcome: "failed",
-    message: `The custom section couldn't be made after ${attempts} tries, and nothing was changed (last problems:\n${summary}\n). ${existing ? "The section stays as it was." : "Add the closest standard section yourself if it helps."} Tell the owner plainly, in their language, that the special design couldn't be made this time.`,
+    message: forAgent(ownerSentence("failed"), `The special section couldn't be made after ${attempts} tries, and nothing was changed. ${existing ? "The section stays as it was." : "If the owner agrees, add the closest standard section yourself."}`, summary),
+    ownerMessage: ownerSentence("failed"),
     attempts,
     costNanoUsd: cost,
     originals: {},
@@ -227,17 +263,22 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
     const sub = parsed.data;
     const fb = validFallback(sub.fallback);
     // The checker loads TypeScript's parser: only when a custom section is actually written.
-    const { checkCustomSource, formatProblems } = await import("@/templates/site/scripts/custom-check");
+    const { checkCustomSource, codeAnchors, codeStrings, formatProblems } = await import("@/templates/site/scripts/custom-check");
     const staticProblems = formatProblems(path, checkCustomSource(sub.code));
     if (staticProblems.length) return { stage: "static", problems: staticProblems, sub, fallback: fb };
-    const section = { type: "custom", id: input.id, name: sub.name, content: sub.content };
+    // The writer's standard section travels with the code: the site shows it if the code fails in a browser.
+    const section = { type: "custom", id: input.id, name: sub.name, content: sub.content, ...(fb ? { fallback: fb } : {}) };
     const shape = customSectionSchema.safeParse(section);
     const contentProblems = [
       ...(shape.success ? [] : shape.error.issues.map((i) => `${pathText(i.path).slice(1)}: ${i.message}`)),
       ...missingLanguages(sub.content, languages).map((p) => `content${pathText(p.path)}: ${p.message}`),
     ];
     if (contentProblems.length) return { stage: "content", problems: contentProblems, sub, fallback: fb };
-    const words = normalizeText([sub.name, ...customTexts(sub.content).flatMap((t) => Object.values(t.text))].join("\n"));
+    // Same-page links must reach something on the page.
+    const missing = codeAnchors(sub.code).filter((a) => !anchors.has(a));
+    if (missing.length) return { stage: "content", problems: missing.map((a) => `"#${a}": nothing on this page has that id. Ids on this page: ${[...anchors].join(", ") || "none"}.`), sub, fallback: fb };
+    // Every word the code or content could show goes through the safety words check.
+    const words = normalizeText([sub.name, ...customTexts(sub.content).flatMap((t) => Object.values(t.text)), ...codeStrings(sub.code)].join("\n"));
     if (keywordCheck(words).length) return { stage: "safety", problems: ["refused by the safety words check"], sub };
     const placed = placeSection(siteJson, section, { id: input.id, page: input.page, position: input.position });
     if (!placed.ok) return { stage: "content", problems: [placed.reason], sub, fallback: fb };

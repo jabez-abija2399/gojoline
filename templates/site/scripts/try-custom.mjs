@@ -25,13 +25,17 @@ cafe.pages[0].sections.splice(1, 0, {
     more: say("Show all steps", "ሁሉንም ደረጃዎች አሳይ"),
     less: say("Show fewer", "ጥቂት አሳይ"),
     book: say("Book a tasting", "ቅምሻ ያስይዙ"),
+    priceNote: say("Slowly roasted", "ቀስ ብሎ የተቆላ"),
+    menu: { label: say("Our menu", "ምናሌያችን"), href: "/menu" },
   },
+  fallback: { type: "steps", heading: say("From bean to cup", "ከፍሬ እስከ ስኒ"), items: [{ title: say("Pick", "መልቀም") }, { title: say("Roast", "መቁላት") }] },
 });
 mkdirSync("src/custom", { recursive: true });
 writeFileSync("src/custom/roast-steps.tsx", readFileSync("test/fixtures/custom-sample.tsx", "utf8").replaceAll('"../../src/custom-api"', '"../custom-api"'));
 writeFileSync("src/site.json", JSON.stringify(cafe, null, 2));
 try {
-  execSync("npm run build --silent", { stdio: "inherit" });
+  // Publish-time settings reach the pages although the prerender runs with an empty environment.
+  execSync("npm run build --silent", { stdio: "inherit", env: { ...process.env, VITE_SITE_URL: "https://try.example" } });
   const assets = readdirSync("dist/assets");
   const gz = (f) => gzipSync(readFileSync(`dist/assets/${f}`), { level: 9 }).length;
   const index = assets.filter((f) => /^index-.*\.js$/.test(f)).reduce((n, f) => n + gz(f), 0);
@@ -41,6 +45,8 @@ try {
   const en = readFileSync("dist/index.html", "utf8");
   const am = readFileSync("dist/am/index.html", "utf8");
   if (!en.includes("From bean to cup") || !am.includes("ከፍሬ እስከ ስኒ")) throw new Error("custom section missing from the prerendered pages");
+  if (!en.includes('<link rel="canonical" href="https://try.example/">')) throw new Error("publish settings (VITE_*) missing from the prerendered page");
+  if (!/<link rel="modulepreload" crossorigin href="\/assets\/custom-roast-steps-[\w-]{8}\.js">/.test(en)) throw new Error("no modulepreload for the custom chunk");
   if (custom.length !== 1 || index > 102_400) throw new Error("custom section not in its own chunk, or index over budget");
   console.log("custom section prerendered in en and am, in its own chunk");
 } finally {

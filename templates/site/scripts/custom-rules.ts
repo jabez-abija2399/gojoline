@@ -17,7 +17,7 @@ export const REACT_IMPORTS = new Set(["useState", "useReducer", "useMemo", "useC
 export const REACT_TYPES = new Set(["ReactNode", "CSSProperties", "FC", "ReactElement"]);
 
 /** What src/custom-api.ts exports (kept equal to it by test/custom.test.tsx). */
-export const API_EXPORTS = new Set(["useSite", "Picture", "SectionTitle", "SectionHead", "ItemTitle", "Icon", "AddToOrder", "formatPrice", "formHref", "buttons", "useRemembered"]);
+export const API_EXPORTS = new Set(["useSite", "Picture", "SectionTitle", "SectionHead", "ItemTitle", "Icon", "ContentLink", "formatPrice", "formHref", "buttons", "useRemembered", "at", "stagger"]);
 export const API_TYPES = new Set(["CustomProps", "Text", "Image", "Link", "Price", "Lang", "IconName"]);
 
 /** Plain HTML and SVG elements custom code may draw. No scripts, frames, forms, inputs, media or raw images (use Picture). */
@@ -28,4 +28,26 @@ export const ALLOWED_TAGS = new Set([
   "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td",
   "details", "summary", "a", "button", "progress", "meter",
   "svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "defs", "linearGradient", "radialGradient", "stop", "title", "text", "tspan", "clipPath", "mask",
+]);
+
+/**
+ * Attributes custom code may set on plain elements (anything else is refused). Links: `href` on
+ * <a> only, written out or formHref(...); links from content go through <ContentLink>.
+ */
+export const ALLOWED_ATTRIBUTES = new Set([
+  "className", "key", "role", "id", "type", "href", "disabled", "hidden", "tabIndex", "open", "value", "max", "min", "low", "high", "optimum",
+  "dateTime", "scope", "colSpan", "rowSpan", "style",
+  "viewBox", "xmlns", "fill", "stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin", "strokeDasharray", "fillRule", "clipRule", "clipPath", "mask",
+  "d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "points", "transform", "opacity", "offset",
+  "stopColor", "stopOpacity", "gradientTransform", "gradientUnits", "preserveAspectRatio", "focusable", "textAnchor",
+]);
+
+/**
+ * Attributes (and component props) whose written-out value may contain letters: none of them is
+ * read or heard by visitors. Words people read come from content; `aria-*` values with words too.
+ */
+export const LETTER_ATTRIBUTES = new Set([
+  "className", "key", "role", "type", "aria-hidden", "aria-live", "aria-current", "aria-orientation", "aria-haspopup", "aria-atomic",
+  "viewBox", "xmlns", "fill", "stroke", "strokeLinecap", "strokeLinejoin", "fillRule", "clipRule", "d", "transform", "preserveAspectRatio",
+  "gradientUnits", "stopColor", "textAnchor", "focusable", "name", "at", "sizes",
 ]);

@@ -190,7 +190,9 @@ Site layers: components → AI composition → custom code → export (`docs/ARC
 - [x] Custom code sections (pilot): `custom` section type with code in `src/custom/<id>.tsx`, the `src/custom-api.ts` API, static checks (`scripts/custom-check.ts`), the `write_custom_section` tool (3 tries, standard fallback), per-try logging (`custom_section_attempts`), admins and `CUSTOM_SECTIONS_USERS` only, `scripts/custom-sections.mts` report. Eval: 15/15 built, 73% first try, ~$0.06 per section (`evals/RESULTS.md`)
 - [ ] Code export on a higher plan (later)
 - Follow-ups for the pilot:
-  - A custom section with `AddToOrder` adds prices from its own content: Orders v2 recomputes totals from the published catalog, so it must read custom sections' prices too, or `AddToOrder` leaves the custom API.
+  - `AddToOrder` was removed from the custom API (2026-12-01): orders accept only item keys from the published catalogue. A special section that sells would need catalogue item keys; add that only with a decision.
+  - When a special section's code fails in a visitor's browser, the fallback shows, but nobody is told: send `{ sectionId, message }` on the visits beacon and raise a dashboard notice for the owner (i18n).
+  - The salon template's home page has a hydration mismatch (React #418) that predates this slice; find and fix it.
   - Time: up to 3 tries of model + sandbox build (about 25–65 s each) inside the builder's 300 s request; on Vercel a slow sandbox could hit it. Measure in the pilot; if needed run the tool as a background job.
   - A custom section's script loads before the page becomes interactive (hydration waits for it): add a `modulepreload` for its chunk in the prerendered page if pilots show a delay on slow phones.
   - Admin view of `scripts/custom-sections.mts` (Admin → Analytics) once the pilot has data; the "Add a section" list names custom sections "Custom section", not by their name.

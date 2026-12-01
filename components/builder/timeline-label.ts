@@ -32,7 +32,7 @@ export function writingLabel(t: T, sections: SectionType[]): string {
 
 /** What each step is called on screen (the writing step names its sections). */
 export function stepLabels(t: T, timeline: Timeline): Record<TimelineKey, string> {
-  return { understand: t.tlUnderstand, plan: t.tlPlan, write: writingLabel(t, timeline.sections), check: t.tlChecking, fix: t.tlFixing, finish: t.tlFinish, save: t.tlSave, ready: t.tlReady };
+  return { understand: t.tlUnderstand, plan: t.tlPlan, write: writingLabel(t, timeline.sections), special: t.tlSpecial, check: t.tlChecking, fix: t.tlFixing, finish: t.tlFinish, save: t.tlSave, ready: t.tlReady };
 }
 
 /** The step in progress (or the last one when all are done). */

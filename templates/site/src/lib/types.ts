@@ -525,6 +525,8 @@ export interface CustomSection {
   name: string;
   /** Everything it shows: words as Text, pictures as Image, links, prices, numbers, on/off switches, and lists or groups of these. */
   content: { [key: string]: CustomValue };
+  /** The closest standard section with the same words, shown if the code fails in a browser. */
+  fallback?: Exclude<Section, CustomSection>;
 }
 
 export type CustomValue = Text | Image | Link | Price | number | boolean | CustomValue[] | { [key: string]: CustomValue };

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SAFE_HREF } from "./safe-href.ts";
 
 /**
  * The building blocks every section's schema shares (src/sections/registry.ts) and the site schema
@@ -13,7 +14,7 @@ export const safeHref = z
   .string()
   .max(500)
   .refine(
-    (h) => /^(#[\w-]*|\/[\w\-/#]*|tel:\+?[\d\s-]+|mailto:[^\s<>"]+|https:\/\/[^\s<>"]+)$/.test(h),
+    (h) => SAFE_HREF.test(h),
     "Links must be #anchor, /path, tel:, mailto: or https://",
   );
 

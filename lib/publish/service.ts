@@ -1,4 +1,6 @@
 import "server-only";
+import { customCodeProblems } from "@/lib/custom-section/guard";
+import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
 import { newPayees, type PayAccount } from "@/lib/safety/payments";
 import { movedPage, noticeTargets } from "./hosts";
 import { reportError } from "@/lib/observability/report";
@@ -46,6 +48,8 @@ export interface PublishDeps {
   /** Origin of the public Data API the site's forms post to (defaults to the app's origin). */
   dataApiOrigin?: string;
   guards?: PublishGuard[];
+  /** Special sections (pilot): who may publish them. Without it, a site with one isn't published. */
+  customSections?: CustomSectionPilot;
   /** Where form definitions are stored at publish time. */
   cloud?: CloudStore;
   assets?: AssetStore;
@@ -225,6 +229,13 @@ async function deployLocked(
     const badgeOn = !plan || plan.badge;
     const apiOrigin = deps.dataApiOrigin ?? new URL(deps.appUrl).origin;
     const url = deps.publisher.urlFor(slug);
+    // Special sections: published only for owners in the pilot, and only if they pass today's checks (before any build runs them).
+    const pilot = deps.customSections ? await deps.customSections.enabled(user.id).catch(() => false) : false;
+    const customProblems = await customCodeProblems(latest.files, pilot);
+    if (customProblems.length) {
+      await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: ["custom_code"], problems: customProblems.slice(0, 5), version: latest.number } }).catch(() => undefined);
+      return { ok: false, error: "blocked", reasons: ["custom_code"] };
+    }
     const build = await buildLiveFiles(deps, { ownerId: user.id, projectId, locale: project.locale, files: latest.files, siteKey: reserved?.siteKey ?? null, url, slug });
     if (!build.ok) {
       console.warn("publish build failed", projectId, build.output.slice(-1500));

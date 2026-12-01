@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { CustomSection } from "./lib/types";
 
 /**
@@ -16,8 +16,8 @@ export { Picture } from "./components/Picture";
 export { SectionTitle, ItemTitle } from "./components/SectionTitle";
 export { SectionHead } from "./components/SectionHead";
 export { Icon } from "./components/Icon";
-/** "Add" to the basket, on sites that take orders (nothing otherwise). */
-export { AddToOrder } from "./components/Order";
+/** A link from content: `<ContentLink link={content.cta} className={buttons.primary} />` (its label, or children). */
+export { ContentLink } from "./components/ContentLink";
 /** "150 Birr" / "150 ብር" from { amountMinor: 15000, currency: "ETB" }. */
 export { formatPrice } from "./lib/i18n";
 export type { Text, Image, Link, Price, Lang, IconName } from "./lib/types";
@@ -25,6 +25,16 @@ export type { Text, Image, Link, Price, Lang, IconName } from "./lib/types";
 /** What a custom section's component receives: its own content, in the shape it declares. */
 export interface CustomProps<C = CustomSection["content"]> {
   content: C;
+}
+
+/** The item of a list at a variable index (custom code writes only number literals inside [ ]). */
+export function at<T>(list: readonly T[] | undefined, index: number): T | undefined {
+  return Array.isArray(list) && Number.isInteger(index) && index >= 0 && index < list.length ? list[index] : undefined;
+}
+
+/** The site's reveal delay for the i-th repeated item: `<li className="reveal" style={stagger(i)}>`. */
+export function stagger(index: number): CSSProperties {
+  return { "--i": Math.max(0, Math.min(20, Math.trunc(index) || 0)) } as CSSProperties;
 }
 
 /** The site's button looks (44 px tall, theme colours). */

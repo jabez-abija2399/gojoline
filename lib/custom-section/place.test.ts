@@ -51,6 +51,14 @@ describe("custom section prompt", () => {
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
+  it("its example passes the checker the writer is held to", async () => {
+    const { checkCustomSource } = await import("@/templates/site/scripts/custom-check");
+    const text = customSystemPrompt().map((b) => b.text).join("\n");
+    const example = /```tsx\n([^]*?)```/.exec(text)?.[1] ?? "";
+    expect(example).toContain("export default function");
+    expect(checkCustomSource(example)).toEqual([]);
+  });
+
   it("picks one declaration from a source file", () => {
     const source = readFileSync("templates/site/src/lib/types.ts", "utf8");
     expect(declaration(source, "Text")).toBe("export type Text = { en?: string; am?: string };");

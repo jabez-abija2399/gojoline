@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderToString } from "react-dom/server";
@@ -10,7 +10,7 @@ import { customIds, loadCustom, registerCustom, type CustomComponent } from "../
 import { siteSchema } from "../src/lib/schema";
 import type { CustomSection, Lang, Site } from "../src/lib/types";
 import { sectionRegistry } from "../src/sections/registry";
-import { API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, checkCustomProgram, checkCustomSource } from "../scripts/custom-check";
+import { API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, checkCustomSource, codeAnchors, codeStrings } from "../scripts/custom-check";
 import { loadersModule, usedCustomIds } from "../scripts/custom-sections";
 import Sample from "./fixtures/custom-sample";
 
@@ -23,6 +23,7 @@ const wrap = (body: string, imports = 'import { useSite } from "../custom-api";\
   `${imports}\nexport default function S({ content }: CustomProps<{ title: Text }>) {\n  const { text } = useSite();\n${body}\n}\n`;
 
 const messages = (src: string) => checkCustomSource(src).map((p) => p.message);
+const poc = (name: string) => read(`./fixtures/attacks/${name}`);
 
 describe("custom section checker", () => {
   it("passes the sample section", () => {
@@ -31,69 +32,116 @@ describe("custom section checker", () => {
 
   it.each([
     ["a heading from content", "  return <h2>{text(content.title)}</h2>;"],
-    ["state, effects and ids", '  return <div className="grid gap-2" />;', 'import { useEffect, useId, useState } from "react";\nimport { useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
-    ["a page link and an anchor", '  return <a href="/menu#today" className="btn">{text(content.title)}</a>;'],
-    ["punctuation and numbers between words", '  return <p>{text(content.title)} · 2 / 3 —</p>;'],
-    ["language checks in code", '  return <p className={1 > 0 ? "a" : "b"}>{text(content.title)}</p>;'],
-    ["SVG drawings", '  return <svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" /></svg>;'],
+    ["state, effects and ids", '  const id = useId();\n  const [n, setN] = useState(0);\n  useEffect(() => undefined, []);\n  return <div id={id} className="grid gap-2" onClick={() => setN(n + 1)} />;', 'import { useEffect, useId, useState } from "react";\nimport { useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
+    ["a page link and an anchor", '  return <a href="/menu#today" className="underline">{text(content.title)}</a>;'],
+    ["punctuation and numbers between words", "  return <p>{text(content.title)} · 2 / 3 —</p>;"],
+    ["language checks in code", '  const { lang } = useSite();\n  return <p className={lang === "am" ? "text-lg" : "text-base"}>{text(content.title)}</p>;'],
+    ["SVG drawings", '  return <svg viewBox="0 0 10 10" aria-hidden="true" fill="currentColor"><circle cx="5" cy="5" r="4" /></svg>;'],
     ["a timer with a function", "  setTimeout(() => undefined, 10);\n  return null;"],
-    ["list index access", "  const xs = [1, 2];\n  const i = 0;\n  return <p>{xs[i]}{xs[0]}</p>;"],
-    ["style objects", '  return <div style={{ width: "40%" }} />;'],
-    ["an exported type", '  return null;\n}\nexport type Extra = { a: number };\nfunction unused() {'],
+    ["a number index and at()", "  const xs = [1, 2];\n  return <p>{xs[0]}{at(xs, 1)}</p>;", 'import { at, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
+    ["stagger for the reveal", '  return <ol>{[1, 2].map((n, i) => <li key={i} className="reveal" style={stagger(i)}>{n}</li>)}</ol>;', 'import { stagger, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
+    ["class names joined with spaces", '  const on = true;\n  return <div className={"card p-4 " + (on ? "bg-primary text-on-primary" : "bg-surface") + ` rounded-site`} />;'],
+    ["a handler declared once, without the event", "  const go = () => undefined;\n  return <button type=\"button\" onClick={go} />;"],
+    ["a content link", "  return <ContentLink link={content.cta} />;", 'import { ContentLink, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
+    ["an exported type", "  return null;\n}\nexport type Extra = { a: number };\nfunction unused() {"],
+    ["as const", "  const xs = [1, 2] as const;\n  return <p>{xs[0]}</p>;"],
   ])("allows %s", (_name, body, imports?: string) => {
     expect(messages(wrap(body, imports))).toEqual([]);
   });
 
   it.each([
-    ["fetch", "  void fetch(\"/x\");\n  return null;", "fetch"],
+    ["fetch", '  void fetch("/x");\n  return null;', "fetch"],
     ["XMLHttpRequest", "  new XMLHttpRequest();\n  return null;", "XMLHttpRequest"],
     ["WebSocket", '  new WebSocket("/x");\n  return null;', "WebSocket"],
     ["EventSource", '  new EventSource("/x");\n  return null;', "EventSource"],
     ["sendBeacon", '  navigator.sendBeacon("/x");\n  return null;', "navigator"],
-    ["sendBeacon on something else", '  const n = { sendBeacon: (x: string) => x };\n  n.sendBeacon("/x");\n  return null;', "sendBeacon"],
+    ["sendBeacon on something else", "  const n = { s: 1 };\n  void n.sendBeacon;\n  return null;", "sendBeacon"],
     ["eval", '  eval("1");\n  return null;', "eval"],
+    ["(0, eval)", '  (0, eval)("1");\n  return null;', "eval"],
     ["new Function", '  new Function("return 1");\n  return null;', "Function"],
     ["setTimeout with a string", '  setTimeout("alert(1)", 10);\n  return null;', "needs a function"],
-    ["setInterval with a variable", '  const s = "x";\n  setInterval(s, 10);\n  return null;', "needs a function"],
     ["dangerouslySetInnerHTML", '  return <div dangerouslySetInnerHTML={{ __html: "x" }} />;', "dangerouslySetInnerHTML"],
     ["document.cookie", "  return <p>{document.cookie}</p>;", "document"],
-    ["cookie through another object", "  const d = { cookie: 1 };\n  return <p>{d.cookie}</p>;", "cookie"],
-    ["localStorage", '  localStorage.setItem("a", "b");\n  return null;', "localStorage"],
-    ["sessionStorage", '  sessionStorage.setItem("a", "b");\n  return null;', "sessionStorage"],
-    ["window.location", '  window.location.href = "/";\n  return null;', "window"],
-    ["location", '  location.assign("/x");\n  return null;', "location"],
-    ["window.open", '  open("/x");\n  return null;', "open"],
+    ["cookie through another object", "  const d = { a: 1 };\n  return <p>{String(d.cookie)}</p>;", "cookie"],
+    ["localStorage", "  localStorage.clear();\n  return null;", "localStorage"],
+    ["window.location", "  window.location.reload();\n  return null;", "window"],
+    ["window.open", "  open();\n  return null;", "open"],
     ["a script tag", "  return <script />;", "<script>"],
     ["an iframe", "  return <iframe />;", "<iframe>"],
-    ["a form with an action", '  return <form action="/x" />;', "<form>"],
+    ["a form", "  return <form />;", "<form>"],
     ["an input", "  return <input />;", "<input>"],
     ["a raw img", "  return <img />;", "Picture"],
     ["an h1", "  return <h1>{text(content.title)}</h1>;", "SectionTitle"],
-    ["an inline event string", '  return <button onclick="alert(1)" />;', "inline event"],
-    ["an event handler as a string", '  return <button onClick="alert(1)" />;', "must be a function"],
+    ["an inline event string", '  return <button onclick="alert(1)" />;', "onclick"],
+    ["an event handler as a string", '  return <button onClick="alert(1)" />;', "no parameters"],
+    ["an event handler that takes the event", "  return <button onClick={(e) => e} />;", "no parameters"],
+    ["a setter as the handler (it would get the event)", "  const [v, setV] = useState(0);\n  return <button onClick={setV}>{v}</button>;", "no parameters"],
     ["a ref", "  return <div ref={null} />;", "ref attribute"],
     ["spread attributes", "  const p = {};\n  return <div {...p} />;", "Spread"],
     ["hard-coded words", "  return <p>Welcome to our shop</p>;", "Words in the code"],
     ["hard-coded words as a string child", '  return <p>{"Welcome"}</p>;', "Words in the code"],
     ["hard-coded words in a condition", '  return <p>{1 > 0 ? "Open" : "Closed"}</p>;', "Words in the code"],
     ["hard-coded Text objects", '  return <p>{text({ en: "Hello" })}</p>;', "Words in the code"],
-    ["hard-coded alt text", '  return <span aria-label="Close" />;', "aria-label"],
+    ["words through a helper", '  const join = (...p: string[]) => p.join("");\n  return <span>{join("Visit ", "another store")}</span>;', "Words in the code"],
+    ["hard-coded alt text", '  return <span aria-label="Close" />;', "Words in the code"],
+    ["a literal id", '  return <span id="site-data" />;', "Words in the code"],
     ["an outside address", '  return <a href="https://evil.example">{text(content.title)}</a>;', "Addresses can't"],
-    ["an address in a string", '  const u = "https://evil.example/x";\n  return <p>{u.length}</p>;', "Addresses can't"],
+    ["a protocol-relative link", '  return <a href="//1234567890">{text(content.title)}</a>;', "Addresses can't"],
+    ["a built link", '  const u = "/" + "/evil";\n  return <a href={u}>{text(content.title)}</a>;', "href must be written out"],
     ["a javascript: link", '  return <a href="javascript:alert(1)">{text(content.title)}</a>;', "Addresses can't"],
+    ["target and rel", '  return <a href="/x" target="_blank">{text(content.title)}</a>;', "target attribute"],
+    ["href outside <a>", '  return <svg><path href="/x" /></svg>;', "href is only for <a>"],
     ["fixed positioning", '  return <div className="fixed inset-0" />;', "fixed"],
-    ["fixed in a style", '  return <div style={{ position: "fixed" }} />;', "fixed"],
+    ["fixed glued from pieces", '  return <div className={"fix" + "ed inset-0"} />;', "Join class names"],
+    ["class names from a variable", '  const c = 1 > 0;\n  return <div className={c ? text(content.title) : ""} />;', "Write class names out"],
+    ["a palette colour", '  return <div className="text-red-500" />;', "palette"],
+    ["an arbitrary value", '  return <div className="bg-[#f00]" />;', "arbitrary"],
+    ["small text classes", '  return <p className="text-xs uppercase" />;', "font, case"],
+    ["style objects", '  return <div style={{ width: "40%" }} />;', "stagger"],
     ["constructor tricks", "  const f = (() => 0).constructor;\n  return <p>{String(f)}</p>;", "constructor"],
-    ["prototype tricks", '  const p = Object.getPrototypeOf(() => 0);\n  return <p>{String(p)}</p>;', "getPrototypeOf"],
-    ["string keys", '  const o = { a: 1 };\n  return <p>{o["a"]}</p>;', "dot access"],
-    ["built keys", '  const o = { a: 1 };\n  return <p>{o[`a`]}</p>;', "dot access"],
-    ["event targets", "  return <button onClick={(e) => e.currentTarget.blur()} />;", "currentTarget"],
-    ["dynamic import", '  void import("./x");\n  return null;', "Dynamic import"],
+    ["prototype tricks", "  const p = Object.getPrototypeOf(() => 0);\n  return <p>{String(p)}</p>;", "getPrototypeOf"],
+    ["getOwnPropertyDescriptor", "  const d = Object.getOwnPropertyDescriptor(Object, 1);\n  return <p>{String(d)}</p>;", "getOwnPropertyDescriptor"],
+    ["Reflect", "  const g = Reflect.get(Object, 1);\n  return <p>{String(g)}</p>;", "Reflect"],
+    ["string keys", '  const o = { a: 1 };\n  return <p>{o["a"]}</p>;', "Inside [ ]"],
+    ["template keys", "  const o = { a: 1 };\n  return <p>{o[`a`]}</p>;", "Inside [ ]"],
+    ["variable keys", "  const o = [1];\n  const k = 0;\n  return <p>{o[k]}</p>;", "Inside [ ]"],
+    ["optional-chained keys", "  const o = [1];\n  const k = 0;\n  return <p>{o?.[k]}</p>;", "Inside [ ]"],
+    ["computed keys in a pattern", "  const k = 0;\n  const { [k]: w } = { a: 1 };\n  return <p>{String(w)}</p>;", "Computed keys"],
+    ["type casts", "  const n = 0 as number;\n  return <p>{n}</p>;", "Type casts"],
+    ["angle-bracket casts", "  const n = <number>0;\n  return <p>{n}</p>;", "Syntax"],
+    ["any", "  const n: any = 0;\n  return <p>{n}</p>;", "`any`"],
+    ["unknown", "  const n: unknown = 0;\n  return <p>{String(n)}</p>;", "`any` and `unknown`"],
+    ["arguments", "  function f() { return arguments; }\n  return <p>{String(f())}</p>;", "arguments"],
+    ["this", "  function f() { return this; }\n  return <p>{String(f())}</p>;", "`this`"],
+    ["getters", "  const o = { get a() { return 1; } };\n  return <p>{o.a}</p>;", "Getters"],
+    ["numbers spelled as letters", "  return <p>{(123).toString(36)}</p>;", "toString"],
+    ["fromCharCode", "  return <p>{String.fromCharCode(119)}</p>;", "fromCharCode"],
+    ["new on anything else", "  const m = new Uint8Array(1);\n  return <p>{m.length}</p>;", "`new`"],
+    ["hiding an API name", "  const formHref = (x: number) => x;\n  return <p>{formHref(1)}</p>;", "imported helper"],
+    ["a picture or link object written in code", '  const img = { src: "/1.webp" };\n  return <p>{String(img)}</p>;', 'with "src"'],
     ["globalThis", "  return <p>{String(globalThis)}</p>;", "globalThis"],
     ["classes", "  class A {}\n  return <p>{String(A)}</p>;", "classes"],
+    ["dynamic import", '  void import("./x");\n  return null;', "Dynamic import"],
   ])("refuses %s", (_name, body, expected) => {
-    const found = messages(wrap(body));
+    const found = messages(wrap(body, 'import { useState } from "react";\nimport { useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'));
     expect(found.join(" | ")).toContain(expected);
+  });
+
+  // Reviewers' attacks (2026-12-01) and variants: each must be refused, whatever else it does.
+  it.each(readdirSync(new URL("./fixtures/attacks/", import.meta.url)).filter((f) => f.endsWith(".tsx")))("refuses attack %s", (name) => {
+    expect(messages(poc(name)).length).toBeGreaterThan(0);
+  });
+
+  it("the variants' shared frame passes, so each is refused for its own trick", () => {
+    const frame = poc("v-cast.tsx").replace(/^ {2}const k = 1 as number; void k;\n/m, "");
+    expect(messages(frame)).toEqual([]);
+  });
+
+  it("names every way the reviewers' first attack reaches Function", () => {
+    const found = messages(poc("p1.tsx")).join(" | ");
+    expect(found).toContain("Type casts");
+    expect(found).toContain("Inside [ ]");
+    expect(found).toContain("Words in the code");
   });
 
   it.each([
@@ -104,6 +152,7 @@ describe("custom section checker", () => {
     ["a default import of react", 'import React from "react";'],
     ["a namespace import", 'import * as R from "react";'],
     ["an unknown API name", 'import { secret } from "../custom-api";'],
+    ["a renamed import", 'import { formHref as f } from "../custom-api";'],
     ["a side-effect import", 'import "../custom-api";'],
   ])("refuses importing %s", (_name, imports) => {
     expect(messages(`${imports}\nexport default function S() { return null; }\n`).length).toBeGreaterThan(0);
@@ -125,8 +174,16 @@ describe("custom section checker", () => {
     expect(messages(big)[0]).toMatch(/limit is 12000/);
   });
 
-  it("can't be fooled by comments or strings that look like code", () => {
-    expect(messages(wrap('  // fetch("/x") window.location\n  const s = "fetch(x)";\n  return <p className={s} />;'))).toEqual([]);
+  it("can't be fooled by comments that look like code", () => {
+    expect(messages(wrap('  // fetch("/x") window.location document.cookie\n  return <p className="card" />;'))).toEqual([]);
+  });
+
+  it("lists the code's strings for the safety words check", () => {
+    expect(codeStrings('const a = "x";\nexport default function S() { return <p className="card">Hi there</p>; }')).toEqual(["x", "card", "Hi there"]);
+  });
+
+  it("lists the anchors the code links to", () => {
+    expect(codeAnchors(wrap('  return <><a href="#menu" /><a href={formHref("booking")} /><a href="/x#y" /></>;', 'import { formHref, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'))).toEqual(["menu", "booking"]);
   });
 
   it("the build's chunk budget is the checker's", () => {
@@ -135,14 +192,6 @@ describe("custom section checker", () => {
 
   it("names exactly what src/custom-api.ts exports", () => {
     expect(new Set(Object.keys(api))).toEqual(API_EXPORTS);
-  });
-
-  it("refuses [ ] with anything but a number, using types (in the build)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "custom-"));
-    const file = join(dir, "x.ts");
-    writeFileSync(file, 'const xs = [1, 2];\nconst i = 1;\nconst k = "con" + "structor";\nconst o: Record<string, number> = {};\nexport const a = xs[i] + xs[0];\nexport const b = o[k];\n');
-    const found = checkCustomProgram([file], { strict: true, types: [], noEmit: true });
-    expect([...found.values()].flat().map((p) => p.line)).toEqual([6]);
   });
 });
 
@@ -161,6 +210,8 @@ const sampleContent = (languages: Lang[]): CustomSection["content"] => {
     more: say("Show all steps", "ሁሉንም ደረጃዎች አሳይ"),
     less: say("Show fewer", "ጥቂት አሳይ"),
     book: say("Book a tasting", "ቅምሻ ያስይዙ"),
+    priceNote: say("Slowly roasted", "ቀስ ብሎ የተቆላ"),
+    menu: { label: say("Our menu", "ምናሌያችን"), href: "/menu" },
   };
 };
 
@@ -217,8 +268,8 @@ describe("custom section rendering", () => {
   registerCustom("roast-steps", Sample as unknown as CustomComponent);
 
   it.each([
-    ["en", ["From bean to cup", "Ripe cherries only", "Show all steps", "150 Birr", 'href="#booking"']],
-    ["am", ["ከፍሬ እስከ ስኒ", "የበሰሉ ፍሬዎች ብቻ", "ሁሉንም ደረጃዎች አሳይ", "150 ብር"]],
+    ["en", ["From bean to cup", "Slowly roasted", "Show all steps", "150 Birr", 'href="#booking"', 'href="/menu"', "Our menu"]],
+    ["am", ["ከፍሬ እስከ ስኒ", "ቀስ ብሎ የተቆላ", "ሁሉንም ደረጃዎች አሳይ", "150 ብር", 'href="/am/menu"', "ምናሌያችን"]],
   ] as const)("prerenders in %s inside its own frame", (lang, expected) => {
     const html = renderToString(<App site={site} page={site.pages[0]!} lang={lang} />);
     expect(html).toContain('id="roast-steps" data-custom="roast-steps"');
@@ -231,6 +282,23 @@ describe("custom section rendering", () => {
     const html = renderToString(<App site={other} page={other.pages[0]!} lang="en" />);
     expect(html).not.toContain("not-loaded");
     expect(html).toContain("</main>");
+  });
+
+  it("shows its standard fallback when its code isn't there", () => {
+    const other = structuredClone(site);
+    const s = other.pages[0]!.sections[1] as CustomSection;
+    s.id = "not-loaded";
+    s.fallback = { type: "steps", heading: { en: "Our steps", am: "ደረጃዎቻችን" }, items: [{ title: { en: "Pick", am: "መልቀም" } }, { title: { en: "Roast", am: "መቁላት" } }] };
+    expect(siteSchema.safeParse(other).success).toBe(true);
+    const html = renderToString(<App site={other} page={other.pages[0]!} lang="am" />);
+    expect(html).toContain("ደረጃዎቻችን");
+    expect(html).toContain('id="not-loaded"');
+  });
+
+  it("refuses a fallback that isn't a valid standard section", () => {
+    const bad = structuredClone(site);
+    (bad.pages[0]!.sections[1] as unknown as { fallback: unknown }).fallback = { type: "custom", id: "x", name: "x", content: {} };
+    expect(siteSchema.safeParse(bad).error?.issues.some((i) => i.path.includes("fallback"))).toBe(true);
   });
 
   it("loads only the sections a page shows, once", async () => {

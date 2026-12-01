@@ -419,6 +419,7 @@ export const am: Messages = {
     tlTitle: "ድረ-ገጽዎ እየተሠራ ነው",
     tlUnderstand: "ጥያቄዎን በመረዳት ላይ",
     tlWriting: "ድረ-ገጽዎን በመጻፍ ላይ",
+    tlSpecial: "ልዩ ክፍል በመሥራት ላይ (አንድ ደቂቃ ገደማ)",
     tlPlan: "ገጾችዎን በማቀድ ላይ",
     tlWritingSections: "{names} ክፍሎችን በመጻፍ ላይ",
     tlWritingSection: "{names} ክፍልን በመጻፍ ላይ",

@@ -1,17 +1,26 @@
 import ts from "typescript";
-import { ALLOWED_TAGS, API_EXPORTS, API_TYPES, CUSTOM_API_MODULE, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS, REACT_TYPES } from "./custom-rules.ts";
+import { ALLOWED_ATTRIBUTES, ALLOWED_TAGS, API_EXPORTS, API_TYPES, CUSTOM_API_MODULE, LETTER_ATTRIBUTES, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS, REACT_TYPES } from "./custom-rules.ts";
 
 export { ALLOWED_TAGS, API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS } from "./custom-rules.ts";
 
 /**
- * Checks the code of one custom section (src/custom/<id>.tsx) before it is built: the AI's
- * code may use React and src/custom-api.ts only, draw with safe elements, and show only words
- * that come from its content. Run by the builder's server before every build and again by
- * `npm run check` here (scripts/validate.ts), so a site never builds with code that skips it.
+ * Checks the code of one custom section (src/custom/<id>.tsx) before it is built. The same
+ * function runs on Gojoline's server before every build (lib/custom-section) and inside the
+ * template's own `npm run check` on the exact file that is then built (scripts/validate.ts).
  *
- * A real parser (TypeScript's), never patterns on text: comments and strings can't hide or fake
- * anything. The page's Content-Security-Policy (no outside requests, no inline scripts) and the
- * publish scan stay the outer walls; this check keeps code from even trying.
+ * It is an allowlist, read with TypeScript's parser (comments and strings can't hide anything):
+ * - no way to name a property it builds: `[ ]` takes number literals only (`at(list, i)` for
+ *   indexes), no computed keys, no type casts, `any` or `unknown`;
+ * - no way to reach the page: no globals or properties that lead to it, event handlers take no
+ *   event, no refs, `this` or `arguments`, no getters, no `new` but Date, Map, Set and Intl;
+ * - no words in the code: a string with letters may appear only where nobody reads it (class
+ *   names, ARIA states, SVG drawing data, the few safe attributes), so every visible word comes
+ *   from content, in every language, and passes the content checks;
+ * - links only written out (#anchor, /page, tel:, mailto:) or formHref(...); content links only
+ *   through <ContentLink>; no style but stagger(i); class names written out, the site's look only.
+ *
+ * The page's Content-Security-Policy (no eval, no outside requests or scripts), the prerender's
+ * empty environment and the publish scan stay the outer walls.
  *
  * Imported by Node directly (scripts/validate.ts) and by the builder (lib/custom-section), so
  * it uses only syntax that type stripping understands.
@@ -23,33 +32,42 @@ export interface CustomProblem {
   message: string;
 }
 
-/** Globals custom code can't name: the page, the network, storage, timers' string form, code from strings. */
-const FORBIDDEN_GLOBALS = new Set([
-  "window", "document", "globalThis", "self", "top", "parent", "frames", "opener", "location", "navigator", "history", "screen",
-  "localStorage", "sessionStorage", "indexedDB", "caches", "cookieStore",
-  "fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "EventSource", "Request", "Response", "Headers", "FormData",
+/** Names that lead to the page, the network, storage or code from strings: refused as free names and as properties. */
+const FORBIDDEN_NAMES = new Set([
+  "window", "document", "globalThis", "global", "self", "top", "parent", "frames", "opener", "location", "navigator", "navigation", "history", "screen",
+  "localStorage", "sessionStorage", "indexedDB", "caches", "cookieStore", "cookie",
+  "fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "EventSource", "Request", "Response", "Headers", "FormData", "sendBeacon",
   "Worker", "SharedWorker", "ServiceWorker", "BroadcastChannel", "MessageChannel", "importScripts", "postMessage",
-  "eval", "Function", "AsyncFunction", "GeneratorFunction", "Reflect", "Proxy", "WebAssembly",
+  "eval", "Function", "AsyncFunction", "GeneratorFunction", "Reflect", "Proxy", "WebAssembly", "Symbol",
   "require", "process", "module", "exports", "Image", "Audio", "Option", "open", "alert", "confirm", "prompt", "print",
-  "setImmediate", "queueMicrotask", "importMeta",
-]);
-
-/** Properties that lead to the page, its storage or code from strings, whatever object they're on. */
-const FORBIDDEN_PROPERTIES = new Set([
-  "cookie", "innerHTML", "outerHTML", "insertAdjacentHTML", "srcdoc", "srcDoc", "write", "writeln", "execCommand",
+  "setImmediate", "queueMicrotask",
+  "innerHTML", "outerHTML", "insertAdjacentHTML", "srcdoc", "srcDoc", "write", "writeln", "execCommand",
   "ownerDocument", "defaultView", "view", "contentWindow", "contentDocument", "parentWindow", "getRootNode", "documentElement",
   "target", "currentTarget", "srcElement", "relatedTarget", "nativeEvent",
   "constructor", "__proto__", "prototype", "getPrototypeOf", "setPrototypeOf", "getOwnPropertyDescriptor", "getOwnPropertyDescriptors",
   "getOwnPropertyNames", "getOwnPropertySymbols", "defineProperty", "defineProperties", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
-  "location", "open", "opener", "sendBeacon", "localStorage", "sessionStorage", "setAttribute", "setAttributeNS", "setHTMLUnsafe", "dangerouslySetInnerHTML",
+  "setAttribute", "setAttributeNS", "setHTMLUnsafe", "dangerouslySetInnerHTML",
+  "fromCharCode", "fromCodePoint", "raw", "atob", "btoa", "escape", "unescape", "decodeURI", "decodeURIComponent",
 ]);
 
-/** Attributes whose words people read or hear: they must come from content, like visible text. */
-const SPOKEN_ATTRIBUTES = new Set(["alt", "title", "aria-label", "aria-description", "aria-roledescription", "aria-valuetext", "placeholder", "label"]);
-const FORBIDDEN_ATTRIBUTES = new Set(["dangerouslySetInnerHTML", "ref", "srcDoc", "action", "formAction", "xlinkHref", "is"]);
+/** `new` only for these. */
+const NEW_ALLOWED = new Set(["Date", "Map", "Set"]);
+/** Strings with letters any code may use: language codes, currencies, typeof results. */
+const LETTER_WORDS = new Set(["en", "am", "ETB", "USD", "string", "number", "boolean"]);
+/** Functions whose first argument is a key, not a word anyone reads. */
+const KEY_ARGUMENT = new Set(["useRemembered", "formHref"]);
 
-/** Same-page links, pages of the site, phone and mail. Anything outside comes from content (checked links). */
-const LITERAL_HREF = /^(#[\w-]*|\/[\w\-/]*(#[\w-]*)?|tel:\+?[\d\s-]+|mailto:[^\s<>"]+)$/;
+/** Same-page links, pages of the site (never `//`, which leaves it), phone and mail. */
+const LITERAL_HREF = /^(#[\w-]*|\/(?!\/)[\w\-/]*(#[\w-]*)?|tel:\+?[\d\s-]+|mailto:[\w.+-]+@[\w-]+(\.[\w-]+)+)$/;
+
+/** Class names that would step outside the section's box or the site's look (design.css, styles.css). */
+const BAD_CLASS: [RegExp, string][] = [
+  [/(^|[\s:!])fixed($|\s)/, "no `fixed` positioning: the section stays inside its own box"],
+  [/content-\[/, "no CSS content: every word comes from content"],
+  [/\[/, "no arbitrary values ([...]) except aspect-[w/h]: use the site's tokens"],
+  [/(^|[\s:])(text|bg|border|from|to|via|fill|stroke|ring|outline|decoration|divide|shadow|accent|caret|placeholder)-(slate|gray|grey|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)\b/, "no Tailwind palette colours: use primary, accent, surface, muted, line"],
+  [/(^|[\s:])(font-serif|font-mono|text-xs|text-sm|uppercase|italic|tracking-\S+|leading-\S+)($|\s)/, "no font, case, tracking or leading changes (Amharic needs the site's own): use small-label, meta or badge for small text"],
+];
 
 const hasLetters = (s: string) => /\p{L}/u.test(s);
 
@@ -70,6 +88,8 @@ export function checkCustomSource(source: string): CustomProblem[] {
   }
   if (problems.length) return problems;
 
+  /** What the file imported, by local name. */
+  const imported = new Set<string>();
   let defaults = 0;
   for (const statement of file.statements) checkTopLevel(statement);
   if (defaults !== 1) add(null, "Export exactly one component: `export default function Name({ content }: CustomProps<Content>) { ... }`.");
@@ -103,6 +123,7 @@ export function checkCustomSource(source: string): CustomProblem[] {
     if (!ts.isNamedImports(bindings)) return add(node, `Use named imports from "${from}" (no "* as").`);
     for (const el of bindings.elements) {
       const name = (el.propertyName ?? el.name).text;
+      if (el.propertyName && el.propertyName.text !== el.name.text) add(el, `Import "${name}" under its own name.`);
       const typeOnly = clause.isTypeOnly || el.isTypeOnly;
       const values = from === "react" ? REACT_IMPORTS : API_EXPORTS;
       const types = from === "react" ? REACT_TYPES : API_TYPES;
@@ -111,6 +132,7 @@ export function checkCustomSource(source: string): CustomProblem[] {
       } else if (!typeOnly && types.has(name) && !values.has(name)) {
         add(el, `"${name}" is a type: import it with \`import type\`.`);
       }
+      if (!typeOnly) imported.add(name);
     }
   }
 
@@ -131,46 +153,98 @@ export function checkCustomSource(source: string): CustomProblem[] {
         return add(node, "This statement isn't allowed.");
       case ts.SyntaxKind.TaggedTemplateExpression:
         return add(node, "Tagged templates aren't allowed.");
+      case ts.SyntaxKind.ComputedPropertyName:
+        return add(node, "Computed keys ([k]: ...) aren't allowed: write each key.");
+      case ts.SyntaxKind.TypeAssertionExpression:
+        return add(node, "Type casts aren't allowed: declare the right types instead.");
+      case ts.SyntaxKind.AnyKeyword:
+      case ts.SyntaxKind.UnknownKeyword:
+        return add(node, "`any` and `unknown` aren't allowed: write the real type.");
+      case ts.SyntaxKind.ThisKeyword:
+        return add(node, "`this` isn't allowed.");
+      case ts.SyntaxKind.GetAccessor:
+      case ts.SyntaxKind.SetAccessor:
+        return add(node, "Getters and setters aren't allowed.");
+      case ts.SyntaxKind.DeleteExpression:
+        return add(node, "`delete` isn't allowed.");
+    }
+    if (ts.isAsExpression(node)) {
+      // `as const` only.
+      if (!(ts.isTypeReferenceNode(node.type) && ts.isIdentifier(node.type.typeName) && node.type.typeName.text === "const")) add(node, "Type casts (as ...) aren't allowed: declare the right types instead.");
+      return;
     }
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) return add(node, "Dynamic import isn't allowed.");
     if (ts.isMetaProperty(node)) return add(node, "import.meta isn't allowed.");
-    if (ts.isIdentifier(node)) return checkIdentifier(node);
-    if (ts.isPropertyAccessExpression(node) && FORBIDDEN_PROPERTIES.has(node.name.text)) return add(node, `".${node.name.text}" isn't available in custom sections.`);
-    if (ts.isElementAccessExpression(node)) return checkElementAccess(node);
-    // `const { cookie } = x` reads the property; `const [open] = ...` only names a value.
-    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
-      const prop = node.propertyName ?? node.name;
-      if ((ts.isIdentifier(prop) || ts.isStringLiteral(prop)) && FORBIDDEN_PROPERTIES.has(prop.text)) add(node, `"${prop.text}" isn't available in custom sections.`);
+    if (ts.isNewExpression(node)) {
+      const callee = node.expression;
+      const ok = (ts.isIdentifier(callee) && NEW_ALLOWED.has(callee.text)) || (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === "Intl");
+      if (!ok) add(node, "`new` is only for Date, Map, Set and Intl formats.");
       return;
     }
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ["setTimeout", "setInterval"].includes(node.expression.text)) {
-      const first = node.arguments[0];
-      if (!first || !(ts.isArrowFunction(first) || ts.isFunctionExpression(first))) add(node, `${node.expression.text} needs a function, never a string.`);
+    if (ts.isIdentifier(node)) return checkIdentifier(node);
+    if (ts.isPrivateIdentifier(node)) return add(node, "Private names aren't allowed.");
+    if (ts.isElementAccessExpression(node)) {
+      if (!ts.isNumericLiteral(node.argumentExpression)) add(node, "Inside [ ] write a number (list[0]); for a variable index use at(list, i), and read properties with a dot.");
       return;
+    }
+    if (ts.isCallExpression(node)) checkCall(node);
+    if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isBindingElement(node)) checkDeclaredNames(node);
+    if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
+      const key = node.name.getText(file);
+      if (["src", "href", "srcSet", "url", "action"].includes(key)) add(node, `An object with "${key}" can't be written in the code: pictures and links come from content.`);
     }
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || node.kind === ts.SyntaxKind.TemplateHead || node.kind === ts.SyntaxKind.TemplateMiddle || node.kind === ts.SyntaxKind.TemplateTail) {
-      return checkString(node as ts.StringLiteralLike, (node as ts.LiteralLikeNode).text);
+      return checkString(node, (node as ts.LiteralLikeNode).text);
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) return checkElement(node);
-    if (ts.isJsxText(node)) {
-      if (hasLetters(node.text)) add(node, `Words in the code ("${node.text.trim().slice(0, 40)}"): every visible word must come from content, as { en, am }.`);
-      return;
+    if (ts.isJsxText(node) && hasLetters(node.text)) add(node, `Words in the code ("${node.text.trim().slice(0, 40)}"): every visible word must come from content, as { en, am }.`);
+  }
+
+  function checkCall(node: ts.CallExpression) {
+    const callee = node.expression;
+    if (ts.isIdentifier(callee) && ["setTimeout", "setInterval"].includes(callee.text)) {
+      const first = node.arguments[0];
+      if (!first || !(ts.isArrowFunction(first) || ts.isFunctionExpression(first))) add(node, `${callee.text} needs a function, never a string.`);
     }
-    // A Text written into the code ({ en: "Open" }) is still words in the code.
-    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && (node.name.text === "en" || node.name.text === "am") && ts.isStringLiteralLike(node.initializer) && hasLetters(node.initializer.text)) {
-      add(node, `Words in the code ("${node.initializer.text.slice(0, 40)}"): every visible word must come from content.`);
+    // Numbers to letters (n.toString(36)) would let code spell words and names.
+    if (ts.isPropertyAccessExpression(callee) && ["toString", "toLocaleString"].includes(callee.name.text) && node.arguments.length > 0) {
+      add(node, `.${callee.name.text}(...) with arguments isn't allowed: use formatPrice or the number itself.`);
+    }
+  }
+
+  /** A name the code declares may not hide an imported one, nor be a forbidden name. */
+  function checkDeclaredNames(node: ts.VariableDeclaration | ts.ParameterDeclaration | ts.FunctionDeclaration | ts.BindingElement) {
+    const names: ts.Identifier[] = [];
+    const collect = (b: ts.BindingName | undefined) => {
+      if (!b) return;
+      if (ts.isIdentifier(b)) names.push(b);
+      else for (const e of b.elements) if (!ts.isOmittedExpression(e)) collect(e.name);
+    };
+    if (ts.isFunctionDeclaration(node)) {
+      if (node.name) names.push(node.name);
+    } else if (!ts.isBindingElement(node)) collect(node.name);
+    for (const n of names) {
+      if (imported.has(n.text) || API_EXPORTS.has(n.text) || REACT_IMPORTS.has(n.text)) add(n, `"${n.text}" is the name of an imported helper: choose another name.`);
+      if (n.text === "arguments") add(n, "`arguments` isn't allowed.");
+    }
+    // `const { cookie } = x` reads a property by name.
+    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+      const prop = node.propertyName ?? node.name;
+      if (ts.isIdentifier(prop) && FORBIDDEN_NAMES.has(prop.text)) add(node, `"${prop.text}" isn't available in custom sections.`);
     }
   }
 
   function checkIdentifier(node: ts.Identifier) {
-    if (!FORBIDDEN_GLOBALS.has(node.text)) return;
     const parent = node.parent;
-    // A property's name (`x.open`, `{ open: ... }`) or a JSX attribute isn't the global.
-    if (ts.isPropertyAccessExpression(parent) && parent.name === node) return;
+    if (node.text === "arguments" && !inType(node)) return add(node, "`arguments` isn't allowed.");
+    if (!FORBIDDEN_NAMES.has(node.text)) return;
+    if (ts.isImportSpecifier(parent) || inType(node)) return;
+    // A key in an object literal or type (`{ open: true }`) or an attribute name isn't a lookup.
     if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isMethodDeclaration(parent)) && parent.name === node) return;
     if (ts.isJsxAttribute(parent)) return;
-    if (ts.isImportSpecifier(parent) || inType(node)) return;
-    // The section's own variable (`const [open, setOpen] = ...`) is fine; the global isn't.
+    // A declaration of the section's own (`const [open, setOpen] = ...`): its uses are its own.
+    if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isBindingElement(parent)) && parent.name === node) return;
+    if (ts.isPropertyAccessExpression(parent) && parent.name === node) return add(node, `".${node.text}" isn't available in custom sections.`);
     if (declaredInScope(node)) return;
     add(node, `"${node.text}" isn't available in custom sections.`);
   }
@@ -190,10 +264,6 @@ export function checkCustomSource(source: string): CustomProblem[] {
     const declares = (s: ts.Node): boolean => {
       if (ts.isVariableStatement(s)) return s.declarationList.declarations.some((d) => binds(d.name));
       if (ts.isFunctionDeclaration(s)) return s.name?.text === name;
-      if (ts.isImportDeclaration(s)) {
-        const named = s.importClause?.namedBindings;
-        return Boolean(named && ts.isNamedImports(named) && named.elements.some((e) => e.name.text === name));
-      }
       return false;
     };
     for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
@@ -212,7 +282,7 @@ export function checkCustomSource(source: string): CustomProblem[] {
     return false;
   }
 
-  /** A name used as a type (`image: Image`), not a value. */
+  /** A name or literal used as a type (`image: Image`, `kind: "a"`), not a value. */
   function inType(node: ts.Node): boolean {
     for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
       if (ts.isTypeNode(n)) return true;
@@ -221,47 +291,78 @@ export function checkCustomSource(source: string): CustomProblem[] {
     return false;
   }
 
-  /** The string itself ends up as words on the page: `{"Open"}`, `{on ? "Open" : x}`, `{x || "None"}`. */
-  function rendersAsText(node: ts.Node): boolean {
+  /**
+   * Where a string ends up, through ( ), ?:, &&, ||, ??, + and templates: the attribute it is the
+   * value of, or the call it is the first argument of. `edges` says whether it was glued to
+   * other text by + or a template on its left or right (for class names).
+   */
+  function destination(node: ts.Node): { attr?: ts.JsxAttribute; call?: ts.CallExpression; left: boolean; right: boolean } {
     let n: ts.Node = node;
-    if (node.kind === ts.SyntaxKind.TemplateHead) n = node.parent;
-    else if (node.kind === ts.SyntaxKind.TemplateMiddle || node.kind === ts.SyntaxKind.TemplateTail) n = node.parent.parent;
+    let left = false;
+    let right = false;
+    if (node.kind === ts.SyntaxKind.TemplateHead) {
+      right = true;
+      n = node.parent;
+    } else if (node.kind === ts.SyntaxKind.TemplateMiddle || node.kind === ts.SyntaxKind.TemplateTail) {
+      left = true;
+      right = node.kind === ts.SyntaxKind.TemplateMiddle;
+      n = node.parent.parent;
+    }
     for (;;) {
       const p: ts.Node = n.parent;
       if (ts.isParenthesizedExpression(p) || (ts.isConditionalExpression(p) && p.condition !== n)) n = p;
-      else if (ts.isBinaryExpression(p) && p.right === n && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.PlusToken].includes(p.operatorToken.kind)) n = p;
-      else return ts.isJsxExpression(p) && (ts.isJsxElement(p.parent) || ts.isJsxFragment(p.parent));
+      else if (ts.isBinaryExpression(p) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(p.operatorToken.kind)) n = p;
+      else if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && p.right === n) n = p;
+      else if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+        if (p.left === n) right = true;
+        else left = true;
+        n = p;
+      } else if (ts.isTemplateSpan(p)) n = p.parent;
+      else if (ts.isJsxExpression(p)) {
+        n = p;
+      } else if (ts.isJsxAttribute(p)) return { attr: p, left, right };
+      else if (ts.isCallExpression(p) && p.arguments[0] === n) return { call: p, left, right };
+      else return { left, right };
     }
-  }
-
-  function checkElementAccess(node: ts.ElementAccessExpression) {
-    const key = node.argumentExpression;
-    if (ts.isNumericLiteral(key) || ts.isIdentifier(key) || ts.isBinaryExpression(key) || ts.isPrefixUnaryExpression(key) || ts.isPostfixUnaryExpression(key) || ts.isPropertyAccessExpression(key)) return;
-    if (ts.isStringLiteralLike(key) && FORBIDDEN_PROPERTIES.has(key.text)) return add(node, `"${key.text}" isn't available in custom sections.`);
-    if (ts.isStringLiteralLike(key)) return add(node, `Use dot access (.${key.text}) instead of ["${key.text}"].`);
-    add(node, "Use a number or a simple variable inside [ ].");
   }
 
   function checkString(node: ts.Node, text: string) {
-    if (hasLetters(text) && rendersAsText(node)) add(node, `Words in the code ("${text.slice(0, 40)}"): every visible word must come from content, as { en, am }.`);
-    if (/:\/\//.test(text) || /^\s*(javascript|vbscript|data):/i.test(text)) add(node, "Addresses can't be written in the code; links and pictures come from content.");
-    if (/<\s*\/?\s*(script|iframe|form|object|embed)\b/i.test(text)) add(node, "HTML in strings isn't allowed.");
-    // Words people read, written into an attribute (alt="...", aria-label="...").
-    const attr = node.parent && ts.isJsxAttribute(node.parent) ? node.parent : null;
-    if (attr) {
-      const name = attr.name.getText(file);
-      if (SPOKEN_ATTRIBUTES.has(name) && hasLetters(text)) add(node, `${name}="${text.slice(0, 40)}": words people read or hear must come from content.`);
-      if (name === "className" && /(^|\s)(fixed|!fixed)(\s|$)/.test(text)) add(node, "The section must stay inside its own box: no `fixed` positioning.");
-      if (name === "href" && !LITERAL_HREF.test(text)) add(node, `href="${text.slice(0, 40)}": write #anchors or /pages here; other links come from content.`);
+    if (ts.isImportDeclaration(node.parent) || inType(node)) return;
+    if (/:\/\/|^\s*\/\//.test(text) || /^\s*(javascript|vbscript|data):/i.test(text)) add(node, "Addresses can't be written in the code; links and pictures come from content.");
+    const to = destination(node);
+    const attr = to.attr?.name.getText(file);
+    if (attr === "className") {
+      for (const [re, why] of BAD_CLASS) if (re.test(text.replace(/(^|\s)aspect-\[\d+\/\d+\]/g, " "))) add(node, `className "${text.slice(0, 40)}": ${why}.`);
+      return;
     }
-    if (text === "fixed" && isInsideStyle(node)) add(node, "The section must stay inside its own box: no fixed positioning.");
+    // Written-out links are checked whole by checkHref.
+    if (attr === "href" && to.attr?.initializer && ts.isStringLiteral(to.attr.initializer)) return;
+    if (!hasLetters(text) || LETTER_WORDS.has(text)) return;
+    if (attr && LETTER_ATTRIBUTES.has(attr)) return;
+    if (to.call && ts.isIdentifier(to.call.expression) && KEY_ARGUMENT.has(to.call.expression.text) && imported.has(to.call.expression.text)) return;
+    add(node, `Words in the code ("${text.slice(0, 40)}"): every word must come from content, as { en, am } (only class names, ARIA states, drawing data and keys may be written in the code).`);
   }
 
-  function isInsideStyle(node: ts.Node): boolean {
-    for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
-      if (ts.isJsxAttribute(n)) return n.name.getText(file) === "style";
-    }
-    return false;
+  /** The handler takes no event: a function with no parameters, written here or declared in this file. */
+  function handlerTakesNoEvent(expr: ts.Expression): boolean {
+    if ((ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) && expr.parameters.length === 0) return true;
+    if (!ts.isIdentifier(expr)) return false;
+    let found: ts.SignatureDeclaration | null = null;
+    let count = 0;
+    const find = (n: ts.Node): void => {
+      if (ts.isFunctionDeclaration(n) && n.name?.text === expr.text) {
+        count += 1;
+        found = n;
+      }
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === expr.text) {
+        count += 1;
+        found = n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer)) ? n.initializer : null;
+      }
+      ts.forEachChild(n, find);
+    };
+    find(file);
+    const fn = found as ts.SignatureDeclaration | null;
+    return count === 1 && fn !== null && fn.parameters.length === 0;
   }
 
   function checkElement(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement) {
@@ -271,46 +372,117 @@ export function checkCustomSource(source: string): CustomProblem[] {
       const hint = tag === "img" ? " Use <Picture image={...} /> for pictures." : tag === "h1" ? " The page already has its h1: use <SectionTitle>." : ["form", "input", "textarea", "select"].includes(tag) ? " Link to a form section instead (formHref)." : "";
       add(node, `<${tag}> isn't allowed in custom sections.${hint}`);
     }
+    if (!intrinsic && !imported.has(tag)) add(node, `<${tag}>: only plain elements and the imported helpers can be drawn.`);
     for (const prop of node.attributes.properties) {
       if (ts.isJsxSpreadAttribute(prop)) {
         add(prop, "Spread attributes ({...x}) aren't allowed: write each attribute.");
         continue;
       }
       const name = prop.name.getText(file);
-      if (FORBIDDEN_ATTRIBUTES.has(name)) add(prop, `The ${name} attribute isn't allowed.`);
-      if (/^on[A-Z]/.test(name) && prop.initializer && ts.isStringLiteral(prop.initializer)) add(prop, `${name} must be a function, not a string.`);
-      if (/^on[a-z]/.test(name)) add(prop, `${name}: inline event strings aren't allowed.`);
-      if (intrinsic && name === "href" && tag !== "a") add(prop, `href is only for <a>.`);
+      const value = prop.initializer && ts.isJsxExpression(prop.initializer) ? prop.initializer.expression : prop.initializer;
+      if (name === "className" && value && !isClassExpression(value)) add(prop, "Write class names out in className (literals, conditions and buttons.primary/outline only), never from a variable or content.");
+      if (/^on[A-Z]/.test(name)) {
+        if (!value || ts.isStringLiteral(value) || !handlerTakesNoEvent(value)) add(prop, `${name} must be a function with no parameters (() => setOpen(!open)); the event isn't available.`);
+        continue;
+      }
+      if (name === "dangerouslySetInnerHTML" || name === "ref") {
+        add(prop, `The ${name} attribute isn't allowed.`);
+        continue;
+      }
+      if (!intrinsic) continue;
+      if (!ALLOWED_ATTRIBUTES.has(name) && !/^aria-[a-z]+$/.test(name)) {
+        add(prop, `The ${name} attribute isn't allowed here.`);
+        continue;
+      }
+      if (name === "href") checkHref(prop, tag, value);
+      if (name === "style") {
+        const ok = value && ts.isCallExpression(value) && ts.isIdentifier(value.expression) && value.expression.text === "stagger" && imported.has("stagger");
+        if (!ok) add(prop, "style can only be stagger(i) (for the site's reveal); use class names for everything else.");
+      }
     }
+  }
+
+  /**
+   * Class names written out: literals, ?:, &&, ||, +, templates of these, and buttons.primary /
+   * buttons.outline. Where pieces are glued (+, templates), a space must sit at the joint, so
+   * "fix" + "ed" can't make "fixed".
+   */
+  function isClassExpression(e: ts.Node): boolean {
+    if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return true;
+    if (ts.isParenthesizedExpression(e)) return isClassExpression(e.expression);
+    if (ts.isConditionalExpression(e)) return isClassExpression(e.whenTrue) && isClassExpression(e.whenFalse);
+    if (ts.isTemplateExpression(e)) {
+      const texts = [e.head.text, ...e.templateSpans.map((sp) => sp.literal.text)];
+      const last = e.templateSpans.length - 1;
+      // Before each expression: nothing (the start) or a space; after it: nothing (the end) or a space.
+      const joints = e.templateSpans.every((_, i) => (i === 0 ? texts[0] === "" || /\s$/.test(texts[0]!) : /\s$/.test(texts[i]!)) && (i === last ? texts[i + 1] === "" || /^\s/.test(texts[i + 1]!) : /^\s/.test(texts[i + 1]!)));
+      if (!joints) add(e, "Join class names with spaces at the edges, never inside a name.");
+      return e.templateSpans.every((sp) => isClassExpression(sp.expression));
+    }
+    if (ts.isBinaryExpression(e)) {
+      const op = e.operatorToken.kind;
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) return isClassExpression(e.right);
+      if (op === ts.SyntaxKind.PlusToken) {
+        const left = edge(e.left, "end");
+        const right = edge(e.right, "start");
+        if (!((left !== null && /\s$/.test(left)) || (right !== null && /^\s/.test(right)))) add(e, "Join class names with spaces at the edges (\"a \" + x), never inside a name.");
+        return isClassExpression(e.left) && isClassExpression(e.right);
+      }
+      if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) return isClassExpression(e.left) && isClassExpression(e.right);
+      return false;
+    }
+    return ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "buttons" && imported.has("buttons") && ["primary", "outline"].includes(e.name.text);
+  }
+
+  /** The written-out text at one end of a class expression, or null when it isn't known. */
+  function edge(e: ts.Node, side: "start" | "end"): string | null {
+    if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+    if (ts.isParenthesizedExpression(e)) return edge(e.expression, side);
+    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.PlusToken) return edge(side === "start" ? e.left : e.right, side);
+    if (ts.isTemplateExpression(e)) return side === "start" ? e.head.text || null : e.templateSpans.at(-1)!.literal.text || null;
+    return null;
+  }
+
+  function checkHref(prop: ts.JsxAttribute, tag: string, value: ts.Expression | ts.JsxElement | ts.JsxSelfClosingElement | ts.JsxFragment | undefined) {
+    if (tag !== "a") return add(prop, "href is only for <a>.");
+    if (value && ts.isStringLiteral(value)) {
+      if (!LITERAL_HREF.test(value.text)) add(prop, `href="${value.text.slice(0, 40)}": write #anchors, /pages, tel: or mailto: here; other links come from content through <ContentLink>.`);
+      return;
+    }
+    const ok = value && ts.isCallExpression(value) && ts.isIdentifier(value.expression) && value.expression.text === "formHref" && imported.has("formHref");
+    if (!ok) add(prop, "href must be written out (#anchor, /page) or formHref(\"form-id\"); links from content go through <ContentLink link={...}>.");
   }
 }
 
-/**
- * Checks that need types (run in the template's build, where TypeScript's libraries are
- * installed): [ ] may only take numbers, so code can't reach a property by a name it builds.
- */
-export function checkCustomProgram(files: string[], options: ts.CompilerOptions): Map<string, CustomProblem[]> {
-  const out = new Map<string, CustomProblem[]>();
-  if (files.length === 0) return out;
-  const program = ts.createProgram(files, { ...options, noEmit: true });
-  const checker = program.getTypeChecker();
-  for (const name of files) {
-    const file = program.getSourceFile(name);
-    if (!file) continue;
-    const problems: CustomProblem[] = [];
-    const visit = (node: ts.Node): void => {
-      if (ts.isElementAccessExpression(node)) {
-        const type = checker.getTypeAtLocation(node.argumentExpression);
-        if (!(type.flags & ts.TypeFlags.NumberLike)) {
-          problems.push({ line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1, message: "Inside [ ] use a number (an index); read properties with a dot." });
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(file);
-    if (problems.length) out.set(name, problems);
-  }
+/** Every string and JSX text in the code (for the safety words check). */
+export function codeStrings(source: string): string[] {
+  const file = ts.createSourceFile("section.tsx", source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+  const out: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || node.kind === ts.SyntaxKind.TemplateHead || ts.isJsxText(node)) {
+      const text = (node as ts.LiteralLikeNode).text;
+      if (text.trim()) out.push(text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
   return out;
+}
+
+/** Same-page anchors the code links to (href="#x", formHref("x")): each must be an id on the page. */
+export function codeAnchors(source: string): string[] {
+  const file = ts.createSourceFile("section.tsx", source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+  const out: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxAttribute(node) && node.name.getText(file) === "href" && node.initializer && ts.isStringLiteral(node.initializer)) {
+      const m = /^#([\w-]+)$/.exec(node.initializer.text);
+      if (m) out.push(m[1]!);
+    }
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "formHref" && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) out.push(node.arguments[0].text);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return [...new Set(out)];
 }
 
 /** One problem per line, naming the file, for the AI to fix. */

@@ -158,7 +158,7 @@ function pickPublish(env: Env, builder: BuilderDeps | null): PublishDeps | null 
   const sites = db ? new DbSiteStore(db) : new MemorySiteStore();
   const cloud: CloudStore = db ? new DbCloudStore(db) : new MemoryCloudStore(sites as MemorySiteStore);
   const appUrl = env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const base = { store: builder.store, sandboxes: builder.sandboxes, lock: builder.lock, assets: builder.assets, sites, cloud, appUrl, dataApiOrigin: env.DATA_API_ORIGIN || undefined, paused: builder.paused };
+  const base = { store: builder.store, sandboxes: builder.sandboxes, lock: builder.lock, assets: builder.assets, sites, cloud, appUrl, dataApiOrigin: env.DATA_API_ORIGIN || undefined, paused: builder.paused, customSections: builder.customSections };
   if (isE2E(env)) return { ...base, publisher: new MemoryPublishProvider() };
   const vercel = env.VERCEL_TOKEN && env.VERCEL_TEAM_ID ? new VercelPublishProvider({ token: env.VERCEL_TOKEN, teamId: env.VERCEL_TEAM_ID }) : null;
   // Our own server (deploy/server): sites on the sites volume, served by Caddy. Chosen explicitly,

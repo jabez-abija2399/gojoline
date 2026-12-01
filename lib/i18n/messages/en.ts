@@ -419,6 +419,7 @@ export const en = {
     tlTitle: "Building your site",
     tlUnderstand: "Understanding your request",
     tlWriting: "Writing your site",
+    tlSpecial: "Making a special section (about a minute)",
     tlPlan: "Planning your pages",
     /** {names}: the newest section names as a list ("about, gallery and form"). */
     tlWritingSections: "Writing your {names} sections",
