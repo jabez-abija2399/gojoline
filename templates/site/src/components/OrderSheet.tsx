@@ -111,7 +111,8 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
     void fetch(`${publishMeta.dataApiUrl}/api/public/sites/${publishMeta.siteId}/forms/${ORDER_FORM_ID}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Site-Key": publishMeta.siteKey },
-      body: JSON.stringify({ answers, lang, _hp: "", _ms: 60_000 }),
+      // Each line's item key, in the same order as the lines: the Data API flags any sold out.
+      body: JSON.stringify({ answers, keys: lines.map((l) => l.item ?? ""), lang, _hp: "", _ms: 60_000 }),
       keepalive: true,
     }).catch(() => undefined);
   }

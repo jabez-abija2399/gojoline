@@ -5,7 +5,8 @@ import { SectionHead } from "../components/SectionHead";
 import { ItemTitle } from "../components/SectionTitle";
 import { formatPrice, uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
-import type { MenuSection } from "../lib/types";
+import { soldOutMark, useSoldOut } from "../lib/availability";
+import type { MenuItem, MenuSection } from "../lib/types";
 
 export function Menu({ section }: { section: MenuSection }) {
   const { text, lang } = useSite();
@@ -46,16 +47,13 @@ export function Menu({ section }: { section: MenuSection }) {
                         {item.price && (
                           <>
                             <span aria-hidden="true" className="leader" />
-                            <p className="shrink-0 font-heading text-lg font-bold whitespace-nowrap">
-                              {formatPrice(item.price, lang)}
-                              {item.unit && <span className="ms-1 font-body text-sm font-normal opacity-80">/ {text(item.unit)}</span>}
-                            </p>
+                            <ItemPrice item={item} />
                           </>
                         )}
                       </div>
                       {item.description && <p className="max-w-[48ch] whitespace-pre-line text-muted">{text(item.description)}</p>}
                     </div>
-                    {item.price && <AddToOrder name={item.name} price={item.price} at={`${section.id ?? "menu"}.${ci}.${ii}`} className="ms-auto self-center" />}
+                    {item.price && <AddToOrder name={item.name} price={item.price} item={item.key} at={`${section.id ?? "menu"}.${ci}.${ii}`} className="ms-auto self-center" />}
                   </li>
                 ))}
               </ul>
@@ -101,8 +99,8 @@ function PriceTable({ section, dark }: { section: MenuSection; dark: boolean }) 
                   </th>
                   <td className="price-unit py-3 pe-3 text-sm">{item.unit ? text(item.unit) : ""}</td>
                   <td className="price-value py-3 text-end font-heading text-lg font-bold whitespace-nowrap">
-                    {item.price ? formatPrice(item.price, lang) : ""}
-                    {item.price && <AddToOrder name={item.name} price={item.price} at={`${section.id ?? "prices"}.${ci}.${ii}`} className="ms-auto mt-1 flex w-fit font-body text-base" />}
+                    {item.price && <ItemPrice item={item} inTable />}
+                    {item.price && <AddToOrder name={item.name} price={item.price} item={item.key} at={`${section.id ?? "prices"}.${ci}.${ii}`} className="ms-auto mt-1 flex w-fit font-body text-base" />}
                   </td>
                 </tr>
               ))}
@@ -111,5 +109,22 @@ function PriceTable({ section, dark }: { section: MenuSection; dark: boolean }) 
         </table>
       </div>
     </section>
+  );
+}
+
+/**
+ * The price (with its unit in the list; the table has a column for it). "Sold out" takes its place
+ * when the owner says so (lib/availability.ts), drawn over it so the row keeps its size.
+ */
+function ItemPrice({ item, inTable = false }: { item: MenuItem; inTable?: boolean }) {
+  const { text, lang } = useSite();
+  const soldOut = useSoldOut(item.key);
+  if (!item.price) return null;
+  if (inTable) return <span className="sold-out-end" {...soldOutMark(soldOut, lang)}>{formatPrice(item.price, lang)}</span>;
+  return (
+    <p className="sold-out-end shrink-0 font-heading text-lg font-bold whitespace-nowrap" {...soldOutMark(soldOut, lang)}>
+      {formatPrice(item.price, lang)}
+      {item.unit && <span className="ms-1 font-body text-sm font-normal opacity-80">/ {text(item.unit)}</span>}
+    </p>
   );
 }

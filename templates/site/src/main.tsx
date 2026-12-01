@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { App, findPage } from "./App";
 import { parsePath, uiText } from "./lib/i18n";
+import { setSoldOut } from "./lib/availability";
 import { bakedLive, countVisit, fetchLive, liveChange, mergeLive } from "./lib/live";
 import { publishMeta } from "./lib/meta";
 import type { Text } from "./lib/types";
@@ -31,7 +32,7 @@ const container = document.getElementById("root")!;
 /**
  * The owner's quick details at runtime. The pages were built with what was set at publish, so
  * usually nothing changes; new details re-render, and banner lines that arrived late slide in
- * over the page (no layout shift). The resting page is the host's job where it can (Cloudflare).
+ * over the page (no layout shift), and items marked sold out say so. The resting page is the host's job where it can (Cloudflare).
  */
 function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang }) {
   const [shown, setShown] = useState(site);
@@ -41,6 +42,8 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
     void fetchLive().then((live) => {
       if (!live) return;
       if (live.offline && !publishMeta.restAtHost) return setOffline(true);
+      // Sold-out items: their labels and Add buttons change in place (no re-render of the page).
+      setSoldOut(live.soldOut);
       const baked = bakedLive();
       const change = liveChange(baked, live);
       if (!change) return;
@@ -101,7 +104,7 @@ if (container.firstElementChild && data) {
   // Live preview (the dev server only): the whole site. Published builds leave this chunk out,
   // since every published page is prerendered with its own content.
   // Cards' own pages are built from the whole site here, as the published build does.
-  void Promise.all([import("./site"), import("./lib/details")]).then(([{ site }, { findBuiltPage }]) => start(site, false, findBuiltPage));
+  void Promise.all([import("./site"), import("./lib/details"), import("./lib/items")]).then(([{ site }, { findBuiltPage }, { withItemKeys }]) => start(withItemKeys(site), false, findBuiltPage));
   // Words still to be filled ("[your question]") are marked in the preview, never on a published site.
   void import("./lib/placeholder-marks").then((m) => m.markPlaceholders());
 }

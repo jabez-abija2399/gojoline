@@ -43,9 +43,14 @@
       background-color 160ms,
       color 160ms;
   }
-  .order-add:hover {
+  .order-add:hover:enabled {
     background: var(--site-primary);
     color: var(--site-on-primary);
+  }
+  /* Sold out: the button stays in its place, turned off (lib/availability.ts). */
+  .order-add:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
   [data-style="noir"] .order-add,
   .on-dark .order-add {

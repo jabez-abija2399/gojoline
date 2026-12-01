@@ -1,4 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { onSoldOut, SOLD_OUT, soldOutNow, useSoldOut } from "../lib/availability";
 import { BASE } from "../lib/base";
 import { useSite } from "../lib/context";
 import { formatTotals, itemCount, lineKey, orderingOn, orderReducer, parseSavedOrder, type OrderAction, type OrderLine } from "../lib/order";
@@ -67,7 +68,7 @@ export function useOrderLines(store: OrderStore): OrderLine[] {
 
 /** Basket for the whole site: kept while the visitor moves between pages (this tab only). */
 export function OrderProvider({ children }: { children: ReactNode }) {
-  const { site } = useSite();
+  const { site, lang } = useSite();
   const on = orderingOn(site);
   const [store] = useState(createStore);
   const [sheet, setSheet] = useState<"never" | "open" | "closed">("never");
@@ -81,9 +82,16 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     } catch {
       // Storage off: start empty.
     }
+    // Items the owner has marked sold out leave the basket (now, and whenever the live answer arrives).
+    const dropSoldOut = () => {
+      const gone = store.get().filter((l) => l.item && soldOutNow().has(l.item));
+      if (gone.length) store.dispatch({ type: "drop", items: soldOutNow() }, gone.map((l) => orderText("soldOutRemoved", lang).replace("{item}", l.name)).join(". "));
+    };
+    dropSoldOut();
+    const offSoldOut = onSoldOut(dropSoldOut);
     let had = store.get().length > 0;
     document.documentElement.toggleAttribute("data-basket", had);
-    return store.subscribe(() => {
+    const offLines = store.subscribe(() => {
       const lines = store.get();
       try {
         sessionStorage.setItem(storageKey(), JSON.stringify(lines));
@@ -96,7 +104,11 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       // The sheet's code is fetched while the visitor is still choosing.
       if (has) void loadSheet();
     });
-  }, [on, store]);
+    return () => {
+      offSoldOut();
+      offLines();
+    };
+  }, [on, store, lang]);
 
   if (!on) return <>{children}</>;
   return (
@@ -137,15 +149,26 @@ export function summary(lines: OrderLine[], lang: Lang): string {
  * Lines are keyed by where the item sits (page, section, position) and its price: each language's
  * pages carry only their own words, so a name can't be the key if a basket is to survive a switch.
  */
-export function AddToOrder({ name, price, at, className = "" }: { name: Text; price: Price; /** "<section>.<category>.<item>" on this page */ at: string; className?: string }) {
+export function AddToOrder({ name, price, item, at, className = "" }: { name: Text; price: Price; /** The item's stable key (lib/items.ts) */ item?: string; /** "<section>.<category>.<item>" on this page */ at: string; className?: string }) {
   const ctx = useContext(OrderContext);
   const { text, lang, page } = useSite();
   const slot = useRef<HTMLSpanElement>(null);
   const key = lineKey(`${page.path}#${at}`, price);
   const qty = useSyncExternalStore(ctx?.store.subscribe ?? noSubscribe, () => ctx?.store.get().find((l) => l.key === key)?.qty ?? 0, () => 0);
+  const soldOut = useSoldOut(item);
   if (!ctx) return null;
   const store = ctx.store;
   const label = text(name);
+  // Sold out: the Add button stays where it was, turned off (its line already left the basket).
+  if (soldOut)
+    return (
+      <span className={`order-slot ${className}`}>
+        <button type="button" className="order-add" disabled aria-label={`${SOLD_OUT[lang]}: ${label}`}>
+          <UiIcon name="plus" className="size-4" />
+          <span aria-hidden="true">{orderText("add", lang)}</span>
+        </button>
+      </span>
+    );
   const set = (n: number) => store.dispatch({ type: "set", key, qty: n }, n <= 0 ? orderText("removedItem", lang).replace("{item}", label) : `${label}: ${Math.min(n, 99)}`);
   // Once the slot has re-rendered: the new + after Add, Add again after the last one goes.
   const focusAfter = (selector: string) => requestAnimationFrame(() => slot.current?.querySelector<HTMLElement>(selector)?.focus());
@@ -167,7 +190,7 @@ export function AddToOrder({ name, price, at, className = "" }: { name: Text; pr
           type="button"
           className="order-add"
           onClick={() => {
-            store.dispatch({ type: "add", line: { key, name: label, price } }, orderText("addedItem", lang).replace("{item}", label));
+            store.dispatch({ type: "add", line: { key, ...(item ? { item } : {}), name: label, price } }, orderText("addedItem", lang).replace("{item}", label));
             focusAfter("[data-more]");
           }}
           aria-label={orderText("addItem", lang).replace("{add}", orderText("add", lang)).replace("{item}", label)}

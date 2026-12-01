@@ -4,6 +4,8 @@ import type { Lang, Price, Site } from "./types";
 /** One line in a visitor's basket. `key` is stable for the same item on the same site. */
 export interface OrderLine {
   key: string;
+  /** The item's stable key (lib/items.ts): what "sold out" and the order record refer to. */
+  item?: string;
   name: string;
   price: Price;
   qty: number;
@@ -25,7 +27,9 @@ export type OrderAction =
   | { type: "add"; line: Omit<OrderLine, "qty"> }
   | { type: "set"; key: string; qty: number }
   | { type: "clear" }
-  | { type: "load"; lines: OrderLine[] };
+  | { type: "load"; lines: OrderLine[] }
+  /** Takes out every line whose item is sold out. */
+  | { type: "drop"; items: ReadonlySet<string> };
 
 /** The basket: adding an item again raises its quantity; 0 removes it. */
 export function orderReducer(lines: OrderLine[], action: OrderAction): OrderLine[] {
@@ -44,6 +48,10 @@ export function orderReducer(lines: OrderLine[], action: OrderAction): OrderLine
       return [];
     case "load":
       return action.lines;
+    case "drop": {
+      const kept = lines.filter((l) => !(l.item && action.items.has(l.item)));
+      return kept.length === lines.length ? lines : kept;
+    }
   }
 }
 
@@ -95,13 +103,13 @@ export function parseSavedOrder(raw: string | null): OrderLine[] {
   const out: OrderLine[] = [];
   for (const l of data.slice(0, MAX_LINES)) {
     const p = (l as { price?: { amountMinor?: unknown; currency?: unknown } })?.price;
-    const { key, name, qty } = (l ?? {}) as { key?: unknown; name?: unknown; qty?: unknown };
+    const { key, name, qty, item } = (l ?? {}) as { key?: unknown; name?: unknown; qty?: unknown; item?: unknown };
     if (typeof key !== "string" || key.length > 200 || typeof name !== "string" || name.length > 200) continue;
     if (typeof qty !== "number" || !Number.isInteger(qty) || qty < 1) continue;
     if (!p || typeof p.amountMinor !== "number" || !Number.isSafeInteger(p.amountMinor) || p.amountMinor < 0) continue;
     if (p.currency !== "ETB" && p.currency !== "USD") continue;
     if (out.some((x) => x.key === key)) continue;
-    out.push({ key, name, qty: Math.min(MAX_QTY, qty), price: { amountMinor: p.amountMinor, currency: p.currency } });
+    out.push({ key, ...(typeof item === "string" && item.length <= 64 ? { item } : {}), name, qty: Math.min(MAX_QTY, qty), price: { amountMinor: p.amountMinor, currency: p.currency } });
   }
   return out;
 }

@@ -35,8 +35,8 @@ Every Gojoline site is this Vite + React + Tailwind project. **Every change is a
 | --- | --- | --- |
 | `hero` | Top of a page | `variant` (`split`, `centered`, `banner`, `immersive`, `portrait`, `poster`, `bento`), `eyebrow`, `heading`, `subheading`, `image`, `primaryAction`, `secondaryAction`, `facts[]` (up to 4 `value` + `label`, only facts the owner gave; numbers count up), `stamp` (a few words on a turning circle), `frame` (immersive: the photo opens out from a rounded frame), `hours` (split: `false` hides the opening hours beside the picture) |
 | `about` | Story, mission, a feature with a picture | `eyebrow`, `heading`, `body` (blank line = new paragraph), `image`, `imageSide` (`start`, `end`), `imageShape` (`arch`), `points[]` (a ticked list), `highlights[]` (`value`, `label`), `action` |
-| `cards` | Anything shown as picture cards: rooms, properties, tours, products, dishes, team, projects, programmes | `layout` (`grid`, `feature`, `scroll`, `people`, `stack`, `index`, `pricing`), `imageShape` (`arch`), `filters`, `items[]` (`image`, `title`, `subtitle`, `description`, `price`, `priceNote`, `badge`, `meta[]`, `action`, `detail`: a page of its own, see "Detail pages"), `action`, `tone` (`dark`: on a dark band) |
-| `menu` | Food, drinks, price lists | `categories[]` with `items[]` (`name`, `description`, `price`, `unit` (what the price is for: "per quintal", "per m²", "per day"), `tag`, `image` for a few signature items), `layout` (`list` cards with dotted leaders for food; `table`: one price table with units and tags in columns, for materials, parts and services), `tone` (`dark`) |
+| `cards` | Anything shown as picture cards: rooms, properties, tours, products, dishes, team, projects, programmes | `layout` (`grid`, `feature`, `scroll`, `people`, `stack`, `index`, `pricing`), `imageShape` (`arch`), `filters`, `items[]` (`image`, `title`, `subtitle`, `description`, `price`, `priceNote`, `badge`, `meta[]`, `action`, `detail`: a page of its own, see "Detail pages"; `id`: see "Sold out"), `action`, `tone` (`dark`: on a dark band) |
+| `menu` | Food, drinks, price lists | `categories[]` with `items[]` (`name`, `description`, `price`, `unit` (what the price is for: "per quintal", "per m²", "per day"), `tag`, `image` for a few signature items, `id`: see "Sold out"), `layout` (`list` cards with dotted leaders for food; `table`: one price table with units and tags in columns, for materials, parts and services), `tone` (`dark`) |
 | `services` | What you offer, without pictures: treatments, amenities, departments, reasons to choose you | `variant` (`bento` cards, `list` compact rows, `numbered` 01 02 03), `image` (with `list` or `numbered`: a photo that stays beside the list as it scrolls), `items[]` (`title`, `description`, `price`, `icon`) |
 | `stats` | A band of 2 to 4 big numbers (years, guests, students, homes sold). Only numbers the owner gave | `items[]` (`value`, `label`), `tone` (`dark`, `soft`), `heading` |
 | `steps` | How it works, in order: booking, admissions, ordering | `items[]` (`title`, `description`), `action` |
@@ -145,6 +145,10 @@ For a person, use first-person, warm copy; `highlights` and `facts` only with fa
 - `delivery: true` when they deliver; leave it out for pickup only.
 - Not for rooms, plans, tours, classes, appointments, services quoted on request, or medicines (a pharmacy never sells medicines from the site).
 - With ordering on, don't add a separate `order` form for the same items, and say "Order on Telegram" in the hero rather than "Call to order". When the owner asks to stop online orders, set `enabled: false`.
+
+## Sold out (the owner's switch, not content)
+
+Owners mark priced `menu` items and `cards` sold out in their dashboard or on Telegram; the live site shows "Sold out" over the price and turns the item's Add button off within a minute, with no rebuild. Never write "sold out" into site.json yourself: when the owner says something has run out, tell them to use the switch under Business info → Sold out. Each priced item is known by its English name (or its card page's `slug`); when you rename an item the owner has marked sold out, give it `"id"` set to the old name in lowercase words joined by hyphens ("macchiato"), so the switch stays on it. Otherwise leave `id` out.
 
 ## Detail pages
 

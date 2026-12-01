@@ -5,8 +5,12 @@ import { headingFontFile, styleString, themeVariables } from "./lib/theme";
 import type { Lang, Site } from "./lib/types";
 import { publishMeta, seoMeta } from "./lib/meta";
 import { withBase } from "./lib/base";
-import { site } from "./site";
+import { withItemKeys } from "./lib/items";
+import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
+
+/** The site as pages render it: every priced item carries its stable key (lib/items.ts) for "sold out". */
+const site = withItemKeys(source);
 
 export interface RenderedPage {
   url: string;
@@ -161,7 +165,7 @@ function onlyLanguage(value: unknown, lang: Lang): unknown {
 
 /** Public URL of the published site (set at publish time), if any. */
 export function siteUrl(): string | undefined {
-  return publishMeta.url ?? site.meta?.url?.replace(/\/$/, "");
+  return publishMeta.url ?? source.meta?.url?.replace(/\/$/, "");
 }
 
 export { site };

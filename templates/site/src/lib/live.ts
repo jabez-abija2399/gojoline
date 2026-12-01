@@ -10,6 +10,8 @@ export interface LiveInfo {
   offline?: boolean;
   business?: Partial<Site["business"]>;
   announcement?: Text[];
+  /** Item keys the owner marked sold out (lib/items.ts); never baked, always live. */
+  soldOut?: string[];
 }
 
 const api = () => (publishMeta.dataApiUrl && publishMeta.siteId && publishMeta.siteKey ? `${publishMeta.dataApiUrl}/api/public/sites/${publishMeta.siteId}` : null);
