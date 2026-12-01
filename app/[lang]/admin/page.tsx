@@ -6,6 +6,7 @@ import { SiteFiles } from "@/components/admin/site-files";
 import { PostsTab } from "@/components/admin/posts-tab";
 import { ModerateForm } from "@/components/admin/moderate-form";
 import { ReviewForm } from "@/components/admin/review-form";
+import { SpecialSections } from "@/components/admin/special-sections";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { currentUser } from "@/lib/auth/session";
 import { isAdmin } from "@/lib/billing/service";
@@ -14,7 +15,7 @@ import { format, getMessages } from "@/lib/i18n";
 import { adminStats, analytics, services } from "@/lib/server/services";
 import { cookies } from "next/headers";
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, BadgePercent, ChartColumn, CircleCheck, Cpu, Flag, Globe, LayoutDashboard, Megaphone, MessageSquareHeart, Monitor, Moon, Route, Settings2, Sun, Sprout, TrendingDown, TrendingUp, Users, Wallet, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgePercent, ChartColumn, CircleCheck, Code, Cpu, Flag, Globe, LayoutDashboard, Megaphone, MessageSquareHeart, Monitor, Moon, Route, Settings2, Sun, Sprout, TrendingDown, TrendingUp, Users, Wallet, X } from "lucide-react";
 import { SourcesView } from "@/components/admin/sources-view";
 import { SHORT_CODES, SHORT_LINKS, shortUrl } from "@/lib/growth/short-links";
 import { addisDay } from "@/lib/dashboard/stats";
@@ -55,7 +56,7 @@ const usd = (nano: number) => (nano > 0 && nano < 1e7 ? usdSmall : usdFmt).forma
 /** Text people typed may be in either language; screen readers need to know which. */
 const langOf = (s: string) => (/[\u1200-\u137F]/.test(s) ? "am" : "en");
 const DONE = ["ok", "deploy_failed", "failed", "not_found"] as const;
-const TABS = ["overview", "analytics", "sources", "payments", "reports", "feedback", "sites", "users", "growth", "costs", "discounts", "posts", "settings"] as const;
+const TABS = ["overview", "analytics", "sources", "special", "payments", "reports", "feedback", "sites", "users", "growth", "costs", "discounts", "posts", "settings"] as const;
 type Tab = (typeof TABS)[number];
 type AdminUserPlan = (typeof PLAN_IDS)[number];
 
@@ -78,13 +79,14 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
   const jar = await cookies();
   const savedTheme = readCookie((n) => jar.get(n)?.value, "adminTheme");
   const theme = (["light", "dark", "system"] as const).find((x) => x === savedTheme) ?? "system";
-  const [counts, fbCounts] = await Promise.all([
+  const [counts, fbCounts, specialCount] = await Promise.all([
     adminStats().overview(),
     // A count, not the page: without it the admin still opens.
     svc.feedback.countByStatus().catch((e: unknown) => (reportError("feedback count failed", e), emptyCounts())),
+    svc.publish?.customReviews?.store.countPending().catch((e: unknown) => (reportError("special count failed", e), 0)) ?? 0,
   ]);
-  const badge: Partial<Record<Tab, number>> = { payments: counts.pendingPayments, reports: counts.openReports, feedback: fbCounts.new };
-  const icons: Record<Tab, typeof LayoutDashboard> = { overview: LayoutDashboard, payments: Wallet, reports: Flag, feedback: MessageSquareHeart, sites: Globe, users: Users, growth: Sprout, costs: Cpu, analytics: ChartColumn, sources: Route, discounts: BadgePercent, posts: Megaphone, settings: Settings2 };
+  const badge: Partial<Record<Tab, number>> = { special: specialCount, payments: counts.pendingPayments, reports: counts.openReports, feedback: fbCounts.new };
+  const icons: Record<Tab, typeof LayoutDashboard> = { overview: LayoutDashboard, special: Code, payments: Wallet, reports: Flag, feedback: MessageSquareHeart, sites: Globe, users: Users, growth: Sprout, costs: Cpu, analytics: ChartColumn, sources: Route, discounts: BadgePercent, posts: Megaphone, settings: Settings2 };
   const navItem = (x: Tab, compact: boolean) => {
     const Icon = icons[x];
     return (
@@ -139,6 +141,7 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
           {tab === "overview" && <Overview />}
           {tab === "analytics" && <AnalyticsTab />}
           {tab === "sources" && <SourcesTab />}
+          {tab === "special" && <Special />}
           {tab === "payments" && <Payments />}
           {tab === "reports" && <Reports />}
           {tab === "feedback" && <FeedbackTab />}
@@ -636,6 +639,16 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
         )}
       </section>
     );
+  }
+
+  async function Special() {
+    const items = (await svc.publish?.customReviews?.store.pending(30)) ?? [];
+    const owners = new Map<string, string>();
+    for (const id of new Set(items.map((r) => r.ownerId))) {
+      const u = await adminStats().user(id).catch(() => null);
+      if (u?.contact) owners.set(id, u.contact);
+    }
+    return <SpecialSections t={t.admin} lang={lang} items={items} owners={owners} dateFmt={dateFmt} />;
   }
 
   async function Payments() {

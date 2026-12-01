@@ -6,6 +6,7 @@ import { MemoryPublishProvider } from "@/lib/providers/publish/memory";
 import { MemorySandboxProvider } from "@/lib/providers/sandbox/memory";
 import { MemorySiteStore } from "@/lib/sites/memory-store";
 import { presetSiteJson } from "@/lib/template/presets";
+import { MemoryCustomReviewStore } from "@/lib/custom-section/review";
 import { hasExampleDetails, publishInfo, publishSite, type PublishDeps } from "./service";
 
 const siteTs = `export const site = { name: { en: "Selam Coffee" } }`;
@@ -167,7 +168,23 @@ describe("publishSite", () => {
     expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "blocked" });
     expect(publisher.published.size).toBe(0);
     await deps.store.addVersion("alice", { projectId: p.id, summary: "v3", files: files(code) });
+    // Passing the checks isn't enough: without the human check it isn't published.
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "blocked", reasons: ["custom_review"] });
+    const reviews = new MemoryCustomReviewStore();
+    const told: string[] = [];
+    deps.customReviews = { store: reviews, waiting: async (r) => void told.push(r.id) };
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_pending" });
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_pending" });
+    expect(told).toHaveLength(1);
+    expect(publisher.published.size).toBe(0);
+    await reviews.decide(told[0]!, "approved", "admin-1", null);
     expect((await publishSite(deps, alice, p.id, "selam")).ok).toBe(true);
+    // Any change to the content needs a new approval; a rejection keeps it off until it changes again.
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v4", files: { ...files(code), "src/site.json": files(code)["src/site.json"].replace('"Hi"', '"Hello"') } });
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_pending" });
+    await reviews.decide(told[1]!, "rejected", "admin-1", "no");
+    expect(await publishSite(deps, alice, p.id, "selam")).toMatchObject({ ok: false, error: "review_rejected" });
+    expect(told).toHaveLength(2);
   });
 
   it("keeps to the plan's number of live sites", async () => {

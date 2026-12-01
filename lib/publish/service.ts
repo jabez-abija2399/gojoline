@@ -1,6 +1,7 @@
 import "server-only";
 import { customCodeProblems } from "@/lib/custom-section/guard";
 import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
+import { reviewGate, type CustomReviewDeps } from "@/lib/custom-section/review";
 import { keepPublishedItems } from "@/lib/availability/service";
 import type { AvailabilityStore } from "@/lib/availability/store";
 import { newPayees, type PayAccount } from "@/lib/safety/payments";
@@ -52,6 +53,11 @@ export interface PublishDeps {
   guards?: PublishGuard[];
   /** Special sections (pilot): who may publish them. Without it, a site with one isn't published. */
   customSections?: CustomSectionPilot;
+  /**
+   * The human check on special sections: a version with one goes live only once an admin approved
+   * that exact code and content. Without it, such a version isn't published.
+   */
+  customReviews?: CustomReviewDeps;
   /** Where form definitions are stored at publish time. */
   cloud?: CloudStore;
   assets?: AssetStore;
@@ -101,6 +107,8 @@ export type PublishError =
   | "ordering_restricted"
   | "paused"
   | "disk_full"
+  | "review_pending"
+  | "review_rejected"
   | "failed";
 
 export type PublishOutcome =
@@ -253,6 +261,14 @@ async function deployLocked(
         await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: verdict.reasons, version: latest.number } }).catch(() => undefined);
         return { ok: false, error: "blocked", reasons: verdict.reasons };
       }
+    }
+
+    // Special sections: an admin approves this exact code and content first (admins' own sites too).
+    const review = await reviewGate(deps.customReviews, { projectId, ownerId: user.id, slug, files: latest.files, built: build.files });
+    if (review.gate === "unavailable") return { ok: false, error: "blocked", reasons: ["custom_review"] };
+    if (review.gate === "pending" || review.gate === "rejected") {
+      await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: [`custom_review_${review.gate}`], review: review.review?.id, version: latest.number } }).catch(() => undefined);
+      return { ok: false, error: review.gate === "pending" ? "review_pending" : "review_rejected" };
     }
 
     // The plan alone decides (Free: shown); nothing the AI writes can change it. Added after the

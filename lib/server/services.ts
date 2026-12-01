@@ -35,6 +35,10 @@ import { MemoryRateLimiter, type RateLimiter } from "@/lib/rate-limit";
 import { DenyAllRateLimiter, UpstashRateLimiter } from "@/lib/rate-limit/upstash";
 import { templateFiles } from "@/lib/template/files";
 import { customSectionPilot } from "@/lib/custom-section/pilot";
+import { DbCustomReviewStore } from "@/lib/custom-section/db-review";
+import { e2eCustomPilot } from "@/lib/custom-section/e2e";
+import { MemoryCustomReviewStore } from "@/lib/custom-section/review";
+import { noticeReviewWaiting } from "@/lib/custom-section/review-notify";
 import { MemoryLock, RedisLock, type Lock } from "@/lib/lock";
 import { MemoryWaitlistStore, type WaitlistStore } from "@/lib/waitlist/store";
 import type { PublishDeps } from "@/lib/publish/service";
@@ -351,6 +355,10 @@ export function services(): Services {
       svc.publish.settings = svc.siteSettings;
       svc.publish.availability = svc.availability;
       svc.publish.countPublish = (kind) => svc.analyticsEvents.bump(addisDay(Date.now()), "publish", kind);
+      // Special sections wait for an admin's approval of their exact code and content; admins are emailed.
+      svc.publish.customReviews = { store: db ? new DbCustomReviewStore(db) : new MemoryCustomReviewStore(), waiting: (r) => noticeReviewWaiting(paymentNotices(), r) };
+      // e2e: owners join the pilot through /api/test/custom-section (publishing only; the builder never gets the tool).
+      if (isE2E(process.env)) svc.publish.customSections = e2eCustomPilot();
       // Keywords always; the AI check when an API key is set (never in e2e).
       const key = process.env.SAYSITE_ANTHROPIC_API_KEY;
       const classifier = key && !isE2E(process.env) ? new LLMContentClassifier(new AnthropicLLMProvider(key), usage, process.env.SAFETY_MODEL || "claude-haiku-5-5") : null;

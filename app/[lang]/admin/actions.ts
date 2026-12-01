@@ -413,3 +413,30 @@ export async function inviteOwnersToFeature(form: FormData) {
   revalidatePath(`/${lang}/admin`);
   redirect(`/${lang}/admin?tab=growth&${query}#invite-title`);
 }
+
+export type CustomReviewState = { status: "idle" | "ok" | "not_found" | "already_reviewed" | "invalid" | "forbidden" | "failed" };
+
+/** Approve or reject one special section request (its exact code and content), with an audit row. */
+export async function reviewCustomSection(_prev: CustomReviewState, form: FormData): Promise<CustomReviewState> {
+  const user = await currentUser();
+  if (!user || !isAdmin(user)) return { status: "forbidden" };
+  const parsed = input.safeParse({ id: form.get("id"), decision: form.get("decision"), note: form.get("note") || undefined, lang: form.get("lang") });
+  if (!parsed.success) return { status: "invalid" };
+  const svc = services();
+  const store = svc.publish?.customReviews?.store;
+  if (!store) return { status: "failed" };
+  const { id, decision, note, lang } = parsed.data;
+  try {
+    const review = await store.get(id);
+    if (!review) return { status: "not_found" };
+    const status = await store.decide(id, decision === "approve" ? "approved" : "rejected", user.id, note ?? null);
+    if (status === "ok") {
+      await svc.billing.store().audit({ actorId: user.id, action: decision === "approve" ? "custom_section.approve" : "custom_section.reject", targetType: "project", targetId: review.projectId, data: { review: id, hash: review.hash, owner: review.ownerId, sections: review.sections.map((s) => s.id), ...(note ? { note } : {}) } }).catch((e: unknown) => reportError("custom review audit failed", e));
+    }
+    revalidatePath(`/${lang}/admin`);
+    return { status };
+  } catch (error) {
+    reportError("custom section review failed", error);
+    return { status: "failed" };
+  }
+}

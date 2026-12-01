@@ -188,6 +188,7 @@ Strategy "Bake, Overlay, Act": `docs/research/static-dynamic-2026-12.md`.
 ## Code layer (2026-12-01)
 Site layers: components → AI composition → custom code → export (`docs/ARCHITECTURE.md`, "Site layers").
 - [x] Custom code sections (pilot): `custom` section type with code in `src/custom/<id>.tsx`, the `src/custom-api.ts` API, static checks (`scripts/custom-check.ts`), the `write_custom_section` tool (3 tries, standard fallback), per-try logging (`custom_section_attempts`), admins and `CUSTOM_SECTIONS_USERS` only, `scripts/custom-sections.mts` report. Eval: 15/15 built, 73% first try, ~$0.06 per section (`evals/RESULTS.md`)
+- [x] Human check before publish: an admin approves each special section's exact code and content (Admin → Special sections, en/am preview, code, audit); any change needs a new approval; owners see "waiting for a quick check". **Migration 0032 (`custom_section_reviews`) must be applied before deploying.**
 - [ ] Code export on a higher plan (later)
 - Follow-ups for the pilot:
   - `AddToOrder` was removed from the custom API (2026-12-01): orders accept only item keys from the published catalogue. A special section that sells would need catalogue item keys; add that only with a decision.
@@ -196,6 +197,7 @@ Site layers: components → AI composition → custom code → export (`docs/ARC
   - Time: up to 3 tries of model + sandbox build (about 25–65 s each) inside the builder's 300 s request; on Vercel a slow sandbox could hit it. Measure in the pilot; if needed run the tool as a background job.
   - Admin view of `scripts/custom-sections.mts` (Admin → Analytics) once the pilot has data.
   - Customer sites (pre-existing, found in the performance review of this slice): Amharic pages show CLS 0.171 on slow 3G (over the 0.05 budget; most likely the Ethiopic font arriving late) and Lighthouse mobile LCP 2.2–2.7 s against the 2.0 s budget. Measure and fix in the template, not in special sections.
+  - Human check: the owner isn't told when an admin decides (they press Publish again); send the decision by email/Telegram like payments. Previews show no photos or fonts (the frame loads nothing); show the owner's photos from storage if admins need them. The admin's note on a rejection stays in the audit log; show it to the owner if useful.
   - Owners change or remove a custom section only by asking the AI; staff see its code read-only in Admin → Sites (the code view shows every saved file).
 
 ## Later (postponed by the founder)

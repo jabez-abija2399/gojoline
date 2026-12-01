@@ -749,3 +749,31 @@ export const customSectionAttempts = pgTable(
   },
   (t) => [index("custom_section_attempts_created_idx").on(t.createdAt), index("custom_section_attempts_project_idx").on(t.projectId, t.sectionId)],
 );
+
+/**
+ * The human check on special sections: one row per project and hash of their code and content.
+ * A version with special sections is published only when its hash is approved here.
+ */
+export const customSectionReviews = pgTable(
+  "custom_section_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id").notNull(),
+    slug: text("slug").notNull(),
+    hash: text("hash").notNull(),
+    /** pending, approved or rejected. */
+    status: text("status").notNull().default("pending"),
+    /** The sections' code, content and fallback as checked (ReviewSection[]). */
+    sections: jsonb("sections").$type<unknown[]>().notNull(),
+    /** Their prerendered HTML (en, am) and the site's CSS, for the admin's preview. */
+    preview: jsonb("preview").$type<Record<string, unknown>>().notNull(),
+    note: text("note"),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("custom_section_reviews_project_hash_uq").on(t.projectId, t.hash), index("custom_section_reviews_status_idx").on(t.status, t.createdAt)],
+);
