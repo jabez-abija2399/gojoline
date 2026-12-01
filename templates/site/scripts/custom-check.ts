@@ -1,4 +1,7 @@
 import ts from "typescript";
+import { ALLOWED_TAGS, API_EXPORTS, API_TYPES, CUSTOM_API_MODULE, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS, REACT_TYPES } from "./custom-rules.ts";
+
+export { ALLOWED_TAGS, API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS } from "./custom-rules.ts";
 
 /**
  * Checks the code of one custom section (src/custom/<id>.tsx) before it is built: the AI's
@@ -19,32 +22,6 @@ export interface CustomProblem {
   line: number;
   message: string;
 }
-
-/** Most a custom section's source may be (UTF-8 bytes). */
-export const MAX_CUSTOM_SOURCE_BYTES = 12_000;
-/** Most a custom section's own built script may be (gzip, bytes; scripts/custom-budget.mjs). */
-export const MAX_CUSTOM_CHUNK_GZIP = 6_000;
-
-/** The one module custom code imports from (besides react), as written from src/custom/<id>.tsx. */
-export const CUSTOM_API_MODULE = "../custom-api";
-
-/** What custom code may import from react: state and memo hooks, never refs, portals or element factories. */
-export const REACT_IMPORTS = new Set(["useState", "useReducer", "useMemo", "useCallback", "useEffect", "useId", "Fragment", "memo"]);
-const REACT_TYPES = new Set(["ReactNode", "CSSProperties", "FC", "ReactElement"]);
-
-/** What src/custom-api.ts exports (kept equal to it by test/custom.test.tsx). */
-export const API_EXPORTS = new Set(["useSite", "Picture", "SectionTitle", "SectionHead", "ItemTitle", "Icon", "AddToOrder", "formatPrice", "formHref", "buttons", "useRemembered"]);
-const API_TYPES = new Set(["CustomProps", "Text", "Image", "Link", "Price", "Lang", "IconName"]);
-
-/** Plain HTML and SVG elements custom code may draw. No scripts, frames, forms, inputs, media or raw images (use Picture). */
-export const ALLOWED_TAGS = new Set([
-  "div", "span", "p", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd",
-  "strong", "em", "b", "i", "small", "mark", "sup", "sub", "abbr", "time", "br", "hr", "blockquote", "q", "cite",
-  "figure", "figcaption", "article", "aside", "header", "footer", "nav",
-  "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td",
-  "details", "summary", "a", "button", "progress", "meter",
-  "svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "defs", "linearGradient", "radialGradient", "stop", "title", "text", "tspan", "clipPath", "mask",
-]);
 
 /** Globals custom code can't name: the page, the network, storage, timers' string form, code from strings. */
 const FORBIDDEN_GLOBALS = new Set([

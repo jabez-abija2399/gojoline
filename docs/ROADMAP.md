@@ -185,6 +185,11 @@ Strategy "Bake, Overlay, Act": `docs/research/static-dynamic-2026-12.md`.
 - [ ] Bookings with open times (weekly hours, slot length, capacity, owner confirms)
 - [ ] Reviews with owner approval, baked in on the next publish
 
+## Code layer (2026-12-01)
+Site layers: components → AI composition → custom code → export (`docs/ARCHITECTURE.md`, "Site layers").
+- [ ] Custom code sections (pilot): `custom` section type with code in `src/custom/<id>.tsx`, the `src/custom-api.ts` API, static checks (`scripts/custom-check.ts`), the `write_custom_section` tool (3 tries, standard fallback), per-try logging (`custom_section_attempts`), admins and `CUSTOM_SECTIONS_USERS` only, `scripts/custom-sections.mts` report
+- [ ] Code export on a higher plan (later)
+
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 

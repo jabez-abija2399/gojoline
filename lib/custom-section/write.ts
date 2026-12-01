@@ -5,7 +5,7 @@ import type { LLMProvider, MessageParam } from "@/lib/providers/llm/types";
 import { usageRecord, type UsageLogger } from "@/lib/providers/llm/usage-log";
 import { normalizeText } from "@/lib/safety/guard";
 import { keywordCheck } from "@/lib/safety/keywords";
-import { checkCustomSource, formatProblems, MAX_CUSTOM_SOURCE_BYTES } from "@/templates/site/scripts/custom-check";
+import { MAX_CUSTOM_SOURCE_BYTES } from "@/templates/site/scripts/custom-rules";
 import { customTexts, missingLanguages } from "@/templates/site/src/lib/custom-content";
 import { MAX_CUSTOM_SECTIONS } from "@/templates/site/src/lib/schema";
 import { customSectionSchema, sectionRegistry, SECTION_TYPES, type SectionType } from "@/templates/site/src/sections/registry";
@@ -226,6 +226,8 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
     if (!parsed.success) return { stage: "answer", problems: parsed.error.issues.map((i) => `${pathText(i.path)}: ${i.message}`) };
     const sub = parsed.data;
     const fb = validFallback(sub.fallback);
+    // The checker loads TypeScript's parser: only when a custom section is actually written.
+    const { checkCustomSource, formatProblems } = await import("@/templates/site/scripts/custom-check");
     const staticProblems = formatProblems(path, checkCustomSource(sub.code));
     if (staticProblems.length) return { stage: "static", problems: staticProblems, sub, fallback: fb };
     const section = { type: "custom", id: input.id, name: sub.name, content: sub.content };

@@ -10,7 +10,7 @@ import { customIds, loadCustom, registerCustom, type CustomComponent } from "../
 import { siteSchema } from "../src/lib/schema";
 import type { CustomSection, Lang, Site } from "../src/lib/types";
 import { sectionRegistry } from "../src/sections/registry";
-import { API_EXPORTS, CUSTOM_API_MODULE, checkCustomProgram, checkCustomSource } from "../scripts/custom-check";
+import { API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, checkCustomProgram, checkCustomSource } from "../scripts/custom-check";
 import { loadersModule, usedCustomIds } from "../scripts/custom-sections";
 import Sample from "./fixtures/custom-sample";
 
@@ -127,6 +127,10 @@ describe("custom section checker", () => {
 
   it("can't be fooled by comments or strings that look like code", () => {
     expect(messages(wrap('  // fetch("/x") window.location\n  const s = "fetch(x)";\n  return <p className={s} />;'))).toEqual([]);
+  });
+
+  it("the build's chunk budget is the checker's", () => {
+    expect(read("../scripts/custom-budget.mjs")).toContain(`const MAX_GZIP = ${MAX_CUSTOM_CHUNK_GZIP.toLocaleString("en-US").replace(/,/g, "_")};`);
   });
 
   it("names exactly what src/custom-api.ts exports", () => {

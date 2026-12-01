@@ -2,7 +2,7 @@ import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SystemBlock, ToolDefinition } from "@/lib/providers/llm/types";
-import { ALLOWED_TAGS, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS } from "@/templates/site/scripts/custom-check";
+import { ALLOWED_TAGS, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS } from "@/templates/site/scripts/custom-rules";
 import { TEMPLATE_ROOT } from "@/lib/template/files";
 
 export const SUBMIT_TOOL = "submit_custom_section";
