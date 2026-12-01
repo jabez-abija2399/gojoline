@@ -9,6 +9,7 @@ import { withItemKeys } from "./lib/items";
 import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
 import { bookingOn } from "./lib/booking";
+import { pageReviews, reviewsLd } from "./lib/reviews";
 import { prepareCustom } from "./lib/custom";
 import { allowedFor, htmlViolations } from "./lib/custom-guard";
 import { siteHref } from "./lib/context";
@@ -130,7 +131,8 @@ export function render(url: string): RenderedPage | null {
     canonical ? `<link rel="canonical" href="${canonical}">` : "",
     alternates,
     `<meta name="theme-color" content="${escapeHtml(site.theme.primary)}">`,
-    page.path === "/" ? `<script type="application/ld+json">${jsonLd(lang, base)}</script>` : "",
+    // The business on the home page, and on a page with customer reviews (only approved, baked ones).
+    page.path === "/" || pageReviews(page.sections) ? `<script type="application/ld+json">${jsonLd(lang, base, pageReviews(page.sections))}</script>` : "",
     // The page's own content for the browser to pick up (hydration): the script bundle no
     // longer carries the whole site. Not executed; "<" is escaped so it can't close the tag.
     `<script type="application/json" id="site-data">${JSON.stringify(pageData(page.path, lang)).replace(/</g, "\\u003c")}</script>`,
@@ -169,8 +171,8 @@ export function shareImage(page: BuiltPage, lang: Lang, chosen?: string): { src:
   return null;
 }
 
-/** schema.org LocalBusiness data for search engines (only facts the owner gave). */
-function jsonLd(lang: Lang, base: string | undefined): string {
+/** schema.org LocalBusiness data for search engines (only facts the owner gave, and reviews the owner approved). */
+function jsonLd(lang: Lang, base: string | undefined, reviews: ReturnType<typeof pageReviews> = null): string {
   const b = site.business;
   const data: Record<string, unknown> = {
     "@context": "https://schema.org",
@@ -181,6 +183,7 @@ function jsonLd(lang: Lang, base: string | undefined): string {
     ...(b.phone ? { telephone: b.phone } : {}),
     ...(b.email ? { email: b.email } : {}),
     ...(b.address ? { address: t(b.address, lang, site) } : {}),
+    ...(reviews ? reviewsLd(reviews) : {}),
   };
   // Escape "<" so the JSON can never close the script element.
   return JSON.stringify(data).replace(/</g, "\\u003c");

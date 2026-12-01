@@ -2,17 +2,18 @@
  * Values Gojoline sets at publish time through build environment variables.
  * Locked: the agent can't change these.
  */
-const env = import.meta.env;
+// Each value is read by name (never the whole `import.meta.env`), so the build inlines only these:
+// the reviews and business details baked for the prerender (VITE_REVIEWS, VITE_LIVE) stay out of the page script.
 
 export const publishMeta = {
-  url: (env.VITE_SITE_URL as string | undefined)?.replace(/\/$/, "") || undefined,
-  siteId: (env.VITE_SITE_ID as string | undefined) || undefined,
+  url: (import.meta.env.VITE_SITE_URL as string | undefined)?.replace(/\/$/, "") || undefined,
+  siteId: (import.meta.env.VITE_SITE_ID as string | undefined) || undefined,
   // Relative fallback (template demos are served from Gojoline itself); publish always sets the full URL.
-  reportUrl: (env.VITE_REPORT_URL as string | undefined) || "/report",
-  dataApiUrl: (env.VITE_DATA_API_URL as string | undefined) || undefined,
-  siteKey: (env.VITE_SITE_KEY as string | undefined) || undefined,
+  reportUrl: (import.meta.env.VITE_REPORT_URL as string | undefined) || "/report",
+  dataApiUrl: (import.meta.env.VITE_DATA_API_URL as string | undefined) || undefined,
+  siteKey: (import.meta.env.VITE_SITE_KEY as string | undefined) || undefined,
   /** The host answers with its own resting page when the owner takes the site offline (Cloudflare). */
-  restAtHost: env.VITE_REST_AT_HOST === "1",
+  restAtHost: import.meta.env.VITE_REST_AT_HOST === "1",
 };
 
 /** The owner's Google and share preview (dashboard → Settings), set at publish time. */
@@ -24,7 +25,7 @@ export interface SeoMeta {
   icon?: string;
 }
 
-export function seoMeta(raw: string | undefined = env.VITE_SEO as string | undefined): SeoMeta {
+export function seoMeta(raw: string | undefined = import.meta.env.VITE_SEO as string | undefined): SeoMeta {
   if (!raw) return {};
   try {
     const v = JSON.parse(raw) as SeoMeta;

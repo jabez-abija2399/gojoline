@@ -81,7 +81,8 @@ describe("section registry", () => {
     it("starter content is placeholders to fill, never made-up facts", () => {
       // The template's convention: [bracketed] text, which stops publishing until it is replaced.
       const all = strings(block.starter(ctx(["en", "am"])));
-      expect(all.some((s) => /\[[^\]\n]{2,40}\]/.test(s))).toBe(true);
+      // Customer reviews has nothing to fill: its only words are a heading, and its reviews come from customers.
+      if (block.id !== "reviews") expect(all.some((s) => /\[[^\]\n]{2,40}\]/.test(s))).toBe(true);
       for (const s of all) for (const m of s.matchAll(/\[([^\]]*)\]/g)) expect(m[1]!.length, m[0]).toBeLessThanOrEqual(40);
       // No invented numbers (phones, prices, counts); a news post's date is today.
       expect(all.filter((s) => s !== "2026-12-01").join(" ")).not.toMatch(/lorem|ipsum|\d{3}/i);

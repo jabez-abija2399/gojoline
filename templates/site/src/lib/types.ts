@@ -467,6 +467,46 @@ export interface BookingSection {
   services?: { id?: string; name: Text; description?: Text; duration: number; price?: Price }[];
 }
 
+/** One customer review as the site shows it (approved by the owner; set by Gojoline at publish, never written by hand). */
+export interface ShownReview {
+  /** The customer's name, or only their initials when they asked for that. */
+  name: string;
+  /** 1 to 5 stars, when the customer gave a rating. */
+  rating?: number;
+  text: string;
+  /** YYYY-MM-DD (Addis Ababa) the review was written. */
+  date: string;
+  lang?: Lang;
+  /** The owner's short public answer. */
+  reply?: string;
+}
+
+/** The approved reviews baked in at publish: the newest (up to 30), how many there are, and their average once 3 have a rating. */
+export interface ReviewsShown {
+  items: ShownReview[];
+  /** All approved reviews (more than the newest shown). */
+  count: number;
+  /** Approved reviews with a rating. */
+  rated: number;
+  /** Average rating, one decimal; null under 3 rated reviews. */
+  average: number | null;
+}
+
+/**
+ * Reviews customers write on the site ("Write a review"); the owner approves each one, and approved
+ * ones appear here after the next publish. Add it when the owner wants customer reviews. Never write
+ * reviews, names, ratings or `shown` yourself: Gojoline fills `shown` from real, approved reviews.
+ */
+export interface ReviewsSection {
+  type: "reviews";
+  id?: string;
+  eyebrow?: Text;
+  heading: Text;
+  intro?: Text;
+  /** Set by Gojoline at publish (never in site.json). */
+  shown?: ReviewsShown;
+}
+
 /** Experience, education or milestones, newest first: CVs, portfolios, "our story". */
 export interface TimelineSection {
   type: "timeline";
@@ -571,6 +611,7 @@ export type Section =
   | CtaSection
   | FormSection
   | BookingSection
+  | ReviewsSection
   | CardsSection
   | StatsSection
   | StepsSection

@@ -18,6 +18,7 @@ import { Menu } from "./Menu";
 import { Pay } from "./Pay";
 import { Posts } from "./Posts";
 import { Quote } from "./Quote";
+import { Reviews } from "./Reviews";
 import { Schedule } from "./Schedule";
 import { Services } from "./Services";
 import { Stats } from "./Stats";
@@ -58,5 +59,6 @@ export const sectionComponents: { [K in SectionType]: ComponentType<SectionProps
   quote: Quote,
   form: Form,
   booking: Booking,
+  reviews: Reviews,
   custom: Custom,
 };

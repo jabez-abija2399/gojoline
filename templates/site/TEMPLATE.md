@@ -55,6 +55,7 @@ Every Gojoline site is this Vite + React + Tailwind project. **Every change is a
 | `posts` | News and updates, newest first (see "News posts") | `heading`, `items[]` (`title`, `date`, `summary`, `body`, `image`, `tag`) or `from` + `limit`, `action` |
 | `pay` | How to pay: Telebirr and bank accounts with copy buttons (see "How to pay") | `heading`, `intro`, `methods[]` (`kind`, `name`, `account`, `holder`), `note` |
 | `booking` | Bookings with real open times (see "Bookings"): salons, clinics, tutors, guides, table bookings | `heading`, `intro`, `services[]` (`name`, `description`, `duration` in minutes, a multiple of 5, `price`, `id`) |
+| `reviews` | Customer reviews written on the site and approved by the owner (see "Customer reviews"). Never write reviews yourself | `heading`, `intro`, `eyebrow` |
 | `form` | Contact, booking, order or registration forms. Answers reach the owner's dashboard and Telegram | `id` (required, e.g. `"booking"`), `kind`, `heading`, `intro`, `fields[]`, `submitLabel`, `successMessage` |
 | `custom` | A "special section" made for this site with its own code (`src/custom/<id>.tsx`), with a standard `fallback` section. Only the `write_custom_section` tool creates or changes one, and only when it is offered and no section above can show what the owner asked for. You may change the words in its `content` with search_replace (same keys, every language) or move or remove the section; never write one by hand or change its `id` | `id`, `name`, `content` |
 
@@ -159,6 +160,13 @@ When the owner wants customers to book a time ("let customers book a haircut", "
 - `services`: take them from the site's own `services`, `menu` or `cards` (the same names, so the owner's setup recognises them), with how long each takes in minutes (a multiple of 5: 15, 30, 45, 60, 90, 120). Ask the owner when you don't know a duration; never invent prices. Up to 20.
 - A booking `form` can stay as well for things that don't fit a time slot; don't add a second `booking` section.
 - Not for orders of items (use ordering) or for events with fixed times (use `schedule` and a registration form).
+
+## Customer reviews (real ones only)
+
+When the owner wants customers to leave reviews ("let customers review us", "ratings", "what people say about us"), add a `reviews` section (once per site, usually on the home page after the main offer): `{ "type": "reviews", "heading": { "en": "What our customers say" } }`. Visitors write a review with "Write a review" (name or initials, an optional 1 to 5 rating, up to 600 characters); the owner approves each one in the dashboard or on Telegram, and approved reviews appear on the site after the next publish, with their average once three have a rating. Gojoline fills the section with those reviews at publish.
+
+- Never write, invent, translate or "improve" a review, a reviewer's name, a rating, a review count or an average, here or anywhere else on the site. The section shows real reviews only; with none yet it invites the first one.
+- A `testimonials` section holds quotes the owner gave you, in their words; it is never marked up as reviews for search engines and never gets stars or an average.
 
 ## Sold out (the owner's switch, not content)
 
