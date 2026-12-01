@@ -3,6 +3,7 @@ import { customCodeProblems } from "@/lib/custom-section/guard";
 import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
 import { reviewGate, type CustomReviewDeps } from "@/lib/custom-section/review";
 import { changedBuildInputs } from "./build-inputs";
+import { publishProgress, type OnStage } from "./progress";
 import { keepPublishedItems } from "@/lib/availability/service";
 import type { AvailabilityStore } from "@/lib/availability/store";
 import { newPayees, type PayAccount } from "@/lib/safety/payments";
@@ -139,12 +140,14 @@ export async function publishInfo(deps: PublishDeps, user: PublishUser, projectI
     url: site?.url ?? null,
     status: site?.status ?? null,
     publishedVersion: site?.publishedVersion ?? null,
+    /** When it last went online: the dialog checks it after losing the connection mid-publish. */
+    publishedAt: site?.publishedAt ? new Date(site.publishedAt).toISOString() : null,
     prefix: deps.publisher.urlFor("SLUG").split("SLUG")[0]!,
     suffix: deps.publisher.urlFor("SLUG").split("SLUG")[1]!,
   };
 }
 
-export async function publishSite(deps: PublishDeps, user: PublishUser, projectId: string, requestedSlug: string): Promise<PublishOutcome> {
+export async function publishSite(deps: PublishDeps, user: PublishUser, projectId: string, requestedSlug: string, opts: { onStage?: OnStage } = {}): Promise<PublishOutcome> {
   const project = await deps.store.getProject(user.id, projectId);
   if (!project) return { ok: false, error: "not_found" };
   if (deps.paused) return { ok: false, error: "paused" };
@@ -179,7 +182,7 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
     if (firstLive && (await deps.sites.countPublished(user.id, projectId)) >= (plan?.maxSites ?? 1)) {
       return { ok: false, error: "plan_limit" };
     }
-    return await deployLocked(deps, user, projectId, { existing, slug, latest, plan, project, formScan, mustBeLatest: true });
+    return await deployLocked(deps, user, projectId, { existing, slug, latest, plan, project, formScan, mustBeLatest: true, onStage: opts.onStage });
   } finally {
     if (ownerToken) await deps.lock.release(`publish-owner:${user.id}`, ownerToken);
   }
@@ -236,9 +239,11 @@ async function deployLocked(
   deps: PublishDeps,
   user: PublishUser,
   projectId: string,
-  ctx: { existing: Site | null; slug: string; latest: NonNullable<Awaited<ReturnType<ProjectStore["latestVersion"]>>>; plan: Awaited<ReturnType<EntitlementsResolver>> | null; project: NonNullable<Awaited<ReturnType<ProjectStore["getProject"]>>>; formScan: ReturnType<typeof scanForms>; count?: boolean; mustBeLatest?: boolean },
+  ctx: { existing: Site | null; slug: string; latest: NonNullable<Awaited<ReturnType<ProjectStore["latestVersion"]>>>; plan: Awaited<ReturnType<EntitlementsResolver>> | null; project: NonNullable<Awaited<ReturnType<ProjectStore["getProject"]>>>; formScan: ReturnType<typeof scanForms>; count?: boolean; mustBeLatest?: boolean; onStage?: OnStage },
 ): Promise<PublishOutcome> {
   const { existing, slug, latest, plan, project, formScan } = ctx;
+  const progress = publishProgress(ctx.onStage);
+  progress.stage("preparing");
   // Claim the address in our database before anything is deployed (atomic, unique).
   if (!existing && !(await deps.sites.reserve(user.id, projectId, slug, deps.publisher.name))) return { ok: false, error: "slug_taken" };
 
@@ -259,11 +264,13 @@ async function deployLocked(
       await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: ["custom_code"], problems: customProblems.slice(0, 5), version: latest.number } }).catch(() => undefined);
       return { ok: false, error: "blocked", reasons: ["custom_code"] };
     }
+    progress.stage("building");
     const build = await buildLiveFiles(deps, { ownerId: user.id, projectId, locale: project.locale, files: latest.files, siteKey: reserved?.siteKey ?? null, url, slug });
     if (!build.ok) {
       console.warn("publish build failed", projectId, build.output.slice(-1500));
       return { ok: false, error: build.changed ? "busy" : "build_failed" };
     }
+    progress.stage("checking");
     // No review or rating markup for search engines at all (lib/reviews/markup.ts); the owner is told where it is.
     const markup = reviewMarkupIssues(build.files);
     const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...markup, ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
@@ -292,6 +299,7 @@ async function deployLocked(
     if (badgeOn) build.files = addBadge(build.files, deps.appUrl, slug);
     // An admin may have taken the site down while this build ran.
     if ((await deps.sites.getByProject(user.id, projectId))?.status === "taken_down") return { ok: false, error: "taken_down" };
+    progress.stage("going_live");
     const result = await deps.publisher.publish({
       slug,
       files: build.files,
@@ -331,6 +339,7 @@ async function deployLocked(
     // Forms on the live site accept answers only in the shape published here.
     await deps.cloud?.saveForms(site.id, formScan.forms);
     if (deps.availability) await keepPublishedItems(deps.availability, user.id, projectId, latest.files["src/site.json"]).catch((e: unknown) => reportError("sold-out cleanup failed", e, { projectId }));
+    console.info("publish timings", JSON.stringify({ projectId, version: latest.number, files: build.files.length, ...progress.timings() }));
     return { ok: true, site };
   } catch (error) {
     const msg = error instanceof Error ? error.message : "unknown";

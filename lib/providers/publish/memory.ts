@@ -28,7 +28,11 @@ export class MemoryPublishProvider implements PublishProvider {
     else this.resting.delete(providerProjectId);
   }
   readonly redirects = new Map<string, string>();
+  /** `delayMs`: e2e waits this long before "uploading", so the dialog's progress can be seen. */
+  constructor(private readonly delayMs = 0) {}
+
   async publish(input: PublishInput) {
+    if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
     this.published.set(input.slug, input.files);
     // A new deployment replaces the pointer, like Cloudflare's: the resting flag goes with it.
     this.resting.delete(`prj_${input.slug}`);

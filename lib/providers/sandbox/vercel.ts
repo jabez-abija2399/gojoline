@@ -1,6 +1,12 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { Sandbox } from "@vercel/sandbox";
+import { MAX_PACK_BYTES, untar } from "@/deploy/server/runner/lib";
 import { BUILD_TIMEOUT_MS, type BuildResult } from "@/lib/agent/workspace";
+import type { PublishFile } from "@/lib/providers/publish/types";
+import { MAX_FILE_BYTES } from "@/lib/publish/scan";
+import { checkedListing, distFromArchive, mapLimit, TooManyFiles, tooManyFilesOutput } from "./dist";
 import { isVersionedPath, lockedTemplateFiles, stockFilesFor, templateFiles } from "@/lib/template/files";
 import type { SandboxProvider, SiteSandbox } from "./types";
 
@@ -70,7 +76,7 @@ export class VercelSandboxProvider implements SandboxProvider {
   }
 }
 
-class VercelSiteSandbox implements SiteSandbox {
+export class VercelSiteSandbox implements SiteSandbox {
   private stockSent = new Set<string>();
   constructor(private sandbox: Sandbox) {}
 
@@ -163,14 +169,49 @@ class VercelSiteSandbox implements SiteSandbox {
     const res = await this.sandbox.runCommand({ cmd: "npm", args: ["run", "build", "--silent"], cwd: ROOT, env, timeoutMs: BUILD_TIMEOUT_MS });
     const output = tail(`${await res.stdout()}\n${await res.stderr()}`.trim(), 6000);
     if (res.exitCode !== 0) return { ok: false, output, durationMs: Date.now() - started, files: [] };
-    const list = await this.sandbox.runCommand({ cmd: "find", args: ["dist", "-type", "f"], cwd: ROOT });
-    const paths = (await list.stdout()).split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 500);
-    const files = [];
-    for (const p of paths) {
-      const data = await this.sandbox.readFileToBuffer({ path: p, cwd: ROOT });
-      if (data) files.push({ path: p.replace(/^dist\//, ""), data });
+    try {
+      const packed = await this.packedDist();
+      // Too big to publish: a clear failure, not a slower way to read the same bytes.
+      if (packed === "too_large") throw new Error("site_too_large");
+      const files = packed ?? (await this.distOneByOne());
+      return { ok: true, output, durationMs: Date.now() - started, files };
+    } catch (e) {
+      if (e instanceof TooManyFiles) return { ok: false, output: tooManyFilesOutput(e.count), durationMs: Date.now() - started, files: [] };
+      throw e;
     }
-    return { ok: true, output, durationMs: Date.now() - started, files };
+  }
+
+  /** dist/ as one gzipped archive (one command and one download instead of one per file). */
+  private async packedDist(): Promise<PublishFile[] | "too_large" | null> {
+    const archive = `/tmp/gojo-dist-${randomBytes(6).toString("hex")}.tgz`;
+    try {
+      const pack = await this.sandbox.runCommand({ cmd: "tar", args: ["-czf", archive, "--format=ustar", "--", "dist"], cwd: ROOT });
+      if (pack.exitCode !== 0) return null;
+      // Its size is checked before anything is downloaded: a site this big can't be published at all.
+      const size = Number((await (await this.sandbox.runCommand({ cmd: "stat", args: ["-c", "%s", "--", archive] })).stdout()).trim());
+      if (!Number.isSafeInteger(size)) return null;
+      if (size > MAX_PACK_BYTES) return "too_large";
+      const data = await this.sandbox.readFileToBuffer({ path: archive });
+      return data ? distFromArchive(untar(gunzipSync(data, { maxOutputLength: MAX_PACK_BYTES }))) : null;
+    } catch (e) {
+      if (e instanceof TooManyFiles) throw e;
+      console.warn("dist archive unreadable, reading files one by one", e instanceof Error ? e.message : e);
+      return null;
+    } finally {
+      await this.sandbox.runCommand({ cmd: "rm", args: ["-f", "--", archive] }).catch(() => undefined);
+    }
+  }
+
+  /** File by file, sizes checked first: nothing over the publish caps is downloaded. */
+  private async distOneByOne(): Promise<PublishFile[]> {
+    const list = await this.sandbox.runCommand({ cmd: "find", args: ["dist", "-type", "f", "-printf", "%s %p\\n"], cwd: ROOT });
+    const paths = checkedListing(await list.stdout());
+    const read = await mapLimit(paths, 6, async (p): Promise<PublishFile | null> => {
+      const data = await this.sandbox.readFileToBuffer({ path: p, cwd: ROOT });
+      if (data && data.length > MAX_FILE_BYTES) throw new Error("site_too_large");
+      return data ? { path: p.replace(/^dist\//, ""), data } : null;
+    });
+    return read.filter((f): f is PublishFile => f !== null);
   }
 
   async writeAssets(files: { path: string; data: Buffer }[]) {

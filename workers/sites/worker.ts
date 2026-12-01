@@ -4,8 +4,11 @@
  *
  * Layout in the bucket (written by lib/providers/publish/cloudflare.ts):
  *   hosts/<hostname>.json           {"site":"<slug>"}   (<slug>.<base> and connected domains)
- *   sites/<slug>/current.json       {"deployment":"<id>","headers":[{key,value}],"files":[paths]}
+ *   sites/<slug>/current.json       {"deployment":"<id>","headers":[{key,value}],"files":[paths],"from"?:{path:"<id>"}}
  *   sites/<slug>/d/<id>/<path>      the built files
+ *   sites/<slug>/m/<id>.json        the deployment's content hashes (for the next publish; never served)
+ * A file a publish didn't change is not uploaded again: `from` names the earlier deployment
+ * that holds it (kept as long as a pointer names it).
  * Only the current deployment is ever served, so replacing it (a new publish or a takedown
  * notice) retires the old content everywhere at once.
  */
@@ -40,6 +43,8 @@ interface Pointer {
   /** The deployment's files (older pointers lack it: then paths are probed). */
   files?: string[];
   fileSet?: Set<string>;
+  /** Unchanged files served from the earlier deployment that holds them (path → deployment). */
+  from?: Record<string, unknown>;
   /** The owner took the site offline: pages show the resting page (files stay for when it's back). */
   resting?: boolean;
   /** An admin's takedown notice: always served as it is, never the resting page. */
@@ -216,6 +221,10 @@ const worker = {
     if (!list) return notFound(env, "page", 400);
     if (pointer.resting && !pointer.takedown && list.some((c) => c.endsWith(".html"))) return resting();
     const root = `sites/${slug}/d/${pointer.deployment}/`;
+    const keyOf = (p: string) => {
+      const from = pointer.from && Object.hasOwn(pointer.from, p) ? pointer.from[p] : null;
+      return typeof from === "string" && /^[a-z0-9]{6,40}$/.test(from) ? `sites/${slug}/d/${from}/${p}` : root + p;
+    };
 
     // With the file list the path is known without touching R2; older pointers are probed.
     let path: string | null = null;
@@ -234,24 +243,26 @@ const worker = {
       if (typeof h?.key === "string" && typeof h.value === "string" && SITE_HEADERS.has(h.key.toLowerCase()) && !/[\r\n]/.test(h.value)) headers.set(h.key, h.value);
     }
 
-    // Edge cache, keyed by deployment: a new publish or a takedown changes the key, so nothing
-    // stale is ever served and nothing needs purging.
+    // Edge cache, keyed by the R2 object (deployment ID included) and the status: objects never
+    // change once written, a new publish or a takedown points at other objects, so nothing stale
+    // is served and nothing needs purging; a file reused from an earlier deployment stays cached
+    // across publishes. The site's headers are added after, from the current pointer.
     const cache = edgeCache();
-    const cacheKey = path ? `https://sites-cache.internal/${slug}/${pointer.deployment}/${path}` : null;
+    const cacheKey = path ? `https://sites-cache.internal/${keyOf(path)}?s=${status}` : null;
     let stored = cache && cacheKey ? await cache.match(cacheKey) : undefined;
     if (!stored) {
       let obj: R2ObjectLike | null = null;
-      if (path) obj = await env.SITES.get(root + path);
+      if (path) obj = await env.SITES.get(keyOf(path));
       else {
         for (const c of list) {
-          obj = await env.SITES.get(root + c);
+          obj = await env.SITES.get(keyOf(c));
           if (obj) {
             path = c;
             break;
           }
         }
         if (!obj) {
-          obj = await env.SITES.get(`${root}404.html`);
+          obj = await env.SITES.get(keyOf("404.html"));
           if (!obj) return notFound(env, "page");
           path = "404.html";
           status = 404;

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { verifyPreview } from "@/deploy/server/runner/lib";
+import { tarFiles, verifyPreview } from "@/deploy/server/runner/lib";
 import { DockerSandboxProvider } from "./docker";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
 /** A pretend runner: a file system per project, `npm run build` writes dist/, the dev server is up after one ping. */
-function fakeRunner(opts: { host?: string; buildOk?: boolean } = {}) {
+function fakeRunner(opts: { host?: string; buildOk?: boolean; pack?: "ok" | "damaged" | "too_large"; built?: number } = {}) {
   const files = new Map<string, Buffer>();
   const calls: { path: string; body: Record<string, unknown> }[] = [];
   let pings = 0;
@@ -20,6 +20,12 @@ function fakeRunner(opts: { host?: string; buildOk?: boolean } = {}) {
       for (const f of body.files as { path: string; data: string }[]) files.set(f.path, Buffer.from(f.data, "base64"));
       return reply({ ok: true });
     }
+    if (path === "/pack" && opts.pack === "too_large") return new Response('{"error":"too_large"}', { status: 413 });
+    if (path === "/pack" && opts.pack) {
+      expect(body).toEqual({ project: ID, dir: "dist" });
+      const archive = tarFiles([...files].filter(([p]) => p.startsWith("dist/")).map(([p, data]) => ({ path: p, data })));
+      return new Response(new Uint8Array(opts.pack === "ok" ? archive : archive.subarray(0, 700)), { status: 200 });
+    }
     if (path === "/read") {
       const f = files.get(String(body.path));
       return reply({ data: f ? f.toString("base64") : null });
@@ -27,6 +33,7 @@ function fakeRunner(opts: { host?: string; buildOk?: boolean } = {}) {
     if (path === "/exec") {
       const cmd = body.cmd as string[];
       if (cmd[0] === "node") return reply({ exitCode: pings++ > 0 ? 0 : 1, stdout: "", stderr: "" });
+      if (cmd[0] === "find" && cmd.includes("-printf")) return reply({ exitCode: 0, stdout: [...files].filter(([p]) => p.startsWith("dist/")).map(([p, d]) => `${d.length} ${p}`).join("\n"), stderr: "" });
       if (cmd[0] === "find") return reply({ exitCode: 0, stdout: [...files.keys()].filter((p) => cmd.slice(1, -2).some((d) => p.startsWith(`${d}/`))).join("\n"), stderr: "" });
       if (cmd[0] === "rm") {
         for (const p of cmd.slice(3)) files.delete(p);
@@ -35,6 +42,8 @@ function fakeRunner(opts: { host?: string; buildOk?: boolean } = {}) {
       if (cmd[0] === "npm") {
         if (opts.buildOk === false) return reply({ exitCode: 1, stdout: "", stderr: "site.json: hero.title is required" });
         files.set("dist/index.html", Buffer.from("<html>built</html>"));
+        files.set("dist/images/a.webp", Buffer.from([0, 255, 1]));
+        for (let i = 0; i < (opts.built ?? 0); i++) files.set(`dist/p${i}.html`, Buffer.from("p"));
         return reply({ exitCode: 0, stdout: "built", stderr: "" });
       }
     }
@@ -69,13 +78,48 @@ describe("DockerSandboxProvider (through the runner)", () => {
     const site = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
     const built = await site.buildForPublish({ VITE_DATA_API: "https://gojoline.afridea.et" });
     expect(built.ok).toBe(true);
-    expect(built.files).toEqual([{ path: "index.html", data: Buffer.from("<html>built</html>") }]);
+    expect(built.files).toEqual([{ path: "index.html", data: Buffer.from("<html>built</html>") }, { path: "images/a.webp", data: Buffer.from([0, 255, 1]) }]);
     const npm = r.calls.find((c) => c.path === "/exec" && (c.body.cmd as string[])[0] === "npm")!;
     expect(npm.body.env).toEqual({ VITE_DATA_API: "https://gojoline.afridea.et" });
     const lockedWrite = r.calls.findIndex((c) => c.path === "/write");
     expect(lockedWrite).toBeGreaterThanOrEqual(0);
     expect(lockedWrite).toBeLessThan(r.calls.indexOf(npm));
     expect(r.files.has("package.json")).toBe(true);
+  });
+
+  it("reads the built site back in one archive when the runner can pack it", async () => {
+    const r = fakeRunner({ pack: "ok" });
+    const site = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
+    const built = await site.buildForPublish({});
+    expect(built.files).toEqual([{ path: "index.html", data: Buffer.from("<html>built</html>") }, { path: "images/a.webp", data: Buffer.from([0, 255, 1]) }]);
+    expect(r.calls.filter((c) => c.path === "/pack")).toHaveLength(1);
+    expect(r.calls.some((c) => c.path === "/read" && String(c.body.path).startsWith("dist/"))).toBe(false);
+  });
+
+  it("a site too big to pack is final (no slow fallback that fails anyway)", async () => {
+    const r = fakeRunner({ pack: "too_large" });
+    const site = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
+    await expect(site.buildForPublish({})).rejects.toThrow("site_too_large");
+    expect(r.calls.some((c) => c.path === "/read" && String(c.body.path).startsWith("dist/"))).toBe(false);
+  });
+
+  it("fails a build with more files than a site may publish, from the archive or the fallback", async () => {
+    for (const pack of ["ok", undefined] as const) {
+      const r = fakeRunner({ pack, built: 500 });
+      const site = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
+      const built = await site.buildForPublish({});
+      expect(built).toMatchObject({ ok: false, files: [] });
+      expect(built.output).toContain("502 files; at most 500");
+      expect(r.calls.some((c) => c.path === "/read" && String(c.body.path).startsWith("dist/"))).toBe(false);
+    }
+  });
+
+  it("never publishes part of a damaged archive: it reads the files one by one instead", async () => {
+    const r = fakeRunner({ pack: "damaged" });
+    const site = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
+    const built = await site.buildForPublish({});
+    expect(built.files.map((f) => f.path)).toEqual(["index.html", "images/a.webp"]);
+    expect(r.calls.filter((c) => c.path === "/read" && String(c.body.path).startsWith("dist/"))).toHaveLength(2);
   });
 
   it("reports a failed check build with its errors for the agent", async () => {

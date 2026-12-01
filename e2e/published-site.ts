@@ -44,10 +44,8 @@ export async function serveSite(context: BrowserContext, info: TestInfo, site: {
   writeFileSync(join(work, "src", "site.json"), site.siteJson);
   // The approved reviews the last publish baked in (as publishing passes them to the build).
   const env = { ...process.env, VITE_DATA_API_URL: String(info.project.use.baseURL), VITE_SITE_ID: site.projectId, VITE_SITE_KEY: site.siteKey, VITE_SITE_URL: site.origin, ...(site.reviews ? { VITE_REVIEWS: site.reviews } : {}) };
-  execFileSync("npx", ["vite", "build"], { cwd: work, env, stdio: "pipe" });
-  // The order and booking pages' own small script, as `npm run build` builds it.
-  execFileSync("npx", ["vite", "build", "--mode", "utility"], { cwd: work, env, stdio: "pipe" });
-  execFileSync("npx", ["vite", "build", "--ssr", "src/entry-server.tsx", "--outDir", "dist-ssr"], { cwd: work, env, stdio: "pipe" });
+  // The client, the order and booking pages' own small script and the server bundle, as `npm run build` builds them.
+  execFileSync("node", ["scripts/vite-builds.mjs"], { cwd: work, env, stdio: "pipe" });
   execFileSync("node", ["scripts/prerender.mjs"], { cwd: work, env, stdio: "pipe" });
   const dist = join(work, "dist");
   // The site is "public" and the test server is on this machine: Chrome asks before such requests.

@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { resolveTxt } from "node:dns/promises";
 import type { DnsRecord } from "@/lib/sites/domain";
 import type { StorageProvider } from "@/lib/providers/storage/types";
@@ -22,6 +22,11 @@ export interface CloudflarePublishConfig {
   ownershipSecret?: string;
   fetchImpl?: typeof fetch;
   resolveTxt?: (name: string) => Promise<string[][]>;
+  /**
+   * A republish uploads only files whose bytes changed (the pointer's `from` serves the rest).
+   * Needs the Worker that reads `from`; off until it is deployed.
+   */
+  reuseFiles?: boolean;
 }
 
 interface CustomHostname {
@@ -37,6 +42,15 @@ export function apexOf(domain: string): string {
   const parts = domain.split(".");
   const n = parts[parts.length - 1]!.length === 2 && parts.length >= 3 && SECOND_LEVEL.has(parts[parts.length - 2]!) ? 3 : 2;
   return parts.slice(-n).join(".");
+}
+
+/** Deployment IDs as publish makes them (the Worker accepts the same shape). */
+const DEPLOYMENT = /^[a-z0-9]{6,40}$/;
+
+/** A pointer's `from` map (path → the earlier deployment that holds that file), well-formed entries only. */
+function cleanFrom(v: unknown): Record<string, string> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter(([, d]) => typeof d === "string" && DEPLOYMENT.test(d))) as Record<string, string>;
 }
 
 const providerId = (slug: string) => `cf:${slug}`;
@@ -88,12 +102,32 @@ export class CloudflarePublishProvider implements PublishProvider {
   }
 
   private async current(slug: string): Promise<string | null> {
+    return (await this.pointer(slug))?.deployment ?? null;
+  }
+
+  /** The live pointer: its deployment and the files it serves from earlier deployments. */
+  private async pointer(slug: string): Promise<{ deployment: string; from: Record<string, string> } | null> {
     const raw = await this.storage.get(`sites/${slug}/current.json`);
     if (!raw) return null;
     try {
-      return (JSON.parse(raw.toString()) as { deployment?: string }).deployment ?? null;
+      const p = JSON.parse(raw.toString()) as { deployment?: unknown; from?: unknown };
+      if (typeof p.deployment !== "string") return null;
+      return { deployment: p.deployment, from: cleanFrom(p.from) };
     } catch {
       return null;
+    }
+  }
+
+  /** The content hash of every file of a deployment (written with it, never served). */
+  private async hashes(slug: string, deployment: string): Promise<Record<string, string>> {
+    if (!DEPLOYMENT.test(deployment)) return {};
+    const raw = await this.storage.get(`sites/${slug}/m/${deployment}.json`).catch(() => null);
+    if (!raw) return {};
+    try {
+      const h = (JSON.parse(raw.toString()) as { hashes?: unknown }).hashes;
+      return h && typeof h === "object" ? (Object.fromEntries(Object.entries(h).filter(([, v]) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v))) as Record<string, string>) : {};
+    } catch {
+      return {};
     }
   }
 
@@ -107,35 +141,61 @@ export class CloudflarePublishProvider implements PublishProvider {
     if (owner && owner !== slug) throw new Error("slug_taken");
     // A brand-new site never takes over files someone else left under the same name. (A site
     // moving here from the Vercel fallback has a saved, non-Cloudflare ID and may.)
-    if (!saved && (await this.current(slug))) throw new Error("slug_taken");
+    const previous = await this.pointer(slug);
+    if (!saved && previous) throw new Error("slug_taken");
 
     const deployment = `${Date.now().toString(36)}${randomBytes(4).toString("hex")}`;
     const root = `sites/${slug}/d/${deployment}/`;
     // Defence in depth: only plain relative paths (the scanner already refuses anything else).
     const files = input.files.filter((f) => f.path && !f.path.startsWith("/") && !f.path.split("/").some((p) => p === ".." || p === "." || p === "") && !f.path.includes("\\"));
+    const hashes = Object.fromEntries(files.map((f) => [f.path, createHash("sha256").update(f.data).digest("hex")]));
+    // A file the live deployment already has with the same bytes (photos, fonts, unchanged
+    // scripts) isn't uploaded again: the pointer serves it from the deployment that holds it.
+    // Never for a takedown notice or a forwarding page.
+    const before = this.config.reuseFiles && previous && !input.takedown && !input.redirectTo ? await this.hashes(slug, previous.deployment) : {};
+    const from: Record<string, string> = {};
+    for (const f of files) if (Object.hasOwn(before, f.path) && before[f.path] === hashes[f.path]) from[f.path] = previous!.from[f.path] ?? previous!.deployment;
+    const upload = files.filter((f) => !Object.hasOwn(from, f.path));
     let next = 0;
     const worker = async () => {
-      while (next < files.length) {
-        const f = files[next++]!;
+      while (next < upload.length) {
+        const f = upload[next++]!;
         await this.storage.put(root + f.path, f.data, { contentType: contentTypeOf(f.path) });
       }
     };
-    await Promise.all(Array.from({ length: Math.min(8, files.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(8, upload.length) }, worker));
+    await this.storage.put(`sites/${slug}/m/${deployment}.json`, JSON.stringify({ hashes }), { contentType: "application/json" });
 
     // Switching the pointer makes the new version live everywhere at once.
     // The file list lets the Worker find a page without guessing (no misses on R2).
-    await this.storage.put(`sites/${slug}/current.json`, JSON.stringify({ deployment, headers: input.headers, files: files.map((f) => f.path).sort(), ...(input.takedown ? { takedown: true } : {}) }), { contentType: "application/json", cacheControl: "no-store" });
+    await this.storage.put(`sites/${slug}/current.json`, JSON.stringify({ deployment, headers: input.headers, files: files.map((f) => f.path).sort(), ...(Object.keys(from).length ? { from } : {}), ...(input.takedown ? { takedown: true } : {}) }), { contentType: "application/json", cacheControl: "no-store" });
     if (!owner) await this.storage.put(this.hostKey(host), JSON.stringify({ site: slug }), { contentType: "application/json" });
-    // Keep the previous version a little longer (requests already in flight), drop the rest.
-    await this.prune(slug, deployment, 1).catch((e: unknown) => console.warn("prune failed", slug, e));
+    // Keep what the new pointer serves, and the previous one a little longer (requests already
+    // in flight); drop the rest.
+    await this.prune(slug, [deployment, ...(previous ? [previous.deployment] : [])], [from, previous?.from ?? {}]).catch((e: unknown) => console.warn("prune failed", slug, e));
     return { url: this.urlFor(slug), deploymentId: deployment, providerProjectId: providerId(slug) };
   }
 
-  /** Deletes deployments other than `keep` and the `previous` newest ones before it. */
-  private async prune(slug: string, keep: string, previous: number) {
-    const { prefixes } = await this.storage.list(`sites/${slug}/d/`, { delimiter: "/" });
-    const ids = prefixes.map((p) => p.slice(`sites/${slug}/d/`.length, -1)).filter((id) => id !== keep).sort().reverse();
-    await Promise.all(ids.slice(previous).map(async (id) => this.storage.deleteMany((await this.storage.list(`sites/${slug}/d/${id}/`)).keys)));
+  /**
+   * Keeps the `whole` deployments (and their hash lists); of any other deployment only the files a
+   * kept pointer's `from` still serves from it (path → that deployment); deletes everything else.
+   */
+  private async prune(slug: string, whole: string[], froms: Record<string, string>[]) {
+    const keepWhole = new Set(whole);
+    const partly = new Map<string, Set<string>>();
+    for (const from of froms) for (const [path, id] of Object.entries(from)) if (!keepWhole.has(id)) partly.set(id, (partly.get(id) ?? new Set()).add(path));
+    const root = `sites/${slug}/d/`;
+    const { prefixes } = await this.storage.list(root, { delimiter: "/" });
+    const ids = prefixes.map((p) => p.slice(root.length, -1)).filter((id) => !keepWhole.has(id));
+    const manifests = (await this.storage.list(`sites/${slug}/m/`)).keys.filter((k) => !keepWhole.has(k.slice(`sites/${slug}/m/`.length, -".json".length)));
+    await Promise.all([
+      ...ids.map(async (id) => {
+        const kept = partly.get(id);
+        const keys = (await this.storage.list(`${root}${id}/`)).keys.filter((k) => !kept?.has(k.slice(`${root}${id}/`.length)));
+        if (keys.length) await this.storage.deleteMany(keys);
+      }),
+      manifests.length ? this.storage.deleteMany(manifests) : Promise.resolve(),
+    ]);
   }
 
   /** Flags the current pointer; the Worker then answers pages with its resting page (503). */
@@ -155,8 +215,8 @@ export class CloudflarePublishProvider implements PublishProvider {
 
   async restrictOldDeployments(providerProjectId: string): Promise<void> {
     const slug = slugOf(providerProjectId);
-    const keep = await this.current(slug);
-    if (keep) await this.prune(slug, keep, 0);
+    const live = await this.pointer(slug);
+    if (live) await this.prune(slug, [live.deployment], [live.from]);
   }
 
   // ---- Connected domains (Cloudflare for SaaS custom hostnames) ----
