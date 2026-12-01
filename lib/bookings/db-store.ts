@@ -1,11 +1,11 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
-import { addisToUtc, CELLS_PER_DAY, fromMin } from "@/templates/site/src/lib/booking-time";
+import { addisToUtc, fromMin } from "@/templates/site/src/lib/booking-time";
 import { bookingLabel } from "./number";
 import { parseSettings, type BookingService, type BookingSettings } from "./settings";
-import { cellRange } from "./slots";
+import { cellRange, type DayLoad } from "./slots";
 import { BOOKING_TRANSITIONS, HOLDING, isBookingStatus, NEEDS_OWNER, RELEASES, type BookingAction, type BookingActor, type BookingStatus, type OwnerBookingAction } from "./status";
-import type { AgendaRow, Booking, BookingChange, BookingEvent, BookingSetup, BookingStore, PlaceBooking, ServiceSnapshot } from "./types";
+import type { AgendaSite, Booking, BookingChange, BookingEvent, BookingSetup, BookingStore, PlaceBooking, PlaceRefusal, PlaceResult, ServiceSnapshot } from "./types";
 
 /** Columns as the Booking shape, optionally qualified (an UPDATE … FROM has two tables). */
 const columns = (t = "") => {
@@ -34,6 +34,7 @@ const columns = (t = "") => {
       `${c("cancelled_at")} as "cancelledAt"`,
       `${c("expired_at")} as "expiredAt"`,
       `${c("anonymised_at")} as "anonymisedAt"`,
+      `${c("expires_at")} as "expiresAt"`,
     ].join(", "),
   );
 };
@@ -91,6 +92,7 @@ function toBooking(r: Record<string, unknown>): Booking {
     cancelledAt: date(r.cancelledAt),
     expiredAt: date(r.expiredAt),
     anonymisedAt: date(r.anonymisedAt),
+    expiresAt: r.status === "requested" ? date(r.expiresAt) : null,
   };
 }
 
@@ -169,44 +171,31 @@ export class DbBookingStore implements BookingStore {
   }
 
   async load(projectId: string, from: string, to: string) {
-    const rows = rowsOf(await this.db.execute(sql`select to_char(day, 'YYYY-MM-DD') as day, cells from booking_load where project_id = ${projectId} and day between ${from}::date and ${to}::date`));
+    const rows = rowsOf(await this.db.execute(sql`select to_char(day, 'YYYY-MM-DD') as day, cells, held_minutes as held from booking_load where project_id = ${projectId} and day between ${from}::date and ${to}::date`));
     const cells = (v: unknown) => (Array.isArray(v) ? v : String(v ?? "").replace(/[{}]/g, "").split(",").filter(Boolean)).map(Number);
-    return new Map(rows.map((r) => [String(r.day), cells(r.cells)]));
+    return new Map(rows.map((r): [string, DayLoad] => [String(r.day), { cells: cells(r.cells), held: Number(r.held ?? 0) }]));
   }
 
-  async place(input: PlaceBooking) {
+  async place(input: PlaceBooking): Promise<PlaceResult> {
     const { from, to } = cellRange(input.startMin, input.service.durationMin);
     const startAt = new Date(addisToUtc(input.date, input.startMin)).toISOString();
     const endAt = new Date(addisToUtc(input.date, input.startMin + input.service.durationMin)).toISOString();
-    // The day's row exists first (an insert that does nothing when it is already there).
-    await this.db.execute(sql`insert into booking_load (project_id, day, cells) values (${input.projectId}, ${input.date}::date, array_fill(0, array[${CELLS_PER_DAY}::int])) on conflict do nothing`);
-    // One statement: the day's row is locked by the UPDATE; its WHERE checks (on the newest row,
-    // after any request it waited for) that every cell still has room; only then the number is
-    // taken and the booking stored. A request that finds no room changes nothing.
     const c = input.contact;
-    const result = await this.db.execute(sql`
-      with l as (
-        update booking_load set cells = ${shifted(sql`booking_load.cells`, sql`${from}::int`, sql`${to}::int`, sql`${input.people}::int`)}
-        where project_id = ${input.projectId} and day = ${input.date}::date
-          and (select coalesce(max(v), 0) from unnest(booking_load.cells[${from + 1}::int:${to}::int]) as v) + ${input.people}::int <= ${input.capacity}::int
-        returning project_id
-      ),
-      n as (
-        insert into booking_counters (project_id, last) select project_id, 1 from l
-        on conflict (project_id) do update set last = booking_counters.last + 1
-        returning last
-      ),
-      b as (
-        insert into bookings (project_id, seq, token_hash, service_key, service, day, start_min, start_at, end_at, cell_from, cell_to, people, customer_name, customer_phone, note, lang)
-        select ${input.projectId}, n.last, ${input.tokenHash}, ${input.service.key}, ${JSON.stringify(input.service)}::jsonb, ${input.date}::date, ${input.startMin}::int, ${startAt}::timestamptz, ${endAt}::timestamptz, ${from}::int, ${to}::int, ${input.people}::int, ${c.name}, ${c.phone}, ${c.note}, ${input.lang} from n
-        returning ${COLS}
-      ),
-      e as (
-        insert into booking_events (booking_id, actor, kind, from_status, to_status) select id, 'customer', 'requested', null, 'requested' from b
-      )
-      select * from b`);
-    const row = rowsOf(result)[0];
-    return row ? toBooking(row) : null;
+    // One transaction (migration 0033's gojo_place_booking): the site's counter row is locked first,
+    // then the block list, open requests per sender and phone, room in every cell and the day's
+    // hold share are checked on what is committed now, and only then is anything taken.
+    const row = rowsOf(
+      await this.db.execute(sql`
+        select r_code as code, r_id as id from gojo_place_booking(
+          ${input.projectId}::uuid, ${input.tokenHash}, ${input.service.key}, ${JSON.stringify(input.service)}::jsonb, ${input.date}::date, ${input.startMin}::int,
+          ${startAt}::timestamptz, ${endAt}::timestamptz, ${input.expiresAt.toISOString()}::timestamptz, ${from}::int, ${to}::int, ${input.people}::int,
+          ${input.capacity}::int, ${input.heldCap}::int, ${input.sender}, ${input.phoneNorm}, ${input.maxOpen}::int,
+          ${c.name}, ${c.phone}, ${c.note}, ${input.lang})`),
+    )[0];
+    const code = String(row?.code ?? "full");
+    if (code !== "ok" || !row?.id) return { ok: false, reason: (["busy", "sender", "phone", "blocked"].includes(code) ? code : "full") as PlaceRefusal };
+    const b = rowsOf(await this.db.execute(sql`select ${COLS} from bookings where id = ${String(row.id)} limit 1`))[0];
+    return { ok: true, booking: toBooking(b!) };
   }
 
   async byToken(projectId: string, seq: number, tokenHash: string) {
@@ -216,7 +205,8 @@ export class DbBookingStore implements BookingStore {
 
   /**
    * One statement: the row is locked, its status checked against the action, changed and stamped,
-   * the places given back when it is cancelled, and the event written.
+   * the event written, and the day's load put right: a request leaving "requested" gives back its
+   * hold share, and a cancelled or expired booking gives back its places.
    */
   private async change(scope: SQL, action: BookingAction, actor: BookingActor, guard: SQL | null = null): Promise<BookingChange> {
     const t = BOOKING_TRANSITIONS[action];
@@ -232,15 +222,13 @@ export class DbBookingStore implements BookingStore {
         update bookings set status = ${t.to}, ${stamp} = now(), updated_at = now()${by}
         from old where bookings.id = old.id and old.status in (${inList(t.from)})${guard ? sql` and ${guard}` : sql``}
         returning old.status as "fromStatus", bookings.project_id as "rProject", bookings.day as "rDay", bookings.cell_from as "rFrom", bookings.cell_to as "rTo", bookings.people as "rPeople", ${QCOLS}
-      ),${
-        release
-          ? sql`
+      ),
       r as (
-        update booking_load set cells = ${shifted(sql`booking_load.cells`, sql`u."rFrom"`, sql`u."rTo"`, sql`-u."rPeople"`)}
+        update booking_load set
+          cells = ${release ? shifted(sql`booking_load.cells`, sql`u."rFrom"`, sql`u."rTo"`, sql`-u."rPeople"`) : sql`booking_load.cells`},
+          held_minutes = greatest(booking_load.held_minutes - case when u."fromStatus" = 'requested' then u."rPeople" * (u."rTo" - u."rFrom") * 5 else 0 end, 0)
         from u where booking_load.project_id = u."rProject" and booking_load.day = u."rDay"
-      ),`
-          : sql``
-      }
+      ),
       e as (
         insert into booking_events (booking_id, actor, kind, from_status, to_status) select id, ${actor}, ${action}, "fromStatus", ${t.to} from u
       )
@@ -291,7 +279,11 @@ export class DbBookingStore implements BookingStore {
   }
 
   async hasAny(ownerId: string, projectId: string) {
-    const r = rowsOf(await this.db.execute(sql`select exists (select 1 from bookings where ${this.owned(ownerId, projectId)}) as any`))[0];
+    const r = rowsOf(
+      await this.db.execute(sql`
+        select (exists (select 1 from bookings where ${this.owned(ownerId, projectId)})
+          or exists (select 1 from booking_counters where ${this.owned(ownerId, projectId)} and refused > 0)) as any`),
+    )[0];
     return r?.any === true || r?.any === "t";
   }
 
@@ -300,41 +292,105 @@ export class DbBookingStore implements BookingStore {
     return Number(r?.n ?? 0);
   }
 
-  async expire(now: Date, projectId?: string, limit = 1000) {
-    // Past times are never offered again, so their places aren't given back (several rows of one day
-    // in one UPDATE … FROM would each need the day's row).
-    const rows = rowsOf(
-      await this.db.execute(sql`
-        with u as (
-          update bookings set status = 'expired', expired_at = now(), updated_at = now()
-          where id in (select id from bookings where status = 'requested' and start_at < ${now.toISOString()}::timestamptz${projectId ? sql` and project_id = ${projectId}` : sql``} order by start_at limit ${limit})
-          returning id
-        ),
-        e as (
-          insert into booking_events (booking_id, actor, kind, from_status, to_status) select id, 'system', 'expire', 'requested', 'expired' from u
-        )
-        select id from u`),
+  async expire(now: Date, projectId?: string, limit = 500) {
+    // Each lapsed request through the same statement as any other change, so its places and hold
+    // share are given back exactly once.
+    const due = rowsOf(
+      await this.db.execute(sql`select id from bookings where status = 'requested' and expires_at <= ${now.toISOString()}::timestamptz${projectId ? sql` and project_id = ${projectId}` : sql``} order by expires_at limit ${limit}`),
     );
-    return rows.length;
+    let n = 0;
+    for (const r of due) if ((await this.change(sql`id = ${String(r.id)}`, "expire", "system")).ok) n++;
+    return n;
+  }
+
+  async cancelRequestsFromPhone(ownerId: string, projectId: string, phoneNorm: string) {
+    const due = rowsOf(await this.db.execute(sql`select seq from bookings where ${this.owned(ownerId, projectId)} and status = 'requested' and phone_norm = ${phoneNorm} limit 200`));
+    let n = 0;
+    for (const r of due) if ((await this.act(ownerId, projectId, Number(r.seq), "cancel")).ok) n++;
+    return n;
+  }
+
+  async blocked(ownerId: string, projectId: string) {
+    const rows = rowsOf(await this.db.execute(sql`select phone_norm as p from booking_blocks where ${this.owned(ownerId, projectId)} order by created_at limit 200`));
+    return rows.map((r) => String(r.p));
+  }
+
+  async setBlocked(ownerId: string, projectId: string, phoneNorm: string, on: boolean) {
+    const rows = on
+      ? rowsOf(
+          await this.db.execute(sql`
+            insert into booking_blocks (project_id, phone_norm)
+            select id, ${phoneNorm} from projects where id = ${projectId} and owner_id = ${ownerId}
+              and (select count(*) from booking_blocks where project_id = ${projectId}) < 200
+            on conflict do nothing returning project_id`),
+        )
+      : rowsOf(await this.db.execute(sql`delete from booking_blocks where ${this.owned(ownerId, projectId)} and phone_norm = ${phoneNorm} returning project_id`));
+    return rows.length > 0 || (on && (await this.blocked(ownerId, projectId)).includes(phoneNorm));
+  }
+
+  async countSince(projectId: string, since: Date) {
+    const r = rowsOf(await this.db.execute(sql`select count(*)::int as n from bookings where project_id = ${projectId} and created_at >= ${since.toISOString()}::timestamptz`))[0];
+    return Number(r?.n ?? 0);
+  }
+
+  async noteRefused(projectId: string, day: string) {
+    await this.db.execute(sql`
+      insert into booking_counters (project_id, last, refused_on, refused) values (${projectId}, 0, ${day}::date, 1)
+      on conflict (project_id) do update set refused = case when booking_counters.refused_on = ${day}::date then booking_counters.refused + 1 else 1 end, refused_on = ${day}::date`);
+  }
+
+  async refusedOn(ownerId: string, projectId: string, day: string) {
+    const r = rowsOf(await this.db.execute(sql`select refused from booking_counters where ${this.owned(ownerId, projectId)} and refused_on = ${day}::date`))[0];
+    return Number(r?.refused ?? 0);
   }
 
   async anonymise(before: Date, limit = 1000) {
     const rows = rowsOf(
       await this.db.execute(sql`
-        update bookings set customer_name = null, customer_phone = null, note = null, anonymised_at = now()
+        update bookings set customer_name = null, customer_phone = null, phone_norm = null, sender_hash = null, note = null, anonymised_at = now()
         where id in (select id from bookings where anonymised_at is null and start_at < ${before.toISOString()}::timestamptz order by start_at limit ${limit})
         returning id`),
     );
     return rows.length;
   }
 
-  async agenda(day: string, limit = 2000): Promise<AgendaRow[]> {
+  async digestSent(projectIds: string[], day: string) {
+    if (!projectIds.length) return new Set<string>();
+    const rows = rowsOf(await this.db.execute(sql`select project_id as p from booking_counters where project_id in (${sql.join(projectIds.map((p) => sql`${p}::uuid`), sql`, `)}) and digest_on = ${day}::date`));
+    return new Set(rows.map((r) => String(r.p)));
+  }
+
+  async markDigest(projectId: string, day: string) {
+    await this.db.execute(sql`insert into booking_counters (project_id, last, digest_on) values (${projectId}, 0, ${day}::date) on conflict (project_id) do update set digest_on = ${day}::date`);
+  }
+
+  async agenda(day: string, opts: { afterOwner?: string; owners?: number; perSite?: number } = {}): Promise<AgendaSite[]> {
+    const owners = Math.min(Math.max(opts.owners ?? 50, 1), 200);
+    const perSite = Math.min(Math.max(opts.perSite ?? 25, 1), 100);
+    // A page of owners (keyset on owner id), then each of their sites' first bookings with counts.
     const rows = rowsOf(
       await this.db.execute(sql`
-        select p.owner_id as "ownerId", ${columns("b.")} from bookings b join projects p on p.id = b.project_id
-        where b.day = ${day}::date and b.status in (${inList(HOLDING)})
-        order by p.owner_id, b.project_id, b.start_at limit ${limit}`),
+        with o as (
+          select distinct p.owner_id from bookings b join projects p on p.id = b.project_id
+          where b.day = ${day}::date and b.status in (${inList(HOLDING)})${opts.afterOwner ? sql` and p.owner_id > ${opts.afterOwner}` : sql``}
+          order by p.owner_id limit ${owners}
+        ),
+        x as (
+          select p.owner_id as "ownerId", ${columns("b.")},
+            row_number() over (partition by b.project_id order by b.start_at, b.seq) as rn,
+            count(*) over (partition by b.project_id) as total,
+            count(*) filter (where b.status = 'requested') over (partition by b.project_id) as waiting
+          from bookings b join projects p on p.id = b.project_id
+          where b.day = ${day}::date and b.status in (${inList(HOLDING)}) and p.owner_id in (select owner_id from o)
+        )
+        select * from x where rn <= ${perSite} order by "ownerId", "projectId", rn`),
     );
-    return rows.map((r) => ({ ownerId: String(r.ownerId), projectId: String(r.projectId), booking: toBooking(r) }));
+    const out: AgendaSite[] = [];
+    for (const r of rows) {
+      const last = out.at(-1);
+      if (last && last.projectId === String(r.projectId)) last.bookings.push(toBooking(r));
+      else out.push({ ownerId: String(r.ownerId), projectId: String(r.projectId), bookings: [toBooking(r)], total: Number(r.total), waiting: Number(r.waiting) });
+    }
+    return out;
   }
 }

@@ -1,5 +1,5 @@
 {
-  "id": "10f59644-a56f-46a4-ab1b-2f5750c642d8",
+  "id": "f46e0fd8-99c7-4e04-92a9-624ee20d4e8c",
   "prevId": "4f938920-3be1-42d3-a4cd-2a357f88ed93",
   "version": "7",
   "dialect": "postgresql",
@@ -596,6 +596,60 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.booking_blocks": {
+      "name": "booking_blocks",
+      "schema": "",
+      "columns": {
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone_norm": {
+          "name": "phone_norm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "booking_blocks_project_id_projects_id_fk": {
+          "name": "booking_blocks_project_id_projects_id_fk",
+          "tableFrom": "booking_blocks",
+          "tableTo": "projects",
+          "columnsFrom": [
+            "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "booking_blocks_project_id_phone_norm_pk": {
+          "name": "booking_blocks_project_id_phone_norm_pk",
+          "columns": [
+            "project_id",
+            "phone_norm"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.booking_counters": {
       "name": "booking_counters",
       "schema": "",
@@ -611,6 +665,25 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "refused_on": {
+          "name": "refused_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refused": {
+          "name": "refused",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "digest_on": {
+          "name": "digest_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -749,6 +822,13 @@
           "type": "integer[]",
           "primaryKey": false,
           "notNull": true
+        },
+        "held_minutes": {
+          "name": "held_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},
@@ -1042,6 +1122,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "phone_norm": {
+          "name": "phone_norm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sender_hash": {
+          "name": "sender_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -1051,6 +1143,12 @@
         "lang": {
           "name": "lang",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -1176,11 +1274,55 @@
           "method": "btree",
           "with": {}
         },
-        "bookings_requested_start_idx": {
-          "name": "bookings_requested_start_idx",
+        "bookings_requested_expiry_idx": {
+          "name": "bookings_requested_expiry_idx",
           "columns": [
             {
-              "expression": "start_at",
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"bookings\".\"status\" = 'requested'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bookings_requested_phone_idx": {
+          "name": "bookings_requested_phone_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "phone_norm",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"bookings\".\"status\" = 'requested'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bookings_requested_sender_idx": {
+          "name": "bookings_requested_sender_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sender_hash",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

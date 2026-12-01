@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { deny, publicGuard, senderBucket, type PublicInput, type PublicResult } from "@/lib/cloud/public-guard";
 import { newSecret, secretHashOf } from "@/lib/cloud/secret-token";
@@ -5,18 +6,20 @@ import type { PublicSite } from "@/lib/cloud/types";
 import type { RateLimiter } from "@/lib/rate-limit";
 import { keywordCheck } from "@/lib/safety/keywords";
 import { BOOKING_PATH, bookingFragment } from "@/templates/site/src/lib/booking";
-import { addDays, addisDate, isDay, toMin } from "@/templates/site/src/lib/booking-time";
+import { addDays, addisDate, addisToUtc, isDay, toMin } from "@/templates/site/src/lib/booking-time";
 import type { BookingReadCache } from "./cache";
 import { parseBookingNumber } from "./number";
-import { offeredStart, openSlots } from "./slots";
+import { cellRange, heldBy, heldCap, holdUntil, lastDay, offeredStart, openSlots, peak } from "./slots";
 import { HOLDING } from "./status";
-import type { Booking, BookingStore } from "./types";
+import type { Booking, BookingStore, PlaceRefusal } from "./types";
 
 /**
  * The public booking API a published site calls: open times (worked out here from the owner's
  * setup and the booked places), a booking request, its status with the private link's secret, and
- * the customer's cancel. Same guards as orders (lib/cloud/public-guard.ts); limits count only
- * requests that passed every check.
+ * the customer's cancel. Same guards as orders (lib/cloud/public-guard.ts). A request holds places
+ * until the owner confirms it, so floods are kept small: at most 2 open requests per sender and per
+ * phone, requests may hold at most half of a day, holds lapse, and per-sender limits weigh how much
+ * time a request takes. Allowances are spent only by requests that are really stored.
  */
 export interface PublicBookingDeps {
   store: BookingStore;
@@ -29,14 +32,27 @@ export interface PublicBookingDeps {
   notify?: (event: "requested" | "cancelled", booking: Booking, site: PublicSite) => void;
   /** The site's first language (served without a prefix), for the booking page's address. */
   firstLang?: (site: PublicSite) => Promise<"en" | "am">;
-  limits?: { perIpPerMinute?: number; perIpPerDay?: number; perSitePerDay?: number };
+  /** The key senders' networks are hashed with (never stored in the clear). */
+  senderSecret?: string;
+  limits?: { perIpPerMinute?: number; perIpPerDay?: number; perSitePerDay?: number; openPerSender?: number };
   now?: () => number;
 }
 
 export const SECRET_LABEL = "gojo-booking";
 const PHONE = /^[+\d][\d\s\-()]{5,20}$/;
-/** Two weeks of days at most per request (the sheet's day picker). */
+/** Two weeks of days at most per request (the sheet's day picker; "Later dates" asks again). */
 export const MAX_DAYS = 14;
+/** Open (unconfirmed) requests one sender network, or one phone, may have per site. */
+export const OPEN_PER_SENDER = 2;
+
+/** A phone as compared: its last 9 digits ("+251 911 22 33 44" and "0911223344" are one phone). */
+export const phoneNorm = (phone: string) => phone.replace(/\D/g, "").slice(-9);
+
+/** The sender's network as stored: an HMAC with a server secret (IPv4, or an IPv6 /48). */
+export const senderHash = (ip: string, secret: string) => createHmac("sha256", `gojo-booking-sender:${secret}`).update(senderBucket(ip)).digest("hex").slice(0, 32);
+
+/** Per-sender limiter units: one per hour of the service per person (a day-long party costs more). */
+export const units = (durationMin: number, people: number) => Math.max(1, Math.ceil(durationMin / 60)) * people;
 
 const slotsQuery = z.object({
   key: z.string().max(64).optional(),
@@ -72,7 +88,10 @@ export function publicBooking(b: Booking, cancelHours: number, now: number) {
     endTime: b.endTime,
     people: b.people,
     canCancel: HOLDING.includes(b.status) && b.startAt.getTime() > now + cancelHours * 3_600_000,
+    cancelHours,
     cancelledBy: b.cancelledBy,
+    /** An unconfirmed request's places go back at this moment if the business hasn't confirmed it. */
+    expiresAt: b.status === "requested" ? (b.expiresAt?.toISOString() ?? null) : null,
   };
 }
 
@@ -86,20 +105,30 @@ export async function openTimes(deps: PublicBookingDeps, input: PublicInput & { 
   if (!setup.settings.enabled || setup.services.length === 0) return deny(409, "booking_off", g.allowOrigin);
   const service = setup.services.find((s) => s.key === q.data.service) ?? setup.services[0]!;
   const now = clock(deps);
-  const from = q.data.from && q.data.from > addisDate(now) ? q.data.from : addisDate(now);
-  const load = await deps.cache.load(g.site.projectId, from, addDays(from, q.data.days - 1));
-  const days = openSlots({ settings: setup.settings, durationMin: service.durationMin, people: 1, now, from, days: q.data.days, load });
+  const today = addisDate(now);
+  const last = lastDay(setup.settings, now);
+  // Clamped to [today, last]: nothing past the horizon is read at all.
+  const from = q.data.from && q.data.from > today ? q.data.from : today;
+  const to = addDays(from, q.data.days - 1) < last ? addDays(from, q.data.days - 1) : last;
+  const load = from > last ? new Map() : await deps.cache.load(g.site.projectId, { today, last }, from, to);
+  const days = from > last ? [] : openSlots({ settings: setup.settings, durationMin: service.durationMin, people: 1, now, from, days: q.data.days, load });
   return {
     status: 200,
     body: {
       services: setup.services.map((s) => ({ key: s.key, name: s.name, durationMin: s.durationMin, ...(s.price ? { price: s.price } : {}) })),
       service: service.key,
       maxPeople: setup.settings.maxPeople,
+      cancelHours: setup.settings.cancelHours,
+      /** The last day customers can book ("Later dates" asks for the days after these). */
+      lastDay: last,
       days,
     },
     allowOrigin: g.allowOrigin,
   };
 }
+
+/** The HTTP answer for a refusal the store gave. */
+const REFUSED: Record<PlaceRefusal, [number, string]> = { full: [409, "full"], busy: [409, "busy"], sender: [429, "too_many_open"], phone: [429, "too_many_open"], blocked: [409, "refused"] };
 
 export async function requestBooking(deps: PublicBookingDeps, input: PublicInput & { body: unknown }): Promise<PublicResult> {
   const g = await guard(deps, input, true);
@@ -109,13 +138,20 @@ export async function requestBooking(deps: PublicBookingDeps, input: PublicInput
   // Bots fill the hidden field or post at once: accepted silently, nothing stored, no number.
   const elapsed = typeof body._ms === "number" ? body._ms : 0;
   if ((typeof body._hp === "string" && body._hp !== "") || elapsed < 1500) return { status: 202, body: { ok: true }, allowOrigin };
+  const now = clock(deps);
+  const day = addisDate(now);
+  // The owner sees how many requests were refused today (written at most 30 times a minute per site).
+  const refused = (status: number, error: string) => {
+    void deps.limiter
+      .hit(`booking:refusednote:${site.siteId}`, 30, 60_000)
+      .then((r) => (r.allowed ? deps.store.noteRefused(site.projectId, day) : undefined))
+      .catch(() => undefined);
+    return deny(status, error, allowOrigin);
+  };
 
   const ip = senderBucket(input.ip);
-  const [byIp, byIpDay] = await Promise.all([
-    deps.limiter.hit(`booking:ip:${site.siteId}:${ip}`, deps.limits?.perIpPerMinute ?? 5, 60_000),
-    deps.limiter.hit(`booking:ipday:${site.siteId}:${ip}`, deps.limits?.perIpPerDay ?? 20, 86_400_000),
-  ]);
-  if (!byIp.allowed || !byIpDay.allowed) return deny(429, "too_many", allowOrigin);
+  // A first cheap per-sender limit before any database read.
+  if (!(await deps.limiter.hit(`booking:ip:${site.siteId}:${ip}`, deps.limits?.perIpPerMinute ?? 5, 60_000)).allowed) return refused(429, "too_many");
 
   const parsed = requestBody.safeParse(body);
   if (!parsed.success) return deny(422, "invalid", allowOrigin, { field: String(parsed.error.issues[0]?.path[0] ?? "") });
@@ -123,44 +159,57 @@ export async function requestBooking(deps: PublicBookingDeps, input: PublicInput
   if (keywordCheck([b.name, b.note ?? ""].join("\n")).length) return deny(422, "content", allowOrigin);
 
   const setup = await deps.store.publicSetup(site.projectId);
-  if (!setup.settings.enabled) return deny(409, "booking_off", allowOrigin);
-  const service = setup.services.find((s) => s.key === b.service);
+  const s = setup.settings;
+  if (!s.enabled) return deny(409, "booking_off", allowOrigin);
+  const service = setup.services.find((x) => x.key === b.service);
   if (!service) return deny(422, "invalid", allowOrigin, { field: "service" });
-  if (b.people > setup.settings.maxPeople) return deny(422, "invalid", allowOrigin, { field: "people" });
-  const now = clock(deps);
+  if (b.people > s.maxPeople) return deny(422, "invalid", allowOrigin, { field: "people" });
   const startMin = toMin(b.time);
   // Only a time the sheet could have offered (hours, step, whole service inside a range, lead time, horizon, days off).
-  if (!offeredStart(setup.settings, b.date, startMin, service.durationMin, now)) return deny(409, "not_open", allowOrigin);
+  if (!offeredStart(s, b.date, startMin, service.durationMin, now)) return deny(409, "not_open", allowOrigin);
 
+  // Weighted by how much time it takes (a long party costs more of a sender's day).
+  if (!(await deps.limiter.hit(`booking:ipday:${site.siteId}:${ip}`, deps.limits?.perIpPerDay ?? 10, 86_400_000, units(service.durationMin, b.people))).allowed) return refused(429, "too_many");
+
+  // Room first, read fresh: a time that is already taken spends no allowance.
+  const cap = heldCap(s, b.date);
+  const { from, to } = cellRange(startMin, service.durationMin);
+  const load = (await deps.store.load(site.projectId, b.date, b.date)).get(b.date);
+  if (peak(load?.cells, from, to) + b.people > s.capacity) return refused(409, "full");
+  if ((load?.held ?? 0) + heldBy(startMin, service.durationMin, b.people) > cap) return refused(409, "busy");
+
+  // The plan's monthly allowance counted from bookings really stored (refused ones cost nothing).
   const plan = deps.entitlements ? await deps.entitlements(site.ownerId) : null;
-  if (!(await deps.limiter.hit(`booking:site:${site.siteId}`, deps.limits?.perSitePerDay ?? 200, 86_400_000)).allowed) return deny(429, "too_many", allowOrigin);
-  if (plan) {
-    const perIpMonth = Math.max(5, Math.floor(plan.answersPerMonth / 10));
-    if (!(await deps.limiter.hit(`booking:ipmonth:${site.siteId}:${ip}`, perIpMonth, 30 * 86_400_000)).allowed) return deny(429, "too_many", allowOrigin);
-    if (!(await deps.limiter.hit(`booking:month:${site.siteId}`, plan.answersPerMonth, 30 * 86_400_000)).allowed) return deny(429, "plan_limit", allowOrigin);
-  }
+  if (plan && (await deps.store.countSince(site.projectId, new Date(now - 30 * 86_400_000))) >= plan.answersPerMonth) return refused(429, "plan_limit");
+  if (!(await deps.limiter.hit(`booking:site:${site.siteId}`, deps.limits?.perSitePerDay ?? 200, 86_400_000)).allowed) return refused(429, "too_many");
 
   const { token, hash } = newSecret(SECRET_LABEL);
-  const booking = await deps.store.place({
+  const placed = await deps.store.place({
     projectId: site.projectId,
     tokenHash: hash,
     service: { key: service.key, name: service.name, durationMin: service.durationMin, price: service.price },
     date: b.date,
     startMin,
     people: b.people,
-    capacity: setup.settings.capacity,
+    capacity: s.capacity,
+    heldCap: cap,
+    expiresAt: holdUntil(s, addisToUtc(b.date, startMin), now),
+    sender: senderHash(input.ip, deps.senderSecret ?? "dev-only-booking-sender-key"),
+    phoneNorm: phoneNorm(b.phone),
+    maxOpen: deps.limits?.openPerSender ?? OPEN_PER_SENDER,
     lang: b.lang ?? null,
     contact: { name: b.name, phone: b.phone, note: b.note || null },
   });
   deps.cache.forget(site.projectId);
-  if (!booking) return deny(409, "full", allowOrigin);
+  if (!placed.ok) return refused(...REFUSED[placed.reason]);
+  const booking = placed.booking;
   deps.notify?.("requested", booking, site);
   const first = deps.firstLang ? await deps.firstLang(site) : "en";
   const lang = b.lang ?? first;
   const path = `${lang === first ? "" : `/${lang}`}${BOOKING_PATH}`;
   return {
     status: 201,
-    body: { token, trackUrl: `${allowOrigin}${path}${bookingFragment(booking.number, token)}`, pageUrl: `${allowOrigin}${path}`, ...publicBooking(booking, setup.settings.cancelHours, now) },
+    body: { token, trackUrl: `${allowOrigin}${path}${bookingFragment(booking.number, token)}`, pageUrl: `${allowOrigin}${path}`, ...publicBooking(booking, s.cancelHours, now) },
     allowOrigin,
   };
 }

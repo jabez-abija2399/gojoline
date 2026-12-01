@@ -46,6 +46,7 @@ export function ownerBookingJson(b: Booking) {
     createdAt: b.createdAt.toISOString(),
     confirmedAt: iso(b.confirmedAt),
     cancelledAt: iso(b.cancelledAt),
+    expiresAt: iso(b.expiresAt),
     anonymised: Boolean(b.anonymisedAt),
     actions: ownerBookingActions(b.status),
   };
@@ -58,13 +59,15 @@ export function bookingEventJson(e: BookingEvent) {
 
 export interface OwnerBookingList {
   bookings: OwnerBookingJson[];
+  /** Requests refused today (limits, full or busy days, blocked phones): a flood signal. */
+  refused: number;
 }
 
 /** One page of a view; requests whose time passed unconfirmed are expired first (this site only). */
 export async function ownerBookingList(store: BookingStore, ownerId: string, projectId: string, view: BookingView, now = Date.now()): Promise<OwnerBookingList> {
   await store.expire(new Date(now), projectId, 200);
-  const list = await store.list(ownerId, projectId, { ...viewQuery(view, now), limit: 100 });
-  return { bookings: list.map(ownerBookingJson) };
+  const [list, refused] = await Promise.all([store.list(ownerId, projectId, { ...viewQuery(view, now), limit: 100 }), store.refusedOn(ownerId, projectId, addisDate(now))]);
+  return { bookings: list.map(ownerBookingJson), refused };
 }
 
 /** The dashboard's first page of bookings, or null when the site has had none (one EXISTS first). */

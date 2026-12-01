@@ -7,7 +7,7 @@ export class UpstashRateLimiter implements RateLimiter {
   private limiters = new Map<string, Ratelimit>();
   constructor(private redis: Redis) {}
 
-  async hit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
+  async hit(key: string, limit: number, windowMs: number, weight = 1): Promise<RateLimitResult> {
     const id = `${limit}:${windowMs}`;
     let limiter = this.limiters.get(id);
     if (!limiter) {
@@ -18,7 +18,7 @@ export class UpstashRateLimiter implements RateLimiter {
       });
       this.limiters.set(id, limiter);
     }
-    const res = await limiter.limit(key);
+    const res = await limiter.limit(key, weight > 1 ? { rate: Math.floor(weight) } : undefined);
     return { allowed: res.success, remaining: res.remaining, resetAt: res.reset };
   }
 }

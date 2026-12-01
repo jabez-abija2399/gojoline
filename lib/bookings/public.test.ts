@@ -22,7 +22,7 @@ let alerts: { event: string; booking: Booking }[];
 beforeEach(async () => {
   now = addisToUtc(MON, 6 * 60);
   site = { siteId: "s1", projectId: PROJECT, ownerId: "alice", siteKey: KEY, status: "published", url: ORIGIN, customDomain: null, offline: false };
-  store = new MemoryBookingStore(async (id) => (id === PROJECT ? "alice" : null));
+  store = new MemoryBookingStore(async (id) => (id === PROJECT ? "alice" : null), () => now);
   alerts = [];
   await store.saveSetup(
     "alice",
@@ -129,5 +129,88 @@ describe("the booking page", () => {
     expect(alerts.map((a) => a.event)).toEqual(["requested", "cancelled"]);
     // The time is free again.
     expect((await book({ time: "13:00" }, { ip: "10.0.0.7" })).status).toBe(201);
+  });
+});
+
+describe("flood protection (security review, 2026-12-01)", () => {
+  it("PoC: one sender can hold at most 2 open requests per site, and so can one phone from many networks", async () => {
+    await store.saveSetup("alice", PROJECT, { ...DEFAULT_SETTINGS, enabled: true, capacity: 5, maxPeople: 1, leadHours: 1 }, keyServices([{ name: { en: "Haircut" }, durationMin: 30 }]));
+    const ip = "2001:db8:aa::1";
+    expect((await book({ time: "09:00", phone: "0911000001" }, { ip })).status).toBe(201);
+    // Another address in the same /48, another phone: the same sender.
+    expect((await book({ time: "09:30", phone: "0911000002" }, { ip: "2001:db8:aa:ff::9" })).status).toBe(201);
+    expect((await book({ time: "10:00", phone: "0911000003" }, { ip })).body).toEqual({ error: "too_many_open" });
+    // One phone from many networks.
+    expect((await book({ time: "13:00", phone: "+251 922 000 000" }, { ip: "10.1.0.1" })).status).toBe(201);
+    expect((await book({ time: "13:30", phone: "0922000000" }, { ip: "10.1.0.2" })).status).toBe(201);
+    expect((await book({ time: "14:00", phone: "0922 00 00 00" }, { ip: "10.1.0.3" })).body).toEqual({ error: "too_many_open" });
+    // The owner sees the refusals.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await store.refusedOn("alice", PROJECT, MON)).toBe(2);
+  });
+
+  it("PoC: requests can't hold more than half a day; the rest is 'busy'", async () => {
+    // Monday 9–12 and 1–5 (7 hours) at capacity 1: 210 minutes may be held, so 7 half hours.
+    const statuses: number[] = [];
+    for (const [i, time] of ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "13:00", "13:30"].entries()) statuses.push((await book({ time, phone: `09110000${10 + i}` }, { ip: `10.2.0.${i}` })).status);
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 201, 201, 409]);
+    expect((await book({ time: "14:00", phone: "0911999999" }, { ip: "10.2.1.1" })).body).toEqual({ error: "busy" });
+    const days = (await openTimes(deps, { ...input(), query: { days: "1" } })).body.days as { busy?: boolean }[];
+    expect(days[0]).toMatchObject({ busy: true });
+  });
+
+  it("weighs each sender's day by the time taken, and spends no allowance on full times", async () => {
+    let plans = 0;
+    deps.entitlements = async () => (plans++, { answersPerMonth: 2_000, telegramNotify: true });
+    // Braids take 2 hours: each request costs 2 of the sender's 10 units a day.
+    const statuses: number[] = [];
+    for (const [i, time] of ["09:00", "13:00", "09:00", "13:00", "09:00", "13:00"].entries()) statuses.push((await book({ service: "braids", time, date: i < 2 ? MON : i < 4 ? "2027-03-16" : "2027-03-17", phone: `0933${i}00000` }, { ip: i < 6 ? "10.3.0.1" : "x" })).status);
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThan(0);
+    // A full time is refused before the plan is even looked up.
+    plans = 0;
+    expect((await book({ service: "braids", time: "09:00", phone: "0944000000" }, { ip: "10.3.0.9" })).body).toEqual({ error: "full" });
+    expect(plans).toBe(0);
+  });
+
+  it("counts the plan's monthly allowance from bookings really stored", async () => {
+    deps.entitlements = async () => ({ answersPerMonth: 1, telegramNotify: true });
+    expect((await book({ time: "09:00", phone: "0955000000" }, { ip: "10.4.0.1" })).status).toBe(201);
+    expect((await book({ time: "13:00", phone: "0955000001" }, { ip: "10.4.0.2" })).body).toEqual({ error: "plan_limit" });
+  });
+
+  it("refuses blocked phones and lets lapsed holds go back to everyone", async () => {
+    await store.setBlocked("alice", PROJECT, "911555666", true);
+    expect((await book({ phone: "+251911555666" }, { ip: "10.5.0.1" })).body).toEqual({ error: "refused" });
+    const placed = await book({ time: "09:00", phone: "0966000000" }, { ip: "10.5.0.2" });
+    // Held 24 h after the request at most, or until the start minus the lead time (1 h): 08:00.
+    expect(placed.body.expiresAt).toBe(new Date(addisToUtc(MON, 8 * 60)).toISOString());
+    expect(placed.body.cancelHours).toBe(2);
+    await store.expire(new Date(addisToUtc(MON, 8 * 60)));
+    expect((await book({ time: "09:00", phone: "0966000001" }, { ip: "10.5.0.3" })).status).toBe(201);
+  });
+
+  it("shows no more places than one booking may take, and reads nothing past the horizon", async () => {
+    await store.saveSetup("alice", PROJECT, { ...DEFAULT_SETTINGS, enabled: true, capacity: 5, maxPeople: 2, leadHours: 1, horizonDays: 3 }, keyServices([{ name: { en: "Haircut" }, durationMin: 30 }]));
+    deps.cache.forget(PROJECT);
+    const r = await openTimes(deps, { ...input(), query: { days: "1" } });
+    expect((r.body.days as { slots: { left: number }[] }[])[0]!.slots[0]!.left).toBe(2);
+    expect(r.body.lastDay).toBe("2027-03-18");
+    let reads = 0;
+    const load = store.load.bind(store);
+    store.load = async (...a) => {
+      reads++;
+      return load(...a);
+    };
+    deps.cache.forget(PROJECT);
+    expect((await openTimes(deps, { ...input(), query: { from: "2027-04-01" } })).body.days).toEqual([]);
+    expect(reads).toBe(0);
+  });
+
+  it("books a service with a long name repeated (keys cut before numbering)", async () => {
+    const long = "Very long service name ".repeat(5).trim();
+    await store.saveSetup("alice", PROJECT, { ...DEFAULT_SETTINGS, enabled: true, leadHours: 1 }, keyServices([{ name: { en: long }, durationMin: 30 }, { name: { en: long }, durationMin: 60 }]));
+    deps.cache.forget(PROJECT);
+    const services = (await openTimes(deps, { ...input(), query: {} })).body.services as { key: string }[];
+    expect((await book({ service: services[1]!.key, phone: "0977000000" }, { ip: "10.6.0.1" })).status).toBe(201);
   });
 });

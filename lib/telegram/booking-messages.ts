@@ -15,7 +15,7 @@ export const bookingBotText = {
     listHelp: "Send /booking and a number to see one, like <code>/booking B-0001</code>.",
     notFound: "There's no booking {number} on your sites. Send /bookings to see the coming ones.",
     which: "Booking {number} is on more than one of your sites. Choose the site with /sites first.",
-    bad: "Send it like this: <code>/booking B-0003 confirm</code> (or cancel, done, noshow).",
+    bad: "Send it like this: <code>/booking B-0003 confirm</code> (or cancel, cancel all, done, noshow).",
     otherSite: "Booking {number} is on “{site}”, not on the site you chose. To change it, choose that site with /sites first, then send it again.",
     cancelAsk: "Cancel booking {number}? The customer sees “cancelled” on their booking page. To cancel, send <code>/booking {number} cancel yes</code>",
     done: { confirm: "Confirmed {number} on “{site}”. The customer sees it on their booking page.", done: "{number} on “{site}” is marked done.", no_show: "{number} on “{site}” is marked as a no-show.", cancel: "{number} on “{site}” is cancelled. The time is free again." },
@@ -24,6 +24,9 @@ export const bookingBotText = {
     digest: "☀️ Today on “{site}”: {n} bookings",
     digestOne: "☀️ Today on “{site}”: 1 booking",
     digestToConfirm: "{n} still to confirm: <code>/bookings</code>",
+    digestMore: "…and {n} more: <code>/bookings</code>",
+    burst: "📅 Many booking requests on “{site}” in the last hour (the latest is {number}). If they look fake, cancel all open requests from one phone with <code>/booking {number} cancel all</code>, or block the phone in your dashboard. Until the hour is over, new requests are only listed in /bookings.",
+    cancelledAll: "Cancelled {n} open requests from that phone on “{site}”. Their times are free again.",
   },
   am: {
     newRequest: "📅 አዲስ ቀጠሮ {number} ከ«{site}»",
@@ -49,5 +52,8 @@ export const bookingBotText = {
     digest: "☀️ ዛሬ በ«{site}»፦ {n} ቀጠሮዎች",
     digestOne: "☀️ ዛሬ በ«{site}»፦ 1 ቀጠሮ",
     digestToConfirm: "{n} ገና ማረጋገጫ ይጠብቃሉ፦ <code>/bookings</code>",
+    digestMore: "…እና {n} ተጨማሪ፦ <code>/bookings</code>",
+    burst: "📅 ባለፈው ሰዓት በ«{site}» ብዙ የቀጠሮ ጥያቄዎች መጥተዋል (የመጨረሻው {number})። ሐሰተኛ ከመሰሉ ከአንድ ስልክ የመጡትን ክፍት ጥያቄዎች በ<code>/booking {number} cancel all</code> ይሰርዙ፤ ወይም ስልኩን በዳሽቦርድዎ ያግዱ። ሰዓቱ እስኪያልፍ አዳዲስ ጥያቄዎች በ/bookings ብቻ ይታያሉ።",
+    cancelledAll: "ከዚያ ስልክ የመጡ {n} ክፍት ጥያቄዎች በ«{site}» ተሰርዘዋል። ሰዓቶቻቸው እንደገና ክፍት ናቸው።",
   },
 } as const;

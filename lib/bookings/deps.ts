@@ -16,7 +16,7 @@ export function publicBookingDeps(): PublicBookingDeps | null {
   if (!cloud || !sites || !projects) return null;
   const telegram = svc.telegram;
   const notifier = telegram ? new TelegramBookingNotifier(telegram.store, telegram.client, projects) : null;
-  const alerts = notifier ? bookingAlerts({ entitlements: svc.entitlements, send: (e, b, s) => notifier.notify(e, b, s) }) : null;
+  const alerts = notifier ? bookingAlerts({ entitlements: svc.entitlements, limiter: svc.rateLimiter, send: (e, b, s) => notifier.notify(e, b, s) }) : null;
   return {
     store: svc.bookings,
     cache: svc.bookingReads,
@@ -24,6 +24,7 @@ export function publicBookingDeps(): PublicBookingDeps | null {
     site: (id) => cloud.publicSite(id),
     entitlements: svc.entitlements,
     // The site's first language, from the live version (read once per version, shared with orders).
+    senderSecret: process.env.BETTER_AUTH_SECRET || undefined,
     firstLang: async (site) => (await liveOrderSite({ sites, projects }, site.ownerId, site.projectId, site.publishedVersion))?.firstLang ?? "en",
     notify: alerts ? (event, booking, site) => after(() => alerts(event, booking, site).catch((e: unknown) => reportError("booking alert failed", e, { projectId: site.projectId }))) : undefined,
   };

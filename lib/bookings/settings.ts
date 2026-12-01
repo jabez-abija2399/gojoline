@@ -42,6 +42,8 @@ export const bookingSettingsSchema = z
     horizonDays: z.number().int().min(1).max(90),
     /** Customers can cancel on their booking page until this many hours before the start. */
     cancelHours: z.number().int().min(0).max(168),
+    /** An unconfirmed request holds its places this many hours at most (or until its start minus the lead time). */
+    holdHours: z.number().int().min(2).max(72).default(24),
     /** Days off and holidays (Addis dates). */
     daysOff: z.array(z.string().refine(isDay, "date")).max(60),
   })
@@ -90,6 +92,7 @@ export const DEFAULT_SETTINGS: BookingSettings = {
   leadHours: 2,
   horizonDays: 30,
   cancelHours: 2,
+  holdHours: 24,
   daysOff: [],
 };
 
@@ -103,7 +106,7 @@ export function parseSettings(raw: unknown): BookingSettings {
 export function keyServices(input: BookingServiceInput[]): BookingService[] {
   const used = new Set<string>();
   return input.map((s) => {
-    const base = serviceKey({ id: s.id, name: s.name }).slice(0, 64);
+    const base = serviceKey({ id: s.id, name: s.name }).slice(0, 60).replace(/-+$/, "");
     let key = base;
     for (let n = 2; used.has(key); n++) key = `${base}-${n}`;
     used.add(key);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addisToUtc } from "@/templates/site/src/lib/booking-time";
 import { bookingSettingsSchema, bookingSetupSchema, DEFAULT_SETTINGS, keyServices, type BookingSettings } from "./settings";
-import { cellRange, emptyDay, gridStarts, offeredStart, openSlots } from "./slots";
+import { cellRange, emptyDay, gridStarts, heldCap, holdUntil, offeredStart, openSlots, type DayLoad } from "./slots";
 import { nextBookingStatus, ownerBookingActions } from "./status";
 import { formatBookingNumber, parseBookingNumber } from "./number";
 import { suggestServices } from "./suggest";
@@ -11,7 +11,7 @@ const MON = "2027-03-15";
 const NOW = addisToUtc(MON, 6 * 60);
 const base: BookingSettings = { ...DEFAULT_SETTINGS, enabled: true, hours: { mon: [{ from: "09:00", to: "12:00" }, { from: "13:00", to: "15:00" }], tue: [{ from: "09:00", to: "10:00" }], wed: [], thu: [], fri: [], sat: [], sun: [] }, stepMin: 30, capacity: 1, leadHours: 0, horizonDays: 30 };
 const times = (d: { slots: { t: string }[] }) => d.slots.map((s) => s.t);
-const slots = (s: Partial<BookingSettings> = {}, o: { duration?: number; people?: number; now?: number; from?: string; days?: number; load?: Map<string, number[]> } = {}) =>
+const slots = (s: Partial<BookingSettings> = {}, o: { duration?: number; people?: number; now?: number; from?: string; days?: number; load?: Map<string, DayLoad> } = {}) =>
   openSlots({ settings: { ...base, ...s }, durationMin: o.duration ?? 30, people: o.people ?? 1, now: o.now ?? NOW, from: o.from ?? MON, days: o.days ?? 1, load: o.load ?? new Map() });
 
 describe("open times", () => {
@@ -26,12 +26,12 @@ describe("open times", () => {
   });
 
   it("count capacity over every cell a service covers", () => {
-    const load = new Map([[MON, emptyDay()]]);
-    const cells = load.get(MON)!;
+    const load = new Map([[MON, { cells: emptyDay(), held: 0 }]]);
+    const cells = load.get(MON)!.cells;
     // Two people booked 10:00–10:30 of 3 places.
     const { from, to } = cellRange(600, 30);
     for (let i = from; i < to; i++) cells[i] = 2;
-    const day = slots({ capacity: 3 }, { duration: 60, load })[0]!;
+    const day = slots({ capacity: 3, maxPeople: 3 }, { duration: 60, load })[0]!;
     // 09:30 (60 min) and 10:00 overlap the booked half hour: 1 left; 09:00 and 10:30 don't.
     expect(day.slots.filter((s) => ["09:00", "09:30", "10:00", "10:30"].includes(s.t))).toEqual([
       { t: "09:00", left: 3 },
@@ -40,13 +40,32 @@ describe("open times", () => {
       { t: "10:30", left: 3 },
     ]);
     // A party of 2 doesn't fit where only 1 is left.
-    expect(times(slots({ capacity: 3 }, { duration: 60, load, people: 2 })[0]!)).not.toContain("09:30");
+    expect(times(slots({ capacity: 3, maxPeople: 3 }, { duration: 60, load, people: 2 })[0]!)).not.toContain("09:30");
+    // Never more than one booking may take: the exact occupancy is not shown.
+    expect(slots({ capacity: 3, maxPeople: 1 }, { duration: 60, load })[0]!.slots[0]).toEqual({ t: "09:00", left: 1 });
   });
 
   it("say Full when every time is taken (not Closed)", () => {
     const cells = emptyDay().fill(1);
-    expect(slots({}, { load: new Map([[MON, cells]]) })[0]).toEqual({ date: MON, slots: [], full: true });
+    expect(slots({}, { load: new Map([[MON, { cells, held: 0 }]]) })[0]).toEqual({ date: MON, slots: [], full: true });
     expect(slots({}, { from: "2027-03-17" })[0]).toEqual({ date: "2027-03-17", slots: [] });
+  });
+
+  it("call a day busy once unconfirmed requests hold half of it (PoC: a flood can't close the diary)", () => {
+    // Monday: 5 open hours × 1 place = 300 people-minutes; requests may hold 150.
+    expect(heldCap(base, MON)).toBe(150);
+    expect(heldCap({ ...base, capacity: 4 }, MON)).toBe(600);
+    expect(heldCap({ ...base, daysOff: [MON] }, MON)).toBe(0);
+    const load = (held: number) => new Map([[MON, { cells: emptyDay(), held }]]);
+    expect(slots({}, { load: load(120) })[0]!.slots.length).toBeGreaterThan(0);
+    expect(slots({}, { load: load(121) })[0]).toEqual({ date: MON, slots: [], busy: true });
+  });
+
+  it("let a hold lapse after the owner's hold time, or at the start minus the lead time, whichever is first", () => {
+    const start = addisToUtc("2027-03-20", 9 * 60);
+    expect(holdUntil({ ...base, holdHours: 24, leadHours: 2 }, start, NOW).toISOString()).toBe(new Date(NOW + 24 * 3_600_000).toISOString());
+    const soon = addisToUtc(MON, 12 * 60);
+    expect(holdUntil({ ...base, holdHours: 24, leadHours: 2 }, soon, NOW).toISOString()).toBe(new Date(soon - 2 * 3_600_000).toISOString());
   });
 
   it("keep the lead time and the horizon, skip days off, and never offer the past", () => {
@@ -91,6 +110,14 @@ describe("booking settings", () => {
 
   it("key services by id or name, never twice", () => {
     expect(keyServices([{ name: { en: "Haircut" }, durationMin: 30 }, { name: { en: "Haircut" }, durationMin: 45 }, { id: "cut", name: { am: "ቆረጣ" }, durationMin: 30 }, { name: { am: "ሹሩባ" }, durationMin: 120 }]).map((s) => s.key)).toEqual(["haircut", "haircut-2", "cut", "ሹሩባ"]);
+  });
+
+  it("cut long names before numbering repeats, so a long duplicate name still has a valid key", () => {
+    const long = "Very long service name ".repeat(5).trim();
+    const keys = keyServices([{ name: { en: long }, durationMin: 30 }, { name: { en: long }, durationMin: 30 }]).map((s) => s.key);
+    expect(keys[0]!.length).toBeLessThanOrEqual(60);
+    expect(keys[1]).toBe(`${keys[0]}-2`);
+    expect(keys[1]!.length).toBeLessThanOrEqual(64);
   });
 
   it("offer the published site's services to start from", () => {

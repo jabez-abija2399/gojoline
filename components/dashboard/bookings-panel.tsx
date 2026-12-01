@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, Phone } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Phone } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 import { format } from "@/lib/i18n/format";
@@ -36,6 +36,8 @@ const when = (b: Pick<OwnerBookingJson, "date" | "time">, lang: Locale) => `${fo
 export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale: Locale; projectId: string; initial: OwnerBookingList }) {
   const [view, setView] = useState<View>("upcoming");
   const [list, setList] = useState(initial.bookings);
+  const [refused, setRefused] = useState(initial.refused);
+  const [askPhone, setAskPhone] = useState<"cancel_phone" | "block" | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -60,6 +62,7 @@ export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale:
         if (cancelled) return;
         setError(false);
         setList(d.bookings);
+        setRefused(d.refused);
       })
       .catch(() => !cancelled && setError(true))
       .finally(() => !cancelled && setLoading(false));
@@ -94,6 +97,22 @@ export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale:
     setTimeout(() => (actionsRef.current?.querySelector<HTMLElement>("button") ?? noteRef.current)?.focus(), 60);
   }
 
+  /** Against a flood: every open request from this booking's phone cancelled (and, with block, the phone kept out). */
+  async function phoneAction() {
+    if (!open || !askPhone || busy) return;
+    const number = open.booking.number;
+    const action = askPhone;
+    setBusy("cancel");
+    const res = await fetch(`/api/projects/${projectId}/bookings/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => null);
+    setBusy(null);
+    setAskPhone(null);
+    if (!res?.ok) return setNote({ text: t.failed, alert: true });
+    const d = (await res.json()) as { cancelled: number };
+    await load(number);
+    setAttempt((a) => a + 1);
+    setNote({ text: format(action === "block" ? t.blocked : t.cancelledPhone, { n: d.cancelled }) });
+  }
+
   if (error)
     return (
       <section aria-labelledby="dash-bookings-title" className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 sm:p-6">
@@ -118,6 +137,12 @@ export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale:
           </button>
         ))}
       </div>
+      {refused > 0 && (
+        <p className="flex items-start gap-2 rounded-xl border border-warning p-3 text-sm">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {format(t.refused, { n: refused })}
+        </p>
+      )}
       <p role={note?.alert ? "alert" : "status"} className={note?.alert ? "text-danger" : "sr-only"}>{note?.text}</p>
       {list.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line p-4">
@@ -161,6 +186,12 @@ export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale:
               {b.note && <Row label={t.note} value={b.note} />}
             </dl>
             {b.anonymised && <p className="text-sm text-ink-muted">{t.anonymised}</p>}
+            {b.phone && (b.status === "requested" || b.status === "confirmed") && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <button type="button" onClick={() => setAskPhone("cancel_phone")} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">{t.cancelPhone}</button>
+                <button type="button" onClick={() => setAskPhone("block")} className="inline-flex min-h-11 items-center text-sm font-medium text-danger underline underline-offset-4">{t.blockPhone}</button>
+              </div>
+            )}
             <div ref={actionsRef} className="flex flex-wrap gap-2">
               {b.actions.filter((a) => a !== "cancel").map((a, i) => (
                 <button key={a} type="button" onClick={() => void act(a)} aria-disabled={busy !== null || undefined} className={`${button} aria-disabled:opacity-60 ${i === 0 ? "bg-ink text-white hover:bg-ink-hover" : "border border-line bg-white text-ink hover:bg-sunken"}`}>
@@ -195,6 +226,19 @@ export function BookingsPanel({ t, locale, projectId, initial }: { t: T; locale:
           </div>
         )}
       </Modal>
+      <Confirm
+        open={askPhone !== null && Boolean(b)}
+        onClose={() => setAskPhone(null)}
+        onConfirm={() => void phoneAction()}
+        title={askPhone === "block" ? t.blockTitle : t.cancelPhoneTitle}
+        body={askPhone === "block" ? t.blockBody : t.cancelPhoneBody}
+        confirmLabel={askPhone === "block" ? t.blockConfirm : t.cancelConfirm}
+        cancelLabel={t.keep}
+        closeLabel={t.close}
+        danger
+        busy={busy !== null}
+        labelId="dash-booking-phone-title"
+      />
       <Confirm
         open={asking && Boolean(b)}
         onClose={() => setAsking(false)}

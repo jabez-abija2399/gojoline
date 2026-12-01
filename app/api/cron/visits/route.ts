@@ -8,8 +8,7 @@ import { getDb } from "@/lib/db/client";
 import { emailSender } from "@/lib/providers/notify/pick";
 import { DbNudgeStore, sendPublishNudges } from "@/lib/nudges/publish";
 import { anonymiseOldOrders } from "@/lib/orders/retention";
-import { bookingHousekeeping, sendMorningDigests } from "@/lib/bookings/alerts";
-import { digestText } from "@/lib/telegram/bookings";
+import { bookingHousekeeping } from "@/lib/bookings/alerts";
 
 export const maxDuration = 60;
 
@@ -19,10 +18,8 @@ export const maxDuration = 60;
  * dashboard also tops up recent days when it reads them, so a missed run loses nothing.
  * A second, separate step clears feedback screenshots older than 90 days (the text stays). A third
  * sends owners whose site is built but never published one reminder email (each owner once, ever).
- * A fourth clears customers' personal details from orders older than 180 days. A fifth expires
- * booking requests whose time passed unconfirmed and clears bookings' personal details 180 days
- * after their time. It also runs at 06:40 Addis (a second schedule), when a sixth step sends each
- * owner with Telegram alerts today's bookings (once per owner per day; the other steps repeat harmlessly).
+ * A fourth clears customers' personal details from orders older than 180 days. A fifth clears
+ * bookings' personal details 180 days after their time (lapsed holds expire hourly: /api/cron/bookings).
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -31,7 +28,7 @@ export async function GET(request: Request) {
   if (!secret || given.length !== want.length || !timingSafeEqual(given, want)) return new Response(null, { status: 401 });
   const svc = services();
   const now = Date.now();
-  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number; bookingsExpired?: number; bookingsAnonymised?: number; bookingDigests?: number } = { ok: true };
+  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number; bookingsExpired?: number; bookingsAnonymised?: number } = { ok: true };
   try {
     let sites = 0;
     for (const back of [1, 2]) sites += await rollupDay(svc.visits, addisDay(now - back * 86_400_000));
@@ -68,30 +65,6 @@ export async function GET(request: Request) {
   } catch (e) {
     reportError("booking retention failed", e);
     out.ok = false;
-  }
-  // The morning run (06:40 Addis) sends owners today's bookings; the midnight run sends nothing.
-  const telegram = svc.telegram;
-  if (telegram) {
-    try {
-      out.bookingDigests = await sendMorningDigests(
-        {
-          store: svc.bookings,
-          entitlements: svc.entitlements,
-          chat: async (ownerId) => {
-            const link = await telegram.store.byUser(ownerId);
-            return link ? { chatId: link.chatId, locale: link.locale } : null;
-          },
-          siteName: async (ownerId, projectId) => (await svc.builder?.store.getProject(ownerId, projectId))?.name ?? "",
-          once: async (key) => (await svc.rateLimiter.hit(key, 1, 26 * 3_600_000)).allowed,
-          send: (chatId, html) => telegram.client.sendMessage(chatId, html),
-          text: digestText,
-        },
-        now,
-      );
-    } catch (e) {
-      reportError("booking digest failed", e);
-      out.ok = false;
-    }
   }
   return Response.json(out, { status: out.ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });
 }

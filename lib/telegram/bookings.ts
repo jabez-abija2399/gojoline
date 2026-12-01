@@ -1,7 +1,7 @@
 import { itemPrice } from "@/lib/availability/price";
 import { formatBookingNumber, parseBookingNumber } from "@/lib/bookings/number";
-import { HOLDING, NEEDS_OWNER, type OwnerBookingAction } from "@/lib/bookings/status";
-import type { Booking, BookingStore } from "@/lib/bookings/types";
+import { HOLDING, type OwnerBookingAction } from "@/lib/bookings/status";
+import type { AgendaSite, Booking, BookingStore } from "@/lib/bookings/types";
 import type { PublicSite } from "@/lib/cloud/types";
 import type { ProjectStore } from "@/lib/projects/types";
 import type { RateLimiter } from "@/lib/rate-limit";
@@ -37,12 +37,17 @@ export function cancelledAlert(b: Booking, site: string, lang: Lang): string {
 }
 
 /** The morning digest of one site's day: every booking in time order, and how many still wait. */
-export function digestText(site: string, list: Booking[], lang: Lang): string {
+export function digestText(site: string, day: AgendaSite, lang: Lang): string {
   const t = bookingBotText[lang];
-  const head = list.length === 1 ? fill(t.digestOne, { site: cut(site || "—", 60) }) : fill(t.digest, { site: cut(site || "—", 60), n: String(list.length) });
-  const rows = list.slice(0, 40).map((b) => `<code>${b.number}</code> · ${formatTime(toMin(b.time), lang)} · ${serviceName(b, lang)}${b.name ? ` · ${cut(b.name, 40)}` : ""} · ${t.status[b.status]}`);
-  const waiting = list.filter((b) => NEEDS_OWNER.includes(b.status)).length;
-  return [`<b>${head}</b>`, ...rows, ...(waiting ? ["", fill(t.digestToConfirm, { n: String(waiting) })] : [])].join("\n");
+  const head = day.total === 1 ? fill(t.digestOne, { site: cut(site || "—", 60) }) : fill(t.digest, { site: cut(site || "—", 60), n: String(day.total) });
+  const rows = day.bookings.map((b) => `<code>${b.number}</code> · ${formatTime(toMin(b.time), lang)} · ${serviceName(b, lang)}${b.name ? ` · ${cut(b.name, 40)}` : ""} · ${t.status[b.status]}`);
+  const more = day.total - day.bookings.length;
+  return [`<b>${head}</b>`, ...rows, ...(more > 0 ? [fill(t.digestMore, { n: String(more) })] : []), ...(day.waiting ? ["", fill(t.digestToConfirm, { n: String(day.waiting) })] : [])].join("\n");
+}
+
+/** Many requests in an hour: one alert, with what the owner can do about a flood. */
+export function burstAlert(b: Booking, site: string, lang: Lang): string {
+  return fill(bookingBotText[lang].burst, { site: cut(site || "—", 60), number: b.number });
 }
 
 /** Sends new requests and customers' cancels to the owner's linked chat (on plans with Telegram alerts). */
@@ -53,11 +58,12 @@ export class TelegramBookingNotifier {
     private projects: Pick<ProjectStore, "getProject">,
   ) {}
 
-  async notify(event: "requested" | "cancelled", booking: Booking, site: PublicSite): Promise<void> {
+  async notify(event: "requested" | "cancelled" | "burst", booking: Booking, site: PublicSite): Promise<void> {
     const link = await this.store.byUser(site.ownerId);
     if (!link) return;
     const name = (await this.projects.getProject(site.ownerId, site.projectId))?.name ?? "";
-    await this.client.sendMessage(link.chatId, event === "requested" ? newBookingAlert(booking, name, link.locale) : cancelledAlert(booking, name, link.locale));
+    const html = event === "requested" ? newBookingAlert(booking, name, link.locale) : event === "burst" ? burstAlert(booking, name, link.locale) : cancelledAlert(booking, name, link.locale);
+    await this.client.sendMessage(link.chatId, html);
   }
 }
 
@@ -105,6 +111,15 @@ export async function bookingCommand(
   // Changing a booking only on the chosen site: a number typed for one site never moves another's.
   if (projectId !== sites.active.id) return fill(t.otherSite, { number, site: siteName });
   const yes = words[2]?.toLowerCase() === "yes" || words[2] === "አዎ";
+  // "cancel all": every open request from this booking's phone (a flood from one number).
+  if (action === "cancel" && words[2]?.toLowerCase() === "all") {
+    if (!(await deps.limiter.hit(`bookings:o:${owner.userId}`, 300, 3_600_000)).allowed) return botText[lang].tooMany;
+    const got = await deps.bookings.get(owner.userId, projectId, seq);
+    const phone = got?.booking.phone ? got.booking.phone.replace(/\D/g, "").slice(-9) : "";
+    if (!phone) return fill(t.notFound, { number });
+    const n = await deps.bookings.cancelRequestsFromPhone(owner.userId, projectId, phone);
+    return fill(t.cancelledAll, { n: String(n), site: siteName });
+  }
   if (action === "cancel" && !yes) return fill(t.cancelAsk, { number });
   if (!(await deps.limiter.hit(`bookings:o:${owner.userId}`, 300, 3_600_000)).allowed) return botText[lang].tooMany;
   const r = await deps.bookings.act(owner.userId, projectId, seq, action);

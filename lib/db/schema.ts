@@ -440,8 +440,14 @@ export const bookings = pgTable(
     people: integer("people").notNull(),
     customerName: text("customer_name"),
     customerPhone: text("customer_phone"),
+    /** The phone's last 9 digits (open requests per phone, the block list); cleared with the personal fields. */
+    phoneNorm: text("phone_norm"),
+    /** HMAC of the sender's network (IPv4 or IPv6 /48) with a server secret: open requests per sender; cleared at retention. */
+    senderHash: text("sender_hash"),
     note: text("note"),
     lang: text("lang"),
+    /** An unconfirmed request lets its places go at this moment (the owner's hold time, or the start minus the lead time). */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     cancelledBy: text("cancelled_by", { enum: ["owner", "customer"] }),
     createdAt: createdAt(),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
@@ -457,8 +463,10 @@ export const bookings = pgTable(
     // The owner's day and upcoming lists, and the slot lookups.
     index("bookings_project_start_idx").on(t.projectId, t.startAt),
     index("bookings_open_idx").on(t.projectId, t.startAt).where(sql`${t.status} in ('requested', 'confirmed')`),
-    // Requests past their time (expiry) and every site's day (the morning digest).
-    index("bookings_requested_start_idx").on(t.startAt).where(sql`${t.status} = 'requested'`),
+    // Holds that lapse (expiry), open requests per phone and per sender, and every site's day (the morning digest).
+    index("bookings_requested_expiry_idx").on(t.expiresAt).where(sql`${t.status} = 'requested'`),
+    index("bookings_requested_phone_idx").on(t.projectId, t.phoneNorm).where(sql`${t.status} = 'requested'`),
+    index("bookings_requested_sender_idx").on(t.projectId, t.senderHash).where(sql`${t.status} = 'requested'`),
     index("bookings_day_open_idx").on(t.day).where(sql`${t.status} in ('requested', 'confirmed')`),
     index("bookings_retention_idx").on(t.startAt).where(sql`${t.anonymisedAt} is null`),
     check("bookings_seq_range", sql`${t.seq} between 1 and 999999`),
@@ -472,7 +480,25 @@ export const bookingCounters = pgTable("booking_counters", {
     .primaryKey()
     .references(() => projects.id, { onDelete: "cascade" }),
   last: integer("last").notNull(),
+  /** Requests refused on `refused_on` (an Addis day): limits, full or busy days, blocked phones; shown to the owner. */
+  refusedOn: date("refused_on"),
+  refused: integer("refused").notNull().default(0),
+  /** The Addis day this site's morning digest was last sent to its owner (sent once, marked after it went). */
+  digestOn: date("digest_on"),
 });
+
+/** Phones the owner blocked from booking on their site (last 9 digits). */
+export const bookingBlocks = pgTable(
+  "booking_blocks",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    phoneNorm: text("phone_norm").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.phoneNorm] })],
+);
 
 /**
  * People booked per 5-minute cell of one Addis day (288 integers), per site: the capacity check.
@@ -487,6 +513,8 @@ export const bookingLoad = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     day: date("day").notNull(),
     cells: integer("cells").array().notNull(),
+    /** People × minutes held by unconfirmed requests that day (at most half the day's capacity-minutes). */
+    heldMinutes: integer("held_minutes").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.day] })],
 );
