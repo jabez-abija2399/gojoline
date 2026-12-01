@@ -93,7 +93,7 @@ export async function handleUpdate(deps: BotDeps, raw: unknown): Promise<void> {
   }
 
   const project = projects.find((p) => p.id === link.activeProjectId) ?? projects[0]!;
-  // Sold out today: no AI and no plan needed (the dashboard switch, by chat).
+  // Sold out: no AI and no plan needed (the dashboard switch, by chat).
   if (/^\/soldout(@\w+)?(\s|$)/i.test(text)) {
     if (!deps.availability) return say(t.failed);
     const args = text.replace(/^\/soldout(@\w+)?/i, "");

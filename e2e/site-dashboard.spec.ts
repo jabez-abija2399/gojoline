@@ -204,7 +204,7 @@ test("sold out: one switch per item, shown by the public Data API at once, back 
   expect((await infoApi()).soldOut).toBeUndefined();
 
   await page.goto(`/en/dashboard/${projectId}?tab=info`);
-  const panel = page.getByRole("region", { name: "Sold out today" });
+  const panel = page.getByRole("region", { name: "Sold out", exact: true });
   await expect(panel.getByText("Everything is available")).toBeVisible();
   const macchiato = panel.getByRole("switch", { name: "Macchiato: sold out" });
   await expect(macchiato).not.toBeChecked();
@@ -213,7 +213,8 @@ test("sold out: one switch per item, shown by the public Data API at once, back 
 
   await panel.getByText("Macchiato", { exact: true }).click();
   await expect(macchiato).toBeChecked();
-  await expect(panel.getByText("Macchiato is marked sold out. Your site shows it in a minute or two.")).toBeVisible();
+  // Said to screen readers; the switch and the row show it to everyone.
+  await expect(panel.getByRole("status")).toHaveText("Macchiato is marked sold out. Your site shows it in a minute or two.");
   await expect(panel.getByText("1 sold out")).toBeVisible();
   // The live site's answer has it at once (the server's copy was dropped): only the key.
   expect((await infoApi()).soldOut).toEqual(["macchiato"]);
@@ -223,8 +224,16 @@ test("sold out: one switch per item, shown by the public Data API at once, back 
   await macchiato.focus();
   await page.keyboard.press("Space");
   await expect(macchiato).not.toBeChecked();
-  await expect(panel.getByText("Macchiato is available again.")).toBeVisible();
+  await expect(panel.getByRole("status")).toHaveText("Macchiato is available again.");
   await expect.poll(async () => (await infoApi()).soldOut).toBeUndefined();
+
+  // A save that fails goes back and says so in the item's own row.
+  await page.route(`**/api/projects/${projectId}/availability`, (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 500, body: "{}" }) : route.continue()));
+  await panel.getByText("Firfir", { exact: true }).click();
+  const firfir = panel.getByRole("listitem").filter({ hasText: "Firfir" });
+  await expect(firfir.getByText("Couldn't save that. Please try again.")).toBeVisible();
+  await expect(panel.getByRole("switch", { name: "Firfir: sold out" })).not.toBeChecked();
+  await page.unroute(`**/api/projects/${projectId}/availability`);
 
   // Items the live site doesn't have, bad keys and other owners' sites are refused.
   expect((await page.request.put(`/api/projects/${projectId}/availability`, { data: { key: "pizza", soldOut: true }, headers: { origin: String(info.project.use.baseURL) } })).status()).toBe(404);
@@ -232,7 +241,7 @@ test("sold out: one switch per item, shown by the public Data API at once, back 
 
   // Amharic, on a phone-width screen.
   await page.goto(`/am/dashboard/${projectId}?tab=info`);
-  const am = page.getByRole("region", { name: "ዛሬ ያለቁ" });
+  const am = page.getByRole("region", { name: "ያለቁ", exact: true });
   await am.getByText("ማኪያቶ", { exact: true }).click();
   await expect(am.getByRole("switch", { name: "ማኪያቶ፦ አልቋል" })).toBeChecked();
   await expect(am.getByText("1 አልቀዋል")).toBeVisible();

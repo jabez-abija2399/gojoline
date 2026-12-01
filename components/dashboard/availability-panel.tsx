@@ -32,13 +32,16 @@ function groups(items: Item[], lang: Locale): { title: string; items: Item[] }[]
 }
 
 /**
- * Sold out today: one switch per priced item of the live site. Each switch saves at once
- * (optimistic) and goes back with a message if the save fails.
+ * Sold out: one switch per priced item of the live site. A mark stays until the owner switches it
+ * back. Each switch saves at once (optimistic); a failed save goes back and says so in its own row.
  */
 export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashboard"]["soldOut"]; locale: Locale; projectId: string }) {
   const [state, setState] = useState<{ live: boolean; items: Item[] } | null>(null);
   const [error, setError] = useState(false);
-  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Said to screen readers; a failure is also shown in the row it belongs to.
+  const [note, setNote] = useState("");
+  const [rowError, setRowError] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -50,7 +53,7 @@ export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashb
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, attempt]);
 
   const flip = (key: string, soldOut: boolean) => setState((s) => (s ? { ...s, items: s.items.map((i) => (i.key === key ? { ...i, soldOut } : i)) } : s));
 
@@ -59,6 +62,11 @@ export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashb
     const next = !item.soldOut;
     const name = say(item.name, locale);
     flip(item.key, next);
+    setRowError((r) => {
+      const next = { ...r };
+      delete next[item.key];
+      return next;
+    });
     setSaving((s) => new Set(s).add(item.key));
     const res = await fetch(`/api/projects/${projectId}/availability`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: item.key, soldOut: next }) }).catch(() => null);
     setSaving((s) => {
@@ -66,10 +74,12 @@ export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashb
       n.delete(item.key);
       return n;
     });
-    if (res?.ok) return setNote({ text: format(next ? t.savedOut : t.savedBack, { item: name }), bad: false });
+    if (res?.ok) return setNote(format(next ? t.savedOut : t.savedBack, { item: name }));
     flip(item.key, !next);
     const code = ((await res?.json().catch(() => ({}))) as { error?: string } | undefined)?.error;
-    setNote({ text: code === "full" ? t.full : code === "unknown_item" || code === "not_live" ? t.changed : t.failed, bad: true });
+    const text = code === "full" ? t.full : code === "unknown_item" || code === "not_live" ? t.changed : t.failed;
+    setRowError((r) => ({ ...r, [item.key]: text }));
+    setNote(`${name}: ${text}`);
   }
 
   const heading = (
@@ -81,7 +91,19 @@ export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashb
     return (
       <section aria-labelledby="dash-soldout-title" className={card}>
         {heading}
-        <p role="alert">{t.failed}</p>
+        <div role="alert" className="flex flex-col items-start gap-3">
+          <p>{t.loadFailed}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setError(false);
+              setAttempt((a) => a + 1);
+            }}
+            className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium"
+          >
+            {t.retry}
+          </button>
+        </div>
       </section>
     );
   if (!state)
@@ -104,7 +126,7 @@ export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashb
     <section aria-labelledby="dash-soldout-title" className={card}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         {heading}
-        <span className={`text-sm font-semibold ${out ? "text-destructive" : "text-ink-muted"}`}>{out ? format(t.count, { n: String(out) }) : t.none}</span>
+        <span className={`text-sm ${out ? "font-semibold text-ink" : "text-ink-muted"}`}>{out ? format(t.count, { n: String(out) }) : t.none}</span>
       </div>
       <p className="text-ink-muted">{t.intro}</p>
       {groups(state.items, locale).map((g, gi) => (
@@ -114,13 +136,15 @@ export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashb
             {g.items.map((item) => {
               const id = `so-${item.key}`;
               const name = say(item.name, locale);
+              const failed = rowError[item.key];
               return (
                 <li key={item.key} className="flex min-h-14 items-center gap-3 py-2">
                   <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer flex-col">
                     <span className={`[overflow-wrap:anywhere] font-medium ${item.soldOut ? "text-ink-muted line-through" : ""}`}>{name}</span>
                     <span className="text-sm text-ink-muted tabular-nums">
-                      {itemPrice(item.price, locale)} · <span className={item.soldOut ? "font-semibold text-destructive" : ""}>{item.soldOut ? t.soldOut : t.available}</span>
+                      {itemPrice(item.price, locale)} · <span className={item.soldOut ? "font-semibold text-ink" : ""}>{item.soldOut ? t.soldOut : t.available}</span>
                     </span>
+                    {failed && <span className="text-sm font-medium text-destructive">{failed}</span>}
                   </label>
                   <input
                     id={id}
@@ -131,9 +155,10 @@ export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashb
                     onChange={() => void toggle(item)}
                     className="peer sr-only"
                   />
-                  <label htmlFor={id} aria-hidden="true" className="relative inline-flex h-11 w-16 shrink-0 cursor-pointer items-center justify-center rounded-full peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink">
-                    <span className={`relative h-7 w-12 rounded-full transition-colors ${item.soldOut ? "bg-destructive" : "bg-line"}`}>
-                      <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-[inset-inline-start] ${item.soldOut ? "start-6" : "start-1"}`} />
+                  {/* Off: an outlined track with a dark knob; on: a filled ink track. Both 3:1 or more in light and dark. */}
+                  <label htmlFor={id} aria-hidden="true" className="relative inline-flex h-11 w-16 shrink-0 cursor-pointer items-center justify-center rounded-full peer-focus-visible:outline peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-link">
+                    <span className={`relative h-7 w-12 rounded-full border-2 transition-colors ${item.soldOut ? "border-ink bg-ink" : "border-ink-muted bg-sunken"}`}>
+                      <span className={`absolute top-0.5 size-5 rounded-full transition-[inset-inline-start] ${item.soldOut ? "start-5.5 bg-white" : "start-0.5 bg-ink-muted"}`} />
                     </span>
                   </label>
                 </li>
@@ -142,8 +167,8 @@ export function AvailabilityPanel({ t, locale, projectId }: { t: Messages["dashb
           </ul>
         </div>
       ))}
-      <p role="status" aria-live="polite" className={`min-h-6 text-sm ${note?.bad ? "text-destructive" : "text-ink-muted"}`}>
-        {note?.text ?? ""}
+      <p role="status" aria-live="polite" className="sr-only">
+        {note}
       </p>
     </section>
   );
