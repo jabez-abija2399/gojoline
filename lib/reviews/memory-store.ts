@@ -59,12 +59,13 @@ export class MemoryReviewStore implements ReviewStore {
     return { pendingToday: waiting.some((r) => r.senderHash === senderHash && r.senderDay === senderDay), waiting: Math.min(waiting.length, Math.max(1, cap)) };
   }
 
-  async list(ownerId: string, projectId: string, opts: { statuses?: readonly ReviewStatus[]; limit?: number } = {}) {
+  async list(ownerId: string, projectId: string, opts: { statuses?: readonly ReviewStatus[]; limit?: number; offset?: number } = {}) {
+    const from = Math.max(Math.floor(opts.offset ?? 0), 0);
     if (!(await this.owns(ownerId, projectId))) return [];
     return this.rows
       .filter((r) => r.projectId === projectId && (opts.statuses?.length ? opts.statuses.includes(r.status) : r.status !== "deleted"))
       .sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.seq - a.seq)
-      .slice(0, Math.min(Math.max(opts.limit ?? 50, 1), 200))
+      .slice(from, from + Math.min(Math.max(opts.limit ?? 50, 1), 200))
       .map((r) => this.copy(r));
   }
 

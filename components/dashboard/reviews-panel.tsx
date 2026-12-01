@@ -39,6 +39,8 @@ export function ReviewsPanel({ t, tp, errors, locale, projectId, initial, live }
   // The view the list on screen belongs to (kept while another one loads).
   const [shownView, setShownView] = useState<View>("all");
   const [list, setList] = useState(initial.reviews);
+  const [more, setMore] = useState(initial.more);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -62,6 +64,7 @@ export function ReviewsPanel({ t, tp, errors, locale, projectId, initial, live }
         if (cancelled) return;
         setError(false);
         setList(d.reviews);
+        setMore(d.more);
         setShownView(view);
         setNote(null);
       })
@@ -71,6 +74,23 @@ export function ReviewsPanel({ t, tp, errors, locale, projectId, initial, live }
       cancelled = true;
     };
   }, [projectId, view, attempt]);
+
+  /** The next page of this view, below the ones shown; focus goes to the first new review. */
+  async function showMore() {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    const shown = list.filter((r) => r.status !== "deleted").length;
+    const d = await fetch(`/api/projects/${projectId}/reviews?view=${shownView}&offset=${shown}`)
+      .then((r) => (r.ok ? (r.json() as Promise<OwnerReviewList>) : null))
+      .catch(() => null);
+    setLoadingMore(false);
+    if (!d) return setNote({ number: "", text: t.loadFailed, alert: true });
+    const known = new Set(list.map((r) => r.number));
+    const added = d.reviews.filter((r) => !known.has(r.number));
+    setList((l) => [...l, ...added]);
+    setMore(d.more);
+    if (added[0]) setTimeout(() => listRef.current?.querySelector<HTMLElement>(`li[data-number="${added[0]!.number}"] [data-actions] button`)?.focus(), 60);
+  }
 
   /** Focus after an action: the review's first button left, else its note; after a delete the next review, else the heading. */
   function focusAfter(number: string, deleted: boolean) {
@@ -226,6 +246,13 @@ export function ReviewsPanel({ t, tp, errors, locale, projectId, initial, live }
           )}
         </ul>
       )}
+      {!error && more && (
+        <button type="button" onClick={() => void showMore()} aria-disabled={loadingMore || undefined} className={`${outline} self-start`}>
+          {loadingMore && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
+          {t.showMore}
+        </button>
+      )}
+      {note?.number === "" && <p className="font-semibold text-danger">{note.text}</p>}
       <p className="text-sm text-ink-muted">{t.publishHint}</p>
       <Confirm
         open={deleting !== null}

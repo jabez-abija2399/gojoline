@@ -61,7 +61,7 @@ export interface ReviewStore {
    * how many reviews wait on the site (counted up to `cap`).
    */
   senderCheck(projectId: string, senderHash: string, senderDay: string, cap: number): Promise<{ pendingToday: boolean; waiting: number }>;
-  list(ownerId: string, projectId: string, opts?: { statuses?: readonly ReviewStatus[]; limit?: number }): Promise<Review[]>;
+  list(ownerId: string, projectId: string, opts?: { statuses?: readonly ReviewStatus[]; limit?: number; offset?: number }): Promise<Review[]>;
   get(ownerId: string, projectId: string, seq: number): Promise<Review | null>;
   /** Approve / hide / delete (a delete clears the words, the contact and the reply). */
   act(ownerId: string, projectId: string, seq: number, action: ReviewAction): Promise<ActResult>;

@@ -476,6 +476,8 @@ export interface ShownReview {
   text: string;
   /** YYYY-MM-DD (Addis Ababa) the review was written. */
   date: string;
+  /** That day as each language shows it (baked at publish, so pages need no calendar code). */
+  dates?: Partial<Record<Lang, string>>;
   lang?: Lang;
   /** The owner's short public answer. */
   reply?: string;
@@ -494,6 +496,11 @@ export interface ReviewsShown {
   rated: number;
   /** Average of those ratings, one decimal; null under 3 of them. */
   average: number | null;
+  /**
+   * In a published page's data only: how many reviews the prerendered list holds. The list itself
+   * stays out of the data (it is never re-rendered in the browser), so each review is in the page once.
+   */
+  listed?: number;
 }
 
 /**
@@ -509,6 +516,8 @@ export interface ReviewsSection {
   intro?: Text;
   /** Set by Gojoline at publish (never in site.json). */
   shown?: ReviewsShown;
+  /** The section's own words, set by the template (never in site.json). */
+  words?: Partial<Record<Lang, Record<string, string>>>;
 }
 
 /** Experience, education or milestones, newest first: CVs, portfolios, "our story". */

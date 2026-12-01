@@ -134,6 +134,7 @@ describe("review stores", () => {
       await store.act("alice", alice, 3, "hide");
       expect((await store.list("alice", alice)).map((r) => r.number), name).toEqual(["R-4", "R-1", "R-3", "R-2"]);
       expect((await store.list("alice", alice, { statuses: ["hidden"] })).map((r) => r.number), name).toEqual(["R-3"]);
+      expect((await store.list("alice", alice, { limit: 2, offset: 1 })).map((r) => r.number), name).toEqual(["R-1", "R-3"]);
     }
   }, 30_000);
 
@@ -203,11 +204,12 @@ describe("baking", () => {
     await store.act("alice", "p1", 4, "hide");
     await store.setReply("alice", "p1", 2, "Thank you, Hana");
     let shown = await bakeReviews(store, "alice", "p1");
+    const dates = { en: "1 December 2026", am: "ኅዳር 22 ቀን 2019 ዓ.ም." };
     expect(shown).toEqual({
       items: [
-        { name: "Hana", rating: 3, text: "Great coffee.", date: "2026-12-01", lang: "en", reply: "Thank you, Hana" },
-        // 22:30 UTC on 30 November is 1:30 on 1 December in Addis Ababa.
-        { name: "A. K.", rating: 5, text: "Late night coffee </script>", date: "2026-12-01", lang: "en" },
+        { name: "Hana", rating: 3, text: "Great coffee.", date: "2026-12-01", dates, lang: "en", reply: "Thank you, Hana" },
+        // 22:30 UTC on 30 November is 1:30 on 1 December in Addis Ababa (shown in each language, the Ethiopian calendar in Amharic).
+        { name: "A. K.", rating: 5, text: "Late night coffee </script>", date: "2026-12-01", dates, lang: "en" },
       ],
       count: 2,
       // The hidden review's 1 star counts (hiding can't lift the average): 5, 3 and 1.

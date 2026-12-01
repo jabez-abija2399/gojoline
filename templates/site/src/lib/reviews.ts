@@ -1,4 +1,4 @@
-import type { ReviewsShown, ShownReview, Site } from "./types";
+import type { Lang, ReviewsShown, ShownReview, Site } from "./types";
 
 /*
  * Locked: customer reviews as the site shows them. Customers write a review on the site; the owner
@@ -50,7 +50,9 @@ export function cleanShown(raw: unknown): ReviewsShown {
     if (!name || !text || !date) return [];
     const rating = whole(r.rating, 1, 5);
     const reply = cut(r.reply, MAX_REPLY);
-    return [{ name, text, date, ...(rating ? { rating } : {}), ...(r.lang === "en" || r.lang === "am" ? { lang: r.lang } : {}), ...(reply ? { reply } : {}) }];
+    const d = (r.dates ?? {}) as Record<string, unknown>;
+    const dates = Object.fromEntries((["en", "am"] as const).flatMap((l) => (cut(d[l], 40) ? [[l, cut(d[l], 40)]] : [])));
+    return [{ name, text, date, ...(Object.keys(dates).length ? { dates } : {}), ...(rating ? { rating } : {}), ...(r.lang === "en" || r.lang === "am" ? { lang: r.lang } : {}), ...(reply ? { reply } : {}) }];
   }).slice(0, MAX_SHOWN);
   const count = Math.max(items.length, whole(v.count, 0, 1_000_000) ?? 0);
   // Ratings of hidden reviews count too, so there can be more ratings than approved reviews.
@@ -69,10 +71,30 @@ export function bakedReviews(raw: string | undefined): ReviewsShown {
   }
 }
 
-/** Every reviews section of the site gets the baked reviews (what the owner approved), nothing else. */
-export function withReviews(site: Site, shown: ReviewsShown): Site {
+/** Every reviews section of the site gets the baked reviews (what the owner approved) and its words, nothing else. */
+export function withReviews(site: Site, shown: ReviewsShown, words: Partial<Record<Lang, Record<string, string>>> = {}): Site {
   if (!site.pages.some((p) => p.sections.some((s) => s.type === "reviews"))) return site;
-  return { ...site, pages: site.pages.map((p) => ({ ...p, sections: p.sections.map((s) => (s.type === "reviews" ? { ...s, shown } : s)) })) };
+  return { ...site, pages: site.pages.map((p) => ({ ...p, sections: p.sections.map((s) => (s.type === "reviews" ? { ...s, shown, words } : s)) })) };
+}
+
+/**
+ * A page's data for the browser (#site-data): each reviews section with its words in the page's
+ * language only, and without its reviews, only how many the prerendered list holds (the list is
+ * never re-rendered in the browser, so each review is in the page once).
+ */
+export function reviewsForPage<S extends Pick<Site, "pages">>(site: S, lang: Lang): S {
+  return {
+    ...site,
+    pages: site.pages.map((p) => ({
+      ...p,
+      sections: p.sections.map((s) => {
+        if (s.type !== "reviews") return s;
+        const shown = s.shown ?? EMPTY_SHOWN;
+        const { items, ...rest } = shown;
+        return { ...s, shown: { ...rest, items: [], listed: items.length }, words: s.words?.[lang] ? { [lang]: s.words[lang] } : {} };
+      }),
+    })),
+  };
 }
 
 /** The reviews of a page (its first reviews section), or null when it has none. */

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "../src/App";
-import { averageOf, bakedReviews, cleanShown, EMPTY_SHOWN, initials, MAX_SHOWN, pageReviews, withReviews } from "../src/lib/reviews";
+import { averageOf, bakedReviews, cleanShown, EMPTY_SHOWN, initials, MAX_SHOWN, pageReviews, reviewsForPage, withReviews } from "../src/lib/reviews";
+import { REVIEW_WORDS } from "../src/lib/review-words";
 import { siteSchema } from "../src/lib/schema";
 import type { Lang, ReviewsSection, ReviewsShown, Site } from "../src/lib/types";
 import { sectionRegistry } from "../src/sections/registry";
@@ -12,7 +13,7 @@ const preset = (name: string) => JSON.parse(readFileSync(`presets/${name}.json`,
 const section: ReviewsSection = { type: "reviews", heading: { en: "What our customers say", am: "ደንበኞቻችን የሚሉት" } };
 const shown: ReviewsShown = {
   items: [
-    { name: "Abebe K.", rating: 5, text: "The best macchiato on Bole Road.", date: "2026-11-30", lang: "en", reply: "Thank you, Abebe!" },
+    { name: "Abebe K.", rating: 5, text: "The best macchiato on Bole Road.", date: "2026-11-30", dates: { en: "30 November 2026", am: "ኅዳር 21 ቀን 2019 ዓ.ም." }, lang: "en", reply: "Thank you, Abebe!" },
     { name: "S. T.", text: "ጥሩ ቡና።", date: "2026-11-20", lang: "am" },
     { name: "Hana", rating: 4, text: "Friendly <b>people</b>", date: "2026-11-02" },
   ],
@@ -20,18 +21,24 @@ const shown: ReviewsShown = {
   rated: 9,
   average: 4.6,
 };
+/** The café with a reviews section, as src/site.ts makes it (the baked reviews, or none as in the preview, and the section's words). */
 function cafe(withShown?: ReviewsShown): Site {
   const site = preset("cafe");
   site.pages[0]!.sections.splice(-1, 0, section);
-  return withShown ? withReviews(site, withShown) : site;
+  return withReviews(site, withShown ?? EMPTY_SHOWN, REVIEW_WORDS);
 }
 const home = (site: Site, lang: Lang = "en") => renderToString(<App site={site} page={site.pages[0]!} lang={lang} />);
 
 describe("reviews section", () => {
   it("is a valid section with heading only; reviews, ratings or `shown` can't be written into site.json", () => {
-    expect(siteSchema.safeParse(cafe()).success).toBe(true);
+    const written = preset("cafe");
+    written.pages[0]!.sections.splice(-1, 0, section);
+    expect(siteSchema.safeParse(written).success).toBe(true);
+    // What the template puts on the section (reviews, words) can't be written into site.json.
+    expect(siteSchema.safeParse(cafe(shown)).success).toBe(false);
     const schema = sectionRegistry.reviews.schema;
     expect(schema.safeParse(section).success).toBe(true);
+    expect(schema.safeParse({ ...section, words: REVIEW_WORDS }).success).toBe(false);
     expect(schema.safeParse({ ...section, shown }).success).toBe(false);
     expect(schema.safeParse({ ...section, items: [{ quote: { en: "Great" }, name: "Me" }] }).success).toBe(false);
     expect(schema.safeParse({ ...section, rating: 5 }).success).toBe(false);
@@ -96,10 +103,31 @@ describe("reviews section", () => {
   it("shows the newest 6 first, the rest behind “Show all reviews” (already in the page)", () => {
     const many: ReviewsShown = { items: Array.from({ length: 8 }, (_, i) => ({ name: `N${i}`, text: `Review number ${i}`, date: "2026-11-01" })), count: 8, rated: 0, average: null };
     const html = home(cafe(many));
-    expect(html).toContain("Review number 5");
-    expect(html).not.toContain("Review number 6");
+    // All in the prerendered list; past the sixth hidden until "Show all".
+    expect(html).toContain("Review number 7");
+    expect(html).toContain('<div class="[&amp;&gt;ul&gt;li:nth-child(n+7)]:hidden"><ul role="list" class="review-list');
     expect(html).toContain("Show all 8 reviews");
     expect(home(cafe(shown))).not.toContain("Show all");
+  });
+
+  it("a page's data has the section's words in its language only, and no reviews (the list is in the page once)", () => {
+    const data = reviewsForPage(cafe(shown), "am");
+    const s = data.pages[0]!.sections.find((x) => x.type === "reviews") as ReviewsSection;
+    expect(s.shown).toEqual({ items: [], listed: 3, count: 12, rated: 9, average: 4.6 });
+    expect(Object.keys(s.words ?? {})).toEqual(["am"]);
+    expect(JSON.stringify(data)).not.toMatch(/Friendly|Abebe/);
+    // Rendered from that data (as the browser hydrates), the section keeps the same frame and button.
+    // (an empty box the browser leaves holding the prerendered list).
+    const html = home(data, "am");
+    expect(html).toContain('<div class="[&amp;&gt;ul&gt;li:nth-child(n+7)]:hidden"></div>');
+    expect(html).not.toContain("No reviews yet");
+    expect(html).toContain("4.6 ከ5");
+    expect(html).toContain("ግምገማ ይጻፉ");
+  });
+
+  it("the page script carries no review words or calendar: they come with the page", () => {
+    const src = readFileSync("src/sections/Reviews.tsx", "utf8");
+    expect(src).not.toMatch(/from "\.\.\/lib\/(posts|review-words|reviews)"|write: "/);
   });
 
   it("is never marked up for search engines: the page's data names the business only", async () => {

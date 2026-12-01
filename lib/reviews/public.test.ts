@@ -152,14 +152,36 @@ describe("POST /reviews: limits", () => {
     const a = await Promise.all([1, 2, 3, 4].map((i) => send({ _ms: 9000 + i, text: "" })));
     expect(a.map((r) => r.status)).toEqual([422, 422, 422, 429]);
     now += 61_000;
-    // Day allowance: each try passes the checks but the first stays pending, so later ones are refused as already pending, yet still counted.
+    // Day allowance: tries while one waits are refused as already pending and spend nothing; once
+    // the owner has read it, the sender's 3 a day still apply.
     deps.limits = { perIpPerMinute: 100 };
     expect((await send()).status).toBe(201);
-    expect((await send()).body.error).toBe("already_pending");
-    expect((await send()).body.error).toBe("already_pending");
+    for (let i = 0; i < 4; i++) expect((await send()).body.error).toBe("already_pending");
+    await store.act("alice", PROJECT, 1, "approve");
+    expect((await send()).status).toBe(201);
+    await store.act("alice", PROJECT, 2, "approve");
+    expect((await send()).status).toBe(201);
+    await store.act("alice", PROJECT, 3, "approve");
     const fourth = await send();
     expect(fourth.status).toBe(429);
     expect(fourth.body.error).toBe("too_many");
+  });
+
+  it("sends the four allowances at once (one round trip on the shared limiter)", async () => {
+    // Each allowance sees how many were started before it answers: all four, when they go together.
+    let started = 0;
+    const seen: number[] = [];
+    deps.limiter = {
+      hit: async (key, limit, ms) => {
+        if (key.startsWith("review:ip:")) return limiter.hit(key, limit, ms);
+        started++;
+        await new Promise((r) => setTimeout(r, 5));
+        seen.push(started);
+        return { allowed: true, remaining: 1, resetAt: 0 };
+      },
+    };
+    expect((await send()).status).toBe(201);
+    expect(seen).toEqual([4, 4, 4, 4]);
   });
 
   it("per site: at most 30 a day from everyone together", async () => {

@@ -88,11 +88,12 @@ export class DbReviewStore implements ReviewStore {
     return { pendingToday: r?.pendingToday === true || r?.pendingToday === "t", waiting: Number(r?.waiting ?? 0) };
   }
 
-  async list(ownerId: string, projectId: string, opts: { statuses?: readonly ReviewStatus[]; limit?: number } = {}) {
+  async list(ownerId: string, projectId: string, opts: { statuses?: readonly ReviewStatus[]; limit?: number; offset?: number } = {}) {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    const offset = Math.min(Math.max(Math.floor(opts.offset ?? 0), 0), 100_000);
     const statuses = opts.statuses?.length ? sql` and status in (${inList(opts.statuses)})` : sql` and status <> 'deleted'`;
     // Waiting ones first, then newest.
-    const rows = rowsOf(await this.db.execute(sql`select ${COLS} from reviews where ${this.owned(ownerId, projectId)}${statuses} order by (status = 'pending') desc, seq desc limit ${limit}`));
+    const rows = rowsOf(await this.db.execute(sql`select ${COLS} from reviews where ${this.owned(ownerId, projectId)}${statuses} order by (status = 'pending') desc, seq desc limit ${limit} offset ${offset}`));
     return rows.map(toReview);
   }
 

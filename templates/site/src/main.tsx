@@ -3,7 +3,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { App, findPage } from "./App";
 import { parsePath, uiText } from "./lib/i18n";
 import { setSoldOut } from "./lib/availability";
-import { bakedLive, countVisit, fetchLive, liveChange, mergeLive } from "./lib/live";
+import { countVisit, fetchLive, liveChange, mergeLive, type LiveInfo } from "./lib/live";
 import { publishMeta } from "./lib/meta";
 import type { Text } from "./lib/types";
 import { styleString, themeVariables } from "./lib/theme";
@@ -20,7 +20,7 @@ const container = document.getElementById("root")!;
  * usually nothing changes; new details re-render, and banner lines that arrived late slide in
  * over the page (no layout shift), and items marked sold out say so. The resting page is the host's job where it can (Cloudflare).
  */
-function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang }) {
+function Live({ site, page, lang, baked }: { site: Site; page: BuiltPage; lang: Lang; baked: LiveInfo }) {
   const [shown, setShown] = useState(site);
   const [late, setLate] = useState<Text[]>([]);
   const [offline, setOffline] = useState(false);
@@ -33,7 +33,6 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
       if (live.offline && !publishMeta.restAtHost) return setOffline(true);
       // Sold-out items: their labels and Add buttons change in place (no re-render of the page).
       setSoldOut(live.soldOut);
-      const baked = bakedLive();
       const change = liveChange(baked, live);
       if (!change) return;
       // A baked banner line the owner has since removed goes (rare; the only change that moves things).
@@ -41,7 +40,7 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
       if (change.business || dropped) setShown(mergeLive(site, { business: change.business ?? site.business, ...(dropped ? { announcement: change.keep } : {}) }));
       setLate(change.late);
     });
-  }, [site, page.track, page.myBooking]);
+  }, [site, page.track, page.myBooking, baked]);
   if (offline) {
     return (
       <main id="main" className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
@@ -65,12 +64,12 @@ function Live({ site, page, lang }: { site: Site; page: BuiltPage; lang: Lang })
   );
 }
 
-function start(site: Site, prerendered: boolean, find: (site: Site, path: string) => BuiltPage | undefined = findPage) {
+function start(site: Site, prerendered: boolean, baked: LiveInfo, find: (site: Site, path: string) => BuiltPage | undefined = findPage) {
   const { lang, path } = parsePath(window.location.pathname, site);
   const page = find(site, path) ?? site.pages[0]!;
   const app = (
     <StrictMode>
-      <Live site={site} page={page} lang={lang} />
+      <Live site={site} page={page} lang={lang} baked={baked} />
     </StrictMode>
   );
   if (prerendered) {
@@ -86,9 +85,10 @@ function start(site: Site, prerendered: boolean, find: (site: Site, path: string
 const data = document.getElementById("site-data")?.textContent;
 if (container.firstElementChild && data) {
   // Published page: its own content is in the page, so the script doesn't carry the whole site.
-  const site = JSON.parse(data) as Site;
+  // With the owner's details as they were at publish (`live`): never in the page script.
+  const { live, ...site } = JSON.parse(data) as Site & { live?: LiveInfo };
   // This page's special sections (their own small scripts) first, so it renders what was prerendered.
-  whenCustomReady(site.pages, () => start(site, true));
+  whenCustomReady(site.pages, () => start(site, true, live ?? {}));
   if (document.readyState === "complete") countVisit();
   else addEventListener("load", countVisit, { once: true });
 } else if (import.meta.env.DEV) {
@@ -97,7 +97,8 @@ if (container.firstElementChild && data) {
   // Cards' own pages are built from the whole site here, as the published build does.
   void Promise.all([import("./site"), import("./lib/details"), import("./lib/items")]).then(([{ site }, { findBuiltPage }, { withItemKeys }]) => {
     const full = withItemKeys(site);
-    whenCustomReady(full.pages, () => start(full, false, findBuiltPage));
+    // The preview's site already has the baked details on it; nothing to compare against.
+    whenCustomReady(full.pages, () => start(full, false, {}, findBuiltPage));
   });
   // Words still to be filled ("[your question]") are marked in the preview, never on a published site.
   void import("./lib/placeholder-marks").then((m) => m.markPlaceholders());

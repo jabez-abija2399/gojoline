@@ -32,11 +32,17 @@ export type OwnerReviewJson = ReturnType<typeof ownerReviewJson>;
 
 export interface OwnerReviewList {
   reviews: OwnerReviewJson[];
+  /** More follow ("Show more" reads the next page). */
+  more: boolean;
 }
 
-export async function ownerReviewList(store: ReviewStore, ownerId: string, projectId: string, view: ReviewView): Promise<OwnerReviewList> {
-  const list = await store.list(ownerId, projectId, { statuses: VIEW_STATUSES[view], limit: 100 });
-  return { reviews: list.map(ownerReviewJson) };
+/** Reviews per page: each one's words and contact are in the page twice (HTML and its data), so few at a time. */
+export const PAGE_SIZE = 25;
+
+export async function ownerReviewList(store: ReviewStore, ownerId: string, projectId: string, view: ReviewView, offset = 0): Promise<OwnerReviewList> {
+  // One more than a page says whether more follow.
+  const list = await store.list(ownerId, projectId, { statuses: VIEW_STATUSES[view], limit: PAGE_SIZE + 1, offset });
+  return { reviews: list.slice(0, PAGE_SIZE).map(ownerReviewJson), more: list.length > PAGE_SIZE };
 }
 
 /** The dashboard's first page (waiting ones first, one read), or null when the site has no review to show. */

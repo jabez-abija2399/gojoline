@@ -1,7 +1,11 @@
 import { addisDate } from "@/templates/site/src/lib/booking-time";
+import { postDates } from "@/templates/site/src/lib/posts";
 import { averageOf, cleanShown, initials, MAX_SHOWN, MIN_RATED } from "@/templates/site/src/lib/reviews";
 import type { ReviewsShown } from "@/templates/site/src/lib/types";
 import type { ReviewStore } from "./types";
+
+/** The day as each language's pages show it (Ethiopian calendar in Amharic), baked so pages need no calendar code. */
+const shownDates = (day: string) => ({ en: postDates(day, "en")[0]!, am: postDates(day, "am")[0]! });
 
 /** The site has a reviews section (only then does a publish read and bake reviews). */
 export const usesReviews = (siteJson: string | undefined) => /"type"\s*:\s*"reviews"/.test(siteJson ?? "");
@@ -16,7 +20,7 @@ export async function bakeReviews(store: Pick<ReviewStore, "approved">, ownerId:
   const a = await store.approved(ownerId, projectId, MAX_SHOWN);
   const items = a.items.flatMap((r) =>
     r.name && r.text
-      ? [{ name: r.initialsOnly ? initials(r.name) : r.name, text: r.text, date: addisDate(r.createdAt.getTime()), ...(r.rating ? { rating: r.rating } : {}), ...(r.lang ? { lang: r.lang } : {}), ...(r.reply ? { reply: r.reply } : {}) }]
+      ? [{ name: r.initialsOnly ? initials(r.name) : r.name, text: r.text, date: addisDate(r.createdAt.getTime()), dates: shownDates(addisDate(r.createdAt.getTime())), ...(r.rating ? { rating: r.rating } : {}), ...(r.lang ? { lang: r.lang } : {}), ...(r.reply ? { reply: r.reply } : {}) }]
       : [],
   );
   const average = a.mean !== null && a.rated >= MIN_RATED ? averageOf([a.mean], 1) : null;

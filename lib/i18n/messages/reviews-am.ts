@@ -27,6 +27,7 @@ export const reviewsAm: typeof reviewsEn = {
   },
   removed: "ግምገማ {number} ከቀጥታ ድረ-ገጽዎ ተወግዷል።",
   removeFailed: "ግምገማ {number} አሁንም በቀጥታ ድረ-ገጽዎ ላይ አለ፤ እንደገና ማተም አልተሳካም። እንደገና ለመሞከር «አሁን ያትሙ»ን ይጫኑ።",
+  showMore: "ተጨማሪ ግምገማዎች አሳይ",
   call: "ይደውሉ",
   email: "ኢሜይል",
   publishHint: "የጸደቁ ግምገማዎች ካተሙ በኋላ በድረ-ገጽዎ ላይ ይታያሉ። በድረ-ገጽዎ ላይ ያለን ግምገማ ሲደብቁ ወይም ሲሰርዙ ወዲያውኑ ይወገዳል።",

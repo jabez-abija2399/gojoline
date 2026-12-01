@@ -2,8 +2,9 @@
  * Values Gojoline sets at publish time through build environment variables.
  * Locked: the agent can't change these.
  */
-// Each value is read by name (never the whole `import.meta.env`), so the build inlines only these:
-// the reviews and business details baked for the prerender (VITE_REVIEWS, VITE_LIVE) stay out of the page script.
+// Each value is read by name (never the whole `import.meta.env`), so the build inlines only these.
+// The reviews and business details baked for the prerender (VITE_REVIEWS, VITE_LIVE) are read only
+// by src/site.ts and src/entry-server.tsx; the browser gets the details from the page's #site-data.
 
 export const publishMeta = {
   url: (import.meta.env.VITE_SITE_URL as string | undefined)?.replace(/\/$/, "") || undefined,

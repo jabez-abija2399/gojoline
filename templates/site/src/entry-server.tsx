@@ -10,6 +10,8 @@ import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
 import { bookingOn } from "./lib/booking";
 import { prepareCustom } from "./lib/custom";
+import { bakedLive } from "./lib/live";
+import { reviewsForPage } from "./lib/reviews";
 import { allowedFor, htmlViolations } from "./lib/custom-guard";
 import { siteHref } from "./lib/context";
 
@@ -133,7 +135,8 @@ export function render(url: string): RenderedPage | null {
     page.path === "/" ? `<script type="application/ld+json">${jsonLd(lang, base)}</script>` : "",
     // The page's own content for the browser to pick up (hydration): the script bundle no
     // longer carries the whole site. Not executed; "<" is escaped so it can't close the tag.
-    `<script type="application/json" id="site-data">${JSON.stringify(pageData(page.path, lang)).replace(/</g, "\\u003c")}</script>`,
+    // With it, the owner's details as they were at publish (`live`), so the page script never carries them.
+    `<script type="application/json" id="site-data">${JSON.stringify({ ...reviewsForPage(pageData(page.path, lang), lang), live: bakedLive() }).replace(/</g, "\\u003c")}</script>`,
     // One font preload per page: Ge'ez for Amharic, the heading font otherwise.
     lang === "am"
       ? `<link rel="preload" href="${withBase("/fonts/noto-sans-ethiopic-core.woff2")}" as="font" type="font/woff2" crossorigin>`

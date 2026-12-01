@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryReviewStore } from "./memory-store";
-import { firstReviewPage, ownerReviewList } from "./owner";
+import { firstReviewPage, ownerReviewList, PAGE_SIZE } from "./owner";
 import { ownerAct } from "./owner-act";
 
 let store: MemoryReviewStore;
@@ -28,6 +28,18 @@ describe("the owner's reviews", () => {
     expect(page?.reviews[1]).toMatchObject({ name: "Abebe Kebede", shownName: "A. K.", contact: "0911223344", actions: ["approve", "hide", "delete"] });
     expect((await ownerReviewList(store, "alice", "p1", "approved")).reviews.map((r) => r.number)).toEqual(["R-2"]);
     expect(await firstReviewPage(store, "bob", "p1")).toBeNull();
+  });
+
+  it("pages of 25 (waiting ones first), with whether more follow", async () => {
+    for (let i = 0; i < 30; i++) await send();
+    await store.act("alice", "p1", 3, "approve");
+    const first = await ownerReviewList(store, "alice", "p1", "all");
+    expect(first.reviews).toHaveLength(PAGE_SIZE);
+    expect(first.more).toBe(true);
+    expect(first.reviews[0]!.number).toBe("R-30");
+    const next = await ownerReviewList(store, "alice", "p1", "all", PAGE_SIZE);
+    expect(next.reviews.map((r) => r.number)).toEqual(["R-5", "R-4", "R-2", "R-1", "R-3"]);
+    expect(next.more).toBe(false);
   });
 
   it("approve runs the content checks on the words that go on the site; refused words stay waiting", async () => {

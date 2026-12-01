@@ -26,6 +26,7 @@ export const reviewsEn = {
   },
   removed: "Review {number} is gone from your live site.",
   removeFailed: "Review {number} is still on your live site: publishing again didn't work. Press Publish now to try again.",
+  showMore: "Show more reviews",
   call: "Call",
   email: "Email",
   publishHint: "Approved reviews show on your site after you publish. Hiding or deleting one that is on your site removes it right away.",

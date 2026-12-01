@@ -80,27 +80,25 @@ export async function submitReview(deps: PublicReviewDeps, input: PublicInput & 
   if (NUMBERS.test(words)) return deny(422, "numbers", allowOrigin);
   if (MARKUP_WORDS.test(words) || keywordCheck([words, b.contact ?? ""].join("\n")).length) return deny(422, "content", allowOrigin);
 
-  // Allowances, counted only for reviews that passed every check above.
+  // Before any allowance is spent: a sender with one waiting today, or a site whose owner has many
+  // unread, is refused without using up what this sender or other customers can send.
   const L = deps.limits ?? {};
   const now = clock(deps);
-  const [day, month] = await Promise.all([
-    deps.limiter.hit(`review:ipday:${site.siteId}:${ip}`, L.perIpPerDay ?? 3, 86_400_000),
-    deps.limiter.hit(`review:ipmonth:${site.siteId}:${ip}`, L.perIpPerMonth ?? 10, 30 * 86_400_000),
-  ]);
-  if (!day.allowed || !month.allowed) return deny(429, "too_many", allowOrigin);
-
-  // Before the site's allowance is spent: a sender with one waiting today, or a site whose owner
-  // has many unread, is refused without using up what other customers can send.
   const senderHash = senderHmac(SENDER_LABEL, input.ip, senderSecretOf(deps.senderSecret));
   const senderDay = addisDate(now);
   const check = await deps.store.senderCheck(site.projectId, senderHash, senderDay, MAX_WAITING + 1);
   if (check.pendingToday) return deny(429, "already_pending", allowOrigin);
   if (check.waiting > MAX_WAITING) return deny(429, "full", allowOrigin);
-  const [siteDay, siteMonth] = await Promise.all([
+
+  // Allowances, counted only for reviews that passed every check above: the four together, so the
+  // shared limiter sends them in one round trip (Upstash pipelines commands sent at once).
+  const hits = await Promise.all([
+    deps.limiter.hit(`review:ipday:${site.siteId}:${ip}`, L.perIpPerDay ?? 3, 86_400_000),
+    deps.limiter.hit(`review:ipmonth:${site.siteId}:${ip}`, L.perIpPerMonth ?? 10, 30 * 86_400_000),
     deps.limiter.hit(`review:site:${site.siteId}`, L.perSitePerDay ?? 30, 86_400_000),
     deps.limiter.hit(`review:sitemonth:${site.siteId}`, L.perSitePerMonth ?? 300, 30 * 86_400_000),
   ]);
-  if (!siteDay.allowed || !siteMonth.allowed) return deny(429, "too_many", allowOrigin);
+  if (hits.some((h) => !h.allowed)) return deny(429, "too_many", allowOrigin);
 
   const r = await deps.store.submit({
     projectId: site.projectId,
