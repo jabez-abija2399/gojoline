@@ -25,7 +25,7 @@ const sampleSource = read("./fixtures/custom-sample.tsx").replaceAll('"../../src
 
 /** A minimal valid component around a body, for the checker cases. */
 const wrap = (body: string, imports = 'import { useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";') =>
-  `${imports}\nexport default function S({ content }: CustomProps<{ title: Text }>) {\n  const { text } = useSite();\n${body}\n}\n`;
+  `${imports}\nimport type { Link } from "../custom-api";\nexport default function S({ content }: CustomProps<{ title: Text; cta: Link }>) {\n  const { text } = useSite();\n${body}\n}\n`;
 
 const messages = (src: string) => checkCustomSource(src).map((p) => p.message);
 const poc = (name: string) => read(`./fixtures/attacks/${name}`);
@@ -42,7 +42,7 @@ describe("custom section checker", () => {
     ["punctuation and numbers between words", "  return <p>{text(content.title)} · 2 / 3 —</p>;"],
     ["language checks in code", '  const { lang } = useSite();\n  return <p className={lang === "am" ? "text-lg" : "text-base"}>{text(content.title)}</p>;'],
     ["SVG drawings", '  return <svg viewBox="0 0 10 10" aria-hidden="true" fill="currentColor"><circle cx="5" cy="5" r="4" /></svg>;'],
-    ["a timer with a function", "  setTimeout(() => undefined, 10);\n  return null;"],
+    ["a timer with a function, in an effect", "  useEffect(() => {\n    const id = setTimeout(() => undefined, 10);\n    return () => clearTimeout(id);\n  }, []);\n  return null;", 'import { useEffect } from "react";\nimport { useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["a number index and at()", "  const xs = [1, 2];\n  return <p>{xs[0]}{at(xs, 1)}</p>;", 'import { at, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["stagger for the reveal", '  return <ol>{[1, 2].map((n, i) => <li key={i} className="reveal" style={stagger(i)}>{n}</li>)}</ol>;', 'import { stagger, useSite } from "../custom-api";\nimport type { CustomProps, Text } from "../custom-api";'],
     ["class names joined with spaces", '  const on = true;\n  return <div className={"card p-4 " + (on ? "bg-primary text-on-primary" : "bg-surface") + ` rounded-site`} />;'],
@@ -146,6 +146,12 @@ describe("custom section checker", () => {
       expect(found.join(" | "), name).toContain(`"${name}" isn't available`);
     }
     for (const name of PURE_GLOBALS) expect(messages(wrap(`  void ${name};\n  return null;`)), name).toEqual([]);
+  });
+
+  it("the final review's attacks share a frame that passes, so each is refused for its own trick", () => {
+    const frame = poc("w-value-of.tsx").replace("  const f = (1).valueOf;\n  void f;\n  return null;", "  return <p>{text(content.t)}</p>;");
+    expect(frame).toContain("return <p>{text(content.t)}</p>");
+    expect(messages(frame)).toEqual([]);
   });
 
   it("the variants' shared frame passes, so each is refused for its own trick", () => {

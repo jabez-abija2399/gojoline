@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { customTypeProblems } from "./custom-types.ts";
 import { ALLOWED_ATTRIBUTES, ALLOWED_TAGS, API_EXPORTS, API_TYPES, CUSTOM_API_MODULE, LETTER_ATTRIBUTES, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS, REACT_TYPES } from "./custom-rules.ts";
 
 export { ALLOWED_TAGS, API_EXPORTS, CUSTOM_API_MODULE, MAX_CUSTOM_CHUNK_GZIP, MAX_CUSTOM_SOURCE_BYTES, REACT_IMPORTS } from "./custom-rules.ts";
@@ -48,7 +49,20 @@ const FORBIDDEN_NAMES = new Set([
   "getOwnPropertyNames", "getOwnPropertySymbols", "defineProperty", "defineProperties", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
   "setAttribute", "setAttributeNS", "setHTMLUnsafe", "dangerouslySetInnerHTML",
   "fromCharCode", "fromCodePoint", "raw", "atob", "btoa", "escape", "unescape", "decodeURI", "decodeURIComponent",
+  // Functions taken as values and run on other values (`(0).toString.call(35, 36)` spells "z").
+  "call", "apply", "bind",
+  // Values from text the code wrote, and formats that turn codes into words.
+  "parse", "DisplayNames", "ListFormat", "RelativeTimeFormat", "Segmenter", "PluralRules", "Collator",
+  // Text and memory that grow without bound.
+  "repeat", "padStart", "padEnd", "assign",
 ]);
+
+/** Methods that turn values into text: called on the spot only, never taken as values. */
+const TEXT_METHODS = new Set(["toString", "valueOf", "toLocaleString", "toLocaleDateString", "toLocaleTimeString", "toJSON", "toFixed", "toPrecision", "toExponential"]);
+/** Array methods whose 2nd argument (Array.from: 3rd) would set `this` for a function taken as a value. */
+const THIS_ARG = new Set(["map", "filter", "forEach", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "flatMap"]);
+/** Longest list Array.from may make. */
+const MAX_LIST = 1000;
 
 /**
  * The only built-in names custom code may read: pure helpers that reach neither the page, the
@@ -99,6 +113,8 @@ export function checkCustomSource(source: string): CustomProblem[] {
 
   /** What the file imported, by local name. */
   const imported = new Set<string>();
+  /** The functions this file declares by name (ownFunctions). */
+  let functionsCache: Map<string, ts.Node> | null = null;
   let defaults = 0;
   for (const statement of file.statements) checkTopLevel(statement);
   if (defaults !== 1) add(null, "Export exactly one component: `export default function Name({ content }: CustomProps<Content>) { ... }`.");
@@ -150,6 +166,8 @@ export function checkCustomSource(source: string): CustomProblem[] {
     ts.forEachChild(node, visit);
   };
   visit(file);
+  ownFunctions();
+  if (problems.length === 0) problems.push(...customTypeProblems(source));
   return problems;
 
   function checkNode(node: ts.Node) {
@@ -206,6 +224,20 @@ export function checkCustomSource(source: string): CustomProblem[] {
       return;
     }
     if (ts.isCallExpression(node)) checkCall(node);
+    if (ts.isTypeOfExpression(node)) {
+      const p = node.parent;
+      const compared = ts.isBinaryExpression(p) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(p.operatorToken.kind);
+      if (!compared) add(node, "typeof only in a comparison (typeof x === \"number\").");
+    }
+    if (ts.isPropertyAccessExpression(node) && TEXT_METHODS.has(node.name.text)) {
+      const call = node.parent;
+      if (!(ts.isCallExpression(call) && call.expression === node)) add(node, `.${node.name.text} must be called on the spot, never taken as a value.`);
+    }
+    // Functions live in the file's own declarations (so calls can be followed), not inside objects.
+    if ((ts.isPropertyAssignment(node) && node.initializer && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) || ts.isMethodDeclaration(node)) {
+      if (!ts.isClassLike(node.parent)) add(node, "Put functions in their own const or function, not in an object.");
+    }
+    if (ts.isSpreadAssignment(node)) add(node, "Object spread ({ ...x }) isn't allowed: write the fields.");
     if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isBindingElement(node)) checkDeclaredNames(node);
     if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
       const key = node.name.getText(file);
@@ -223,11 +255,125 @@ export function checkCustomSource(source: string): CustomProblem[] {
     if (ts.isIdentifier(callee) && ["setTimeout", "setInterval"].includes(callee.text)) {
       const first = node.arguments[0];
       if (!first || !(ts.isArrowFunction(first) || ts.isFunctionExpression(first))) add(node, `${callee.text} needs a function, never a string.`);
+      // Timers only start in an effect (never while the page is rendered, so prerendering ends).
+      if (!insideEffect(node)) add(node, `${callee.text} may only be called inside useEffect(() => { ... }).`);
     }
+    if (ts.isIdentifier(callee)) checkCallee(node, callee);
+    if (ts.isPropertyAccessExpression(callee)) {
+      const method = callee.name.text;
+      if (THIS_ARG.has(method) && node.arguments.length > 1) add(node, `.${method}(...) takes one argument (the function) here.`);
+      if (/^toLocale(Date|Time)?String$/.test(method) && node.arguments.length > 1) add(node, `.${method}(...) takes at most the language, no options.`);
+      if (method === "from" && ts.isIdentifier(callee.expression) && callee.expression.text === "Array") checkArrayFrom(node);
+    }
+    if (ts.isIdentifier(callee) && callee.text === "Array") add(node, `Array(...) isn't allowed: use Array.from({ length: n }, ...) with n a number up to ${MAX_LIST}.`);
     // Numbers to letters (n.toString(36)) would let code spell words and names.
     if (ts.isPropertyAccessExpression(callee) && ["toString", "toLocaleString"].includes(callee.name.text) && node.arguments.length > 0) {
       add(node, `.${callee.name.text}(...) with arguments isn't allowed: use formatPrice or the number itself.`);
     }
+  }
+
+  /** Array.from({ length: N }, fn): N a number written out, at most MAX_LIST; or Array.from(list) of a list. */
+  function checkArrayFrom(node: ts.CallExpression) {
+    if (node.arguments.length > 2) add(node, "Array.from takes at most two arguments here.");
+    const first = node.arguments[0];
+    if (first && ts.isObjectLiteralExpression(first)) {
+      const length = first.properties.find((pr) => pr.name?.getText(file) === "length");
+      const value = length && ts.isPropertyAssignment(length) ? length.initializer : undefined;
+      if (!value || !ts.isNumericLiteral(value) || Number(value.text) > MAX_LIST) add(node, `Array.from({ length: n }): write n as a number up to ${MAX_LIST}.`);
+    }
+  }
+
+  /** Inside the function given to useEffect (directly, or in a function written inside it). */
+  function insideEffect(node: ts.Node): boolean {
+    for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+      if ((ts.isArrowFunction(n) || ts.isFunctionExpression(n)) && ts.isCallExpression(n.parent) && ts.isIdentifier(n.parent.expression) && n.parent.expression.text === "useEffect" && imported.has("useEffect") && n.parent.arguments[0] === n) return true;
+    }
+    return false;
+  }
+
+  /**
+   * A call by name reaches only: an import, a pure built-in, a function this file declares (by
+   * `function` or `const f = () => ...`), or a function a hook returned (`const { text } = useSite()`,
+   * `const [x, setX] = useState(...)`). Functions declared here may not call each other in a circle
+   * (no recursion: a build must always end).
+   */
+  function checkCallee(node: ts.CallExpression, callee: ts.Identifier) {
+    const name = callee.text;
+    if (imported.has(name) || PURE_GLOBALS.has(name)) return;
+    const decl = ownFunctions().get(name);
+    if (decl) return;
+    if (fromHook(callee)) return;
+    add(node, `${name}(...): call only your own functions (function or const ... = () => ...), the imports and built-ins.`);
+  }
+
+  /** Whether the name is a binding taken from a hook's or an imported function's result. */
+  function fromHook(id: ts.Identifier): boolean {
+    let found = false;
+    const visitDecl = (n: ts.Node): void => {
+      if (ts.isVariableDeclaration(n) && !ts.isIdentifier(n.name) && n.initializer && ts.isCallExpression(n.initializer) && ts.isIdentifier(n.initializer.expression) && imported.has(n.initializer.expression.text)) {
+        const names: string[] = [];
+        const collect = (b: ts.BindingName) => {
+          if (ts.isIdentifier(b)) names.push(b.text);
+          else for (const e of b.elements) if (!ts.isOmittedExpression(e)) collect(e.name);
+        };
+        collect(n.name);
+        if (names.includes(id.text)) found = true;
+      }
+      ts.forEachChild(n, visitDecl);
+    };
+    visitDecl(file);
+    return found;
+  }
+
+  /** The functions this file declares by name, checked once for calls in a circle. */
+  function ownFunctions(): Map<string, ts.Node> {
+    if (functionsCache) return functionsCache;
+    const fns = new Map<string, ts.Node>();
+    const dupes = new Set<string>();
+    const collect = (n: ts.Node): void => {
+      let name: string | undefined;
+      let body: ts.Node | undefined;
+      if (ts.isFunctionDeclaration(n) && n.name) [name, body] = [n.name.text, n];
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) [name, body] = [n.name.text, n.initializer];
+      if (name && body) {
+        if (fns.has(name)) dupes.add(name);
+        fns.set(name, body);
+      }
+      ts.forEachChild(n, collect);
+    };
+    collect(file);
+    for (const d of dupes) fns.delete(d);
+    functionsCache = fns;
+    // Calls between own functions, then any circle.
+    const calls = new Map<string, Set<string>>();
+    for (const [name, body] of fns) {
+      const out = new Set<string>();
+      const walk = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && fns.has(n.expression.text)) out.add(n.expression.text);
+        // A function named as a value (passed on, stored) could be called from anywhere: count it as a call.
+        if (ts.isIdentifier(n) && fns.has(n.text) && n !== (ts.isFunctionDeclaration(body) ? body.name : undefined) && !(ts.isCallExpression(n.parent) && n.parent.expression === n)) out.add(n.text);
+        ts.forEachChild(n, walk);
+      };
+      ts.forEachChild(body, walk);
+      calls.set(name, out);
+    }
+    const state = new Map<string, 1 | 2>();
+    const cyclic = (name: string): boolean => {
+      if (state.get(name) === 2) return false;
+      if (state.get(name) === 1) return true;
+      state.set(name, 1);
+      for (const next of calls.get(name) ?? []) if (cyclic(next)) return true;
+      state.set(name, 2);
+      return false;
+    };
+    for (const name of fns.keys()) {
+      state.clear();
+      if (cyclic(name)) {
+        add(fns.get(name)!, `${name} calls itself (directly or through other functions): recursion isn't allowed.`);
+        break;
+      }
+    }
+    return fns;
   }
 
   /** A name the code declares may not hide an imported one, nor be a forbidden name. */
