@@ -15,5 +15,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/projects/[id
   if (!q.success) return json(400, { error: "invalid" });
   const store = services().orders;
   const [orders, waiting] = await Promise.all([store.list(r.user.id, id, { statuses: FILTER_STATUSES[q.data.status], limit: 100 }), store.waiting(r.user.id, id)]);
-  return json(200, { orders: orders.map(ownerOrderJson), waiting });
+  // Whether the site has any order at all (the dashboard shows Orders only then).
+  const any = orders.length > 0 || (await store.list(r.user.id, id, { limit: 1 })).length > 0;
+  return json(200, { orders: orders.map(ownerOrderJson), waiting, any });
 }

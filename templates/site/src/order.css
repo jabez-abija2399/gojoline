@@ -263,6 +263,112 @@
     font-weight: 400;
     font-size: 1rem;
   }
+  .order-field [aria-invalid="true"] {
+    border-color: var(--site-text);
+    border-width: 2px;
+  }
+  /* A field's or a line's problem: words first, never colour alone. */
+  .order-error {
+    font-weight: 600;
+    font-size: 0.875rem;
+  }
+  .order-error::before {
+    content: "⚠ ";
+  }
+  .order-done {
+    display: grid;
+    gap: 0.75rem;
+    border: 1px solid var(--site-line);
+    border-radius: calc(var(--site-radius) + 0.25rem);
+    background: var(--site-surface);
+    padding: 1rem;
+  }
+  .order-number {
+    font-family: var(--site-font-heading);
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+
+  /* The order tracking page: its box keeps a phone screen's room while the status loads, so nothing below moves. */
+  .order-track {
+    display: grid;
+    align-content: start;
+    gap: 1.25rem;
+    width: min(100% - 2rem, 40rem);
+    min-height: 85svh;
+    margin-inline: auto;
+    padding-block: 2rem 3rem;
+  }
+  .order-track-skeleton {
+    height: 24rem;
+    border-radius: calc(var(--site-radius) + 0.25rem);
+    background: var(--site-primary-soft);
+  }
+  .order-steps {
+    display: grid;
+    gap: 0.25rem;
+    counter-reset: step;
+  }
+  .order-steps li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.25rem;
+    color: var(--site-muted);
+  }
+  .order-steps li::before {
+    counter-increment: step;
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+  .order-steps li[data-done] {
+    color: var(--site-text);
+  }
+  .order-steps li[data-done]::before {
+    content: "✓";
+    border-color: var(--site-primary);
+    background: var(--site-primary);
+    color: var(--site-on-primary);
+  }
+  .order-steps li[aria-current="step"] {
+    color: var(--site-text);
+    font-weight: 700;
+  }
+  .order-steps li[aria-current="step"]::before {
+    border-width: 3px;
+    border-color: var(--site-primary);
+  }
+  .order-next {
+    display: grid;
+    gap: 0.75rem;
+    border-radius: calc(var(--site-radius) + 0.25rem);
+    background: var(--site-primary-soft);
+    padding: 1rem;
+  }
+  .order-accounts {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .order-accounts li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    border: 1px solid var(--site-line);
+    border-radius: var(--site-radius);
+    background: var(--site-surface);
+    padding: 0.6rem 0.8rem;
+  }
 }
 
 /* Room under the footer while the basket pill shows (unlayered, so it wins over the call-bar padding). */

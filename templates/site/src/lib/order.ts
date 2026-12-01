@@ -1,5 +1,5 @@
 import { formatPrice } from "./i18n";
-import type { Lang, Price, Site } from "./types";
+import type { Lang, Page, Price, Site } from "./types";
 
 /** One line in a visitor's basket. `key` is stable for the same item on the same site. */
 export interface OrderLine {
@@ -97,6 +97,12 @@ const digits = (v: string) => v.replace(/[^\d]/g, "");
  */
 export function orderingOn(site: Site): boolean {
   return Boolean(site.ordering?.enabled && (site.business.telegram || (site.business.whatsapp && digits(site.business.whatsapp).length >= 9)));
+}
+
+/** The order tracking page every ordering site gets (prerendered shell; the status loads in the browser). */
+export function trackPage(site: Site): (Page & { track: true }) | null {
+  if (!orderingOn(site) || site.pages.some((p) => p.path === TRACK_PATH)) return null;
+  return { path: TRACK_PATH, title: { en: "Your order", am: "ትዕዛዝዎ" }, sections: [], track: true };
 }
 
 /**

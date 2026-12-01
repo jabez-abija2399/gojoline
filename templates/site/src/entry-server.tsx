@@ -18,6 +18,8 @@ export interface RenderedPage {
   html: string;
   head: string;
   htmlAttrs: { lang: string; style: string };
+  /** Not for search engines or the sitemap (the order tracking page). */
+  noindex?: boolean;
 }
 
 function escapeHtml(s: string): string {
@@ -49,6 +51,7 @@ export function render(url: string): RenderedPage | null {
     .join("");
   const head = [
     `<title>${escapeHtml(title)}</title>`,
+    page.track ? `<meta name="robots" content="noindex">` : "",
     description ? `<meta name="description" content="${escapeHtml(description)}">` : "",
     `<meta property="og:title" content="${escapeHtml(title)}">`,
     description ? `<meta property="og:description" content="${escapeHtml(description)}">` : "",
@@ -84,6 +87,7 @@ export function render(url: string): RenderedPage | null {
     html,
     head,
     htmlAttrs: { lang, style: styleString(themeVariables(site.theme, lang)) },
+    ...(page.track ? { noindex: true } : {}),
   };
 }
 

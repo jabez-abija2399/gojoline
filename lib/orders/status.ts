@@ -43,8 +43,9 @@ export function nextStatus(status: OrderStatus, action: OrderAction, actor: Orde
   return { ok: true, to: t.to };
 }
 
+export type OwnerAction = "confirm" | "ready" | "deliver" | "cancel";
 /** The owner's buttons for an order in this status (in the order they are shown). */
-export function ownerActions(status: OrderStatus): OrderAction[] {
+export function ownerActions(status: OrderStatus): OwnerAction[] {
   return (["confirm", "ready", "deliver", "cancel"] as const).filter((a) => TRANSITIONS[a].from.includes(status));
 }
 

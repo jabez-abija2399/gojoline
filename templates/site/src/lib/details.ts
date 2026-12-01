@@ -1,3 +1,4 @@
+import { TRACK_PATH, trackPage } from "./order";
 import type { CardItem, Lang, Page, Site, Text } from "./types";
 
 /** Where a card's own page sits and what surrounds it: built from site.json, never written by hand. */
@@ -14,8 +15,8 @@ export interface DetailContext {
 
 type Neighbour = { path: string; title: Text; subtitle?: Text; image?: CardItem["image"] };
 
-/** A page as the site renders it: the owner's pages, plus one per card with a detail. */
-export type BuiltPage = Page & { detail?: DetailContext };
+/** A page as the site renders it: the owner's pages, one per card with a detail, and the order page of an ordering site. */
+export type BuiltPage = Page & { detail?: DetailContext; track?: true };
 
 /** The address of a card's page: the card's page, then its slug ("/work/addis-rebrand"; "/garden-suite" from home). */
 export function detailPath(pagePath: string, slug: string): string {
@@ -64,9 +65,10 @@ function buildDetailPages(site: Site): BuiltPage[] {
   return out;
 }
 
-/** The owner's pages and the cards' pages. */
+/** The owner's pages, the cards' pages and the order tracking page. */
 export function allPages(site: Site): BuiltPage[] {
-  return [...site.pages, ...detailPages(site)];
+  const track = trackPage(site);
+  return [...site.pages, ...detailPages(site), ...(track ? [track] : [])];
 }
 
 /**
@@ -74,7 +76,7 @@ export function allPages(site: Site): BuiltPage[] {
  * site data already carries the one card page being shown (entry-server's pageData).
  */
 export function findBuiltPage(site: Site, path: string): BuiltPage | undefined {
-  return site.pages.find((p) => p.path === path) ?? detailPages(site).find((p) => p.path === path);
+  return site.pages.find((p) => p.path === path) ?? detailPages(site).find((p) => p.path === path) ?? (path === TRACK_PATH ? (trackPage(site) ?? undefined) : undefined);
 }
 
 /** "See details" on a card that has a page (the page's own words live in Detail.tsx). */

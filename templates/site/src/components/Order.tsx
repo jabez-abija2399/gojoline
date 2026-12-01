@@ -19,6 +19,24 @@ export const ORDER_FORM_ID = "web-order";
 
 const OrderSheet = lazy(() => import("./OrderSheet"));
 const loadSheet = () => import("./OrderSheet");
+const OrderTrack = lazy(() => import("./OrderTrack"));
+
+/**
+ * The order tracking page ("/track-order"): a prerendered shell (heading, a box that keeps its
+ * room) and, once the page is in the browser, the status from the Data API in its own small chunk.
+ */
+export function OrderTrackPage() {
+  const { page, text } = useSite();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const shell = (
+    <>
+      <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>
+      <div aria-hidden="true" className="order-track-skeleton" />
+    </>
+  );
+  return <section className="order-track">{mounted ? <Suspense fallback={shell}><OrderTrack /></Suspense> : shell}</section>;
+}
 
 export interface OrderStore {
   get: () => OrderLine[];
