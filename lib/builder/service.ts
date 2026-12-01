@@ -154,6 +154,8 @@ export async function sendOwnerMessage(
   },
 ): Promise<void> {
   const { store } = deps;
+  // The route has 300 s; a special section must be done (or fall back) well before (lib/custom-section/tool.ts).
+  const requestStarted = Date.now();
   const project = await store.getProject(input.ownerId, input.projectId);
   if (!project) return input.onEvent({ type: "error", code: "not_found" });
   // Before any lock, AI or charge: a paused builder costs the owner nothing.
@@ -224,7 +226,7 @@ export async function sendOwnerMessage(
     const siteJson = latest?.files["src/site.json"] ?? null;
     // The custom-section tool (pilot) for owners it is on for; it logs every try with its cost.
     const pilot = deps.customSections && (await deps.customSections.enabled(input.ownerId).catch(() => false)) ? deps.customSections : null;
-    const extraTools = pilot ? [customSectionTool({ llm: deps.llm, model: deps.model, usage: deps.usage, log: pilot.log, context: { userId: input.ownerId, projectId: project.id } })] : undefined;
+    const extraTools = pilot ? [customSectionTool({ llm: deps.llm, model: deps.model, usage: deps.usage, log: pilot.log, context: { userId: input.ownerId, projectId: project.id }, startedAt: requestStarted })] : undefined;
 
     const result = await runAgent({
       llm: deps.llm,

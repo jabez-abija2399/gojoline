@@ -16,7 +16,14 @@ import { customSystemPrompt, SUBMIT_TOOL, submitTool } from "./prompt";
 
 /** Tries per custom section: the first plus at most two fixes (CLAUDE.md: auto-fix retries capped at 3). */
 export const MAX_CUSTOM_ATTEMPTS = 3;
-const MAX_OUTPUT_TOKENS = 16_000;
+/** Thinking included; the eval's largest answer was 3,700 tokens. */
+const MAX_OUTPUT_TOKENS = 6_000;
+/** One model call: a stuck call is cut and retried once, never left to eat the request's 300 s. */
+const CALL_TIMEOUT_MS = 60_000;
+/** A check build: shorter than a normal one, so tries and the fallback fit the deadline. */
+export const CHECK_BUILD_TIMEOUT_MS = 120_000;
+/** A new try starts only with this much time left before the deadline (a try takes 25–65 s). */
+export const TRY_NEEDS_MS = 70_000;
 const SITE = "src/site.json";
 
 export interface CustomWriteDeps {
@@ -36,6 +43,10 @@ export interface CustomWriteInput {
   /** Stop starting new tries once this much has been spent (the request's budget), nano-USD. */
   maxCostNanoUsd?: number;
   signal?: AbortSignal;
+  /** When the owner's request must be done by (epoch ms): no try starts without TRY_NEEDS_MS left; the fallback comes instead. */
+  deadline?: number;
+  /** For tests. */
+  now?: () => number;
 }
 
 export interface CustomWriteResult {
@@ -161,6 +172,7 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
 
   while (attempts < MAX_CUSTOM_ATTEMPTS && !input.signal?.aborted) {
     if (attempts > 0 && input.maxCostNanoUsd !== undefined && cost >= input.maxCostNanoUsd) break;
+    if (input.deadline !== undefined && (input.now ?? Date.now)() > input.deadline - TRY_NEEDS_MS) break;
     await record(pending, null);
     pending = null;
     attempts += 1;
@@ -172,6 +184,8 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
       maxTokens: MAX_OUTPUT_TOKENS,
       effort: "medium",
       signal: input.signal,
+      timeoutMs: CALL_TIMEOUT_MS,
+      maxRetries: 1,
       purpose: "custom_section",
     });
     cost += response.costNanoUsd;
@@ -225,7 +239,7 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
     const placed = placeSection(siteJson, fallback, { id: input.id, page: input.page, position: input.position });
     if (placed.ok) {
       await ws.writeFile(SITE, placed.json);
-      const build = await ws.runBuild();
+      const build = await ws.runBuild({ timeoutMs: CHECK_BUILD_TIMEOUT_MS });
       if (build.ok) {
         await record(pending, "fallback");
         return {
@@ -285,7 +299,7 @@ export async function writeCustomSection(deps: CustomWriteDeps, ws: Workspace, i
     if (!placed.ok) return { stage: "content", problems: [placed.reason], sub, fallback: fb };
     await ws.writeFile(path, sub.code);
     await ws.writeFile(SITE, placed.json);
-    const build = await ws.runBuild();
+    const build = await ws.runBuild({ timeoutMs: CHECK_BUILD_TIMEOUT_MS });
     if (!build.ok) return { stage: "build", problems: [clip(build.output, 6000)], sub, fallback: fb, build };
     return { stage: "passed", problems: [], sub, fallback: fb, section, build };
   }

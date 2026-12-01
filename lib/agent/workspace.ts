@@ -15,8 +15,11 @@ export interface Workspace {
   writeFile(path: string, content: string): Promise<void>;
   deleteFile(path: string): Promise<void>;
   listFiles(): Promise<string[]>;
-  /** Type check + validation + production build. */
-  runBuild(): Promise<BuildResult>;
+  /**
+   * Type check + validation + production build, stopped after `timeoutMs` (default BUILD_TIMEOUT_MS):
+   * a build runs code written for the site, which must never hang a request.
+   */
+  runBuild(opts?: { timeoutMs?: number }): Promise<BuildResult>;
 }
 
 /**
@@ -33,6 +36,8 @@ const LOCKED: RegExp[] = [];
 export const CUSTOM_CODE = /^src\/custom\/[a-z][a-z0-9-]{1,40}\.tsx$/;
 
 export const MAX_FILE_BYTES = 200_000;
+/** Longest a sandbox build may run (Docker and Vercel alike). */
+export const BUILD_TIMEOUT_MS = 300_000;
 
 export type PathCheck = { ok: true; path: string } | { ok: false; reason: string };
 
@@ -88,7 +93,8 @@ export class MemoryWorkspace implements Workspace {
   async listFiles() {
     return [...this.files.keys()].sort();
   }
-  async runBuild() {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the memory build has no time to limit
+  async runBuild(_opts?: { timeoutMs?: number }) {
     this.builds += 1;
     return { ...this.build(this.files), durationMs: 1 };
   }

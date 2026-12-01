@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ExtraTool, ToolOutcome } from "@/lib/agent/tools";
 import { CUSTOM_ID } from "@/templates/site/src/sections/registry";
-import { writeCustomSection, type CustomWriteDeps } from "./write";
+import { TRY_NEEDS_MS, writeCustomSection, type CustomWriteDeps } from "./write";
 
 export const CUSTOM_TOOL = "write_custom_section";
 
@@ -36,7 +36,12 @@ export const customToolDefinition = {
 };
 
 /** The tool for the builder agent, writing through `deps` (gate it per owner before offering it). */
-export function customSectionTool(deps: CustomWriteDeps): ExtraTool {
+/** The owner's request has 300 s in all: special sections must be done (or fall back) by this much after it started. */
+export const DEADLINE_AFTER_START_MS = 240_000;
+
+export function customSectionTool(deps: CustomWriteDeps & { startedAt?: number; now?: () => number }): ExtraTool {
+  const now = deps.now ?? Date.now;
+  const deadline = (deps.startedAt ?? now()) + DEADLINE_AFTER_START_MS;
   return {
     definition: customToolDefinition,
     async run(raw, ws, opts): Promise<ToolOutcome> {
@@ -45,7 +50,10 @@ export function customSectionTool(deps: CustomWriteDeps): ExtraTool {
       if (opts.budgetLeftNanoUsd < MIN_BUDGET_NANO_USD) {
         return { content: "Not enough of this request's budget is left for a custom section. Use the closest standard section, and tell the owner they can ask for the special section in a new message.", isError: true };
       }
-      const result = await writeCustomSection(deps, ws, { ...parsed.data, maxCostNanoUsd: opts.budgetLeftNanoUsd - MIN_BUDGET_NANO_USD / 2, signal: opts.signal });
+      if (now() > deadline - TRY_NEEDS_MS) {
+        return { content: "Not enough time is left in this request for a special section. Use the closest standard section, and tell the owner they can ask for the special section in a new message.", isError: true };
+      }
+      const result = await writeCustomSection(deps, ws, { ...parsed.data, maxCostNanoUsd: opts.budgetLeftNanoUsd - MIN_BUDGET_NANO_USD / 2, signal: opts.signal, deadline, now });
       return {
         content: result.message,
         isError: result.outcome !== "passed",

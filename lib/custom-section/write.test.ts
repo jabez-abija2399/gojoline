@@ -145,6 +145,21 @@ describe("writeCustomSection", () => {
     expect(r.outcome).toBe("refused");
   });
 
+  it("starts no further try near the deadline, goes to the fallback, and bounds each call and build", async () => {
+    let t = 0;
+    const ws = workspace();
+    const builds: (number | undefined)[] = [];
+    const run = ws.runBuild.bind(ws);
+    ws.runBuild = async (opts) => (builds.push(opts?.timeoutMs), run(opts));
+    const d = deps(new ScriptedLLMProvider([() => ((t += 50_000), submit({ code: broken }))]));
+    const r = await writeCustomSection(d, ws, { ...request, deadline: 100_000, now: () => t });
+    // One try (50 s in, 50 s left < 70 s): no second one, the fallback instead.
+    expect(r.attempts).toBe(1);
+    expect(r.outcome).toBe("fallback");
+    expect(d.llm.requests[0]).toMatchObject({ maxTokens: 6_000, timeoutMs: 60_000, maxRetries: 1 });
+    expect(builds.every((b) => b === 120_000)).toBe(true);
+  });
+
   it("asks again when the model answers without the tool", async () => {
     const d = deps(new ScriptedLLMProvider([{ content: [textBlock("I think...")] }, submit({})]));
     const r = await writeCustomSection(d, workspace(), request);

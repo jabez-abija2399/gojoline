@@ -42,6 +42,15 @@ describe("write_custom_section tool", () => {
     expect(out.content).toContain("budget");
   });
 
+  it("refuses to start when the request hasn't 70 s left before its 240 s deadline", async () => {
+    const llm = new ScriptedLLMProvider([]);
+    const tool = customSectionTool({ llm, model: "claude-opus-5-5", usage: new MemoryUsageLogger(), log: new MemoryCustomSectionLog(), context: { userId: "u1", projectId: "p1" }, startedAt: 0, now: () => 171_000 });
+    const out = await tool.run(call, workspace(), { budgetLeftNanoUsd: Infinity });
+    expect(out).toMatchObject({ isError: true });
+    expect(out.content).toContain("Not enough time");
+    expect(llm.requests).toHaveLength(0);
+  });
+
   it("reports its cost, the files it changed and the build", async () => {
     const s = setup([submit({})]);
     const out = await s.tool.run(call, workspace(), { budgetLeftNanoUsd: Infinity });
