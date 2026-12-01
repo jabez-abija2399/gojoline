@@ -20,7 +20,8 @@ type SectionOf<T extends SectionType> = Extract<Section, { type: T }>;
 export type Words = { en: string; am: string };
 
 /** Where a block sits in the builder's "Add a section" gallery. */
-export type Category = "top" | "story" | "info" | "trust" | "showcase" | "sell" | "contact";
+export type BlockCategory = "info" | "trust" | "showcase" | "sell" | "contact";
+export type Category = "top" | "story" | BlockCategory;
 
 /** What a starter knows about the site it goes into. */
 export interface StarterContext {
@@ -42,7 +43,7 @@ export interface Block<S extends Section = Section> {
   id: string;
   name: Words;
   purpose: Words;
-  category: Exclude<Category, "top">;
+  category: BlockCategory;
   starter: (ctx: StarterContext) => S;
 }
 

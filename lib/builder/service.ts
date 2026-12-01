@@ -1,5 +1,6 @@
 import "server-only";
 import { applyLook, type LookId } from "@/lib/template/looks";
+import { addBlock } from "@/lib/template/blocks";
 import { reportError } from "@/lib/observability/report";
 import { randomUUID } from "node:crypto";
 import { keywordCheck } from "@/lib/safety/keywords";
@@ -381,6 +382,33 @@ export async function applySiteLook(deps: BuilderDeps, input: { ownerId: string;
     const project = await deps.store.getProject(input.ownerId, input.projectId);
     if (project) refreshCardSoon(deps, input.ownerId, project);
     return { ok: true as const, version, ownColours: next.ownColours };
+  } finally {
+    await deps.lock.release(`project:${input.projectId}`, token);
+  }
+}
+
+/**
+ * A section added from the "Add a section" gallery: starter content in the site's languages, no AI
+ * and no changes used, saved as a new version (Undo brings the old one back). Same lock and build
+ * check as a look.
+ */
+export async function addSiteBlock(deps: BuilderDeps, input: { ownerId: string; projectId: string; block: string; page: string; position?: number; today?: string }) {
+  const token = await deps.lock.acquire(`project:${input.projectId}`, LOCK_TTL_MS);
+  if (!token) return { ok: false as const, error: "busy" as const };
+  try {
+    const latest = await deps.store.latestVersion(input.ownerId, input.projectId);
+    if (!latest) return { ok: false as const, error: "no_version" as const };
+    const today = input.today ?? new Date().toISOString().slice(0, 10);
+    const next = addBlock(latest.files["src/site.json"] ?? "", { block: input.block, page: input.page, position: input.position, today });
+    if (!next.ok) return { ok: false as const, error: next.error };
+    const files = { ...latest.files, "src/site.json": next.siteJson };
+    const sandbox = await deps.sandboxes.open(input.projectId, files);
+    const build = await sandbox.runBuild();
+    if (!build.ok) return { ok: false as const, error: "build_failed" as const };
+    const version = await deps.store.addVersion(input.ownerId, { projectId: input.projectId, summary: `block:${input.block}`, files: await sandbox.snapshotFiles() });
+    const project = await deps.store.getProject(input.ownerId, input.projectId);
+    if (project) refreshCardSoon(deps, input.ownerId, project);
+    return { ok: true as const, version, position: next.position };
   } finally {
     await deps.lock.release(`project:${input.projectId}`, token);
   }
