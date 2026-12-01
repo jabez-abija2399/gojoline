@@ -16,7 +16,8 @@ export function sourceFiles(dir = srcDir): string[] {
 /** What a site without ordering gets for src/components/Order.tsx: nothing to load or run. */
 const ORDER_STUB = `export const ORDER_FORM_ID = "web-order";
 export function OrderProvider({ children }) { return children; }
-export function AddToOrder() { return null; }`;
+export function AddToOrder() { return null; }
+export function OrderTrackPage() { return null; }`;
 
 /**
  * The drawings in src/components/Art.tsx a site doesn't name (`"art": "coffee"`) are left out of its

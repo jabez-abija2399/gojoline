@@ -1,4 +1,4 @@
-import { bigint, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -288,6 +288,93 @@ export const soldOutItems = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.itemKey] })],
+);
+
+/**
+ * Orders from a published site's basket (lib/orders). No owner column: owner access goes through
+ * `projects.owner_id`. `seq` is the site's own running number ("A-0042"), taken from
+ * `order_counters` in the same statement that inserts the order. The tracking link's secret is
+ * stored only as a SHA-256 hash. Name, phone, address, note and transaction reference are cleared
+ * 180 days after the order (`anonymised_at`); lines and totals stay for the owner's books.
+ */
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    status: text("status", { enum: ["placed", "payment_claimed", "confirmed", "paid", "ready", "delivered", "cancelled"] }).notNull().default("placed"),
+    /** [{ key, name: { en?, am? }, unitMinor, qty }]: names and prices from the published catalogue when ordered. */
+    lines: jsonb("lines").$type<{ key: string; name: { en?: string; am?: string }; unitMinor: number; qty: number }[]>().notNull(),
+    currency: text("currency").notNull(),
+    totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+    lang: text("lang"),
+    method: text("method", { enum: ["pickup", "delivery"] }).notNull(),
+    customerName: text("customer_name"),
+    customerPhone: text("customer_phone"),
+    address: text("address"),
+    note: text("note"),
+    txRef: text("tx_ref"),
+    /** The same ID as compared: capitals, letters and digits only ("ft-24123 abc12" → "FT24123ABC12"). */
+    txRefNorm: text("tx_ref_norm"),
+    /** How many transaction IDs the customer has sent (at most 3; counted under the row lock). */
+    claims: integer("claims").notNull().default(0),
+    txMethod: text("tx_method", { enum: ["telebirr", "cbe", "other"] }),
+    createdAt: createdAt(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    /** Reserved for a payment provider's verified webhook (Chapa, postponed); never set by a customer. */
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    anonymisedAt: timestamp("anonymised_at", { withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("orders_project_seq_uq").on(t.projectId, t.seq),
+    // The dashboard's lists: open orders newest first, and one status (delivered, cancelled).
+    index("orders_open_idx").on(t.projectId, t.seq.desc()).where(sql`${t.status} in ('placed', 'payment_claimed', 'confirmed', 'paid', 'ready')`),
+    index("orders_project_status_idx").on(t.projectId, t.status, t.seq.desc()),
+    index("orders_retention_idx").on(t.createdAt).where(sql`${t.anonymisedAt} is null`),
+    // One transfer claimed on two orders is flagged to the owner (lib/orders).
+    index("orders_project_tx_ref_idx").on(t.projectId, t.txRefNorm).where(sql`${t.txRefNorm} is not null`),
+    // "A-0001" … "Z-9999" (lib/orders/number.ts MAX_SEQ): a site can't run past the last number.
+    check("orders_seq_range", sql`${t.seq} between 1 and 239976`),
+  ],
+);
+
+/** Each site's last order number (one row per site; bumped in the statement that inserts the order). */
+export const orderCounters = pgTable("order_counters", {
+  projectId: uuid("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  last: integer("last").notNull(),
+  /** Orders refused by the site's limits on `blocked_on` (an Addis day), shown to the owner as a signal. */
+  blockedOn: date("blocked_on"),
+  blocked: integer("blocked").notNull().default(0),
+});
+
+/** What happened to an order and who did it (audit trail; personal data only in a claim's `ref`). */
+export const orderEvents = pgTable(
+  "order_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    actor: text("actor", { enum: ["customer", "owner", "provider"] }).notNull(),
+    kind: text("kind").notNull(),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status").notNull(),
+    /** A claim's transaction ID (so the owner sees changes); cleared with the order's personal fields. */
+    ref: text("ref"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_events_order_idx").on(t.orderId, t.createdAt)],
 );
 
 /** Visits per site per Addis Ababa day, rolled up from Redis (no IPs, no visitor ids). */

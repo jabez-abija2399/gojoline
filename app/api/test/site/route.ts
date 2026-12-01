@@ -16,5 +16,7 @@ export async function GET(request: Request) {
   if (!user || !id.success || !svc.publish) return new NextResponse(null, { status: 404 });
   const site = await svc.publish.sites.getByProject(user.id, id.data);
   if (!site?.url || !site.siteKey) return new NextResponse(null, { status: 404 });
-  return NextResponse.json({ siteKey: site.siteKey, origin: new URL(site.url).origin });
+  // The live version's content, so a test can build the published site itself (orders e2e).
+  const siteJson = site.publishedVersion && svc.builder ? await svc.builder.store.versionFile(user.id, id.data, site.publishedVersion, "src/site.json") : null;
+  return NextResponse.json({ siteKey: site.siteKey, origin: new URL(site.url).origin, siteJson });
 }

@@ -55,7 +55,7 @@ export function ipBucket(ip: string): string {
   return `${parts.slice(0, 4).join(":")}::/64`;
 }
 
-function sameKey(a: string, b: string) {
+export function sameKey(a: string, b: string) {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);

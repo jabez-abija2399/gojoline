@@ -7,7 +7,7 @@ export function cors(origin: string | null, methods: string): Record<string, str
     ? {
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Methods": `${methods}, OPTIONS`,
-        "Access-Control-Allow-Headers": "Content-Type, X-Site-Key",
+        "Access-Control-Allow-Headers": "Content-Type, X-Site-Key, X-Order-Token",
         "Access-Control-Max-Age": "86400",
         Vary: "Origin",
       }

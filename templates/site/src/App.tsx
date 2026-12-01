@@ -1,6 +1,6 @@
 import { useEffect, type ComponentType } from "react";
 import { Announcement } from "./components/Announcement";
-import { OrderProvider } from "./components/Order";
+import { OrderProvider, OrderTrackPage } from "./components/Order";
 import { startPointer } from "./components/pointer";
 import { HeadingLevel } from "./components/SectionTitle";
 import { SiteProvider } from "./lib/context";
@@ -43,6 +43,7 @@ export function App({ site, page, lang }: { site: Site; page: BuiltPage; lang: L
         <Header overlay={overlay && !site.announcement?.length} framed={top?.type === "hero" && top.variant === "immersive" && Boolean(top.frame)} />
         <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
           {page.detail && <Detail ctx={page.detail} />}
+          {page.track && <OrderTrackPage />}
           {page.sections.map((section, i) =>
             i === 0 && !firstIsHero ? (
               <HeadingLevel.Provider key={i} value={1}>

@@ -84,3 +84,22 @@ export function catalogItems(site: Site): CatalogItem[] {
   }
   return [...out.values()];
 }
+
+/**
+ * Keys whose item shows two different prices on the site (a favourites card at one price, the menu
+ * at another). An order is charged the menu's price, so a site that takes orders must not show two.
+ */
+export function priceConflicts(site: Site): { key: string; prices: Price[] }[] {
+  const seen = new Map<string, Price[]>();
+  const add = (key: string | undefined, price: Price | undefined) => {
+    if (!key || !price) return;
+    const list = seen.get(key) ?? [];
+    if (!list.some((p) => p.amountMinor === price.amountMinor && p.currency === price.currency)) list.push(price);
+    seen.set(key, list);
+  };
+  for (const s of withItemKeys(site).pages.flatMap((p) => p.sections)) {
+    if (s.type === "menu") for (const c of s.categories) for (const it of c.items) add(it.key, it.price);
+    if (s.type === "cards" && sellsItems(s)) for (const it of s.items) add(it.key, it.price);
+  }
+  return [...seen].filter(([, prices]) => prices.length > 1).map(([key, prices]) => ({ key, prices }));
+}
