@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isLocale, localeFromAcceptLanguage } from "@/lib/i18n/config";
 import { createNonce, cspFromEnv } from "@/lib/security/csp";
 import { cookieAttrs, cookieName, readCookie } from "@/lib/security/cookies";
+import { liteHomeLocale } from "@/lib/landing/lite/eligible";
 import { ATTRIBUTION_MAX_AGE, attributionFromRequest, decodeAttribution, encodeAttribution, keepFirstTouch } from "@/lib/growth/attribution";
 
 /**
@@ -45,7 +46,17 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  // Signed-out visitors' plain /en and /am: the same page without React's scripts (lib/landing/lite).
+  const lite = liteHomeLocale({
+    method: request.method,
+    pathname,
+    searchParams: request.nextUrl.searchParams,
+    headers: request.headers,
+    cookieNames: request.cookies.getAll().map((c) => c.name),
+  });
+  const response = lite
+    ? NextResponse.rewrite(new URL(`/api/lite-home/${lite}${request.nextUrl.search}`, request.url), { request: { headers: requestHeaders } })
+    : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   // Remember the language the visitor last used.
   if (request.cookies.get(cookieName("lang"))?.value !== firstSegment) {

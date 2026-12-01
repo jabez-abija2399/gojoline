@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { isIos, isStandalone, takeEarlyPrompt, type InstallPrompt } from "./install-env";
 
-export interface InstallPrompt extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+export { isStandalone, type InstallPrompt } from "./install-env";
 
 // One shared copy of the browser's install offer: the menu item and the pop-up use the same one
 // (a prompt can be shown only once), and it is kept even if it arrives before they mount.
@@ -18,11 +16,8 @@ function listen() {
   if (listening || typeof window === "undefined") return;
   listening = true;
   // An offer caught by the early script in app/[lang]/layout.tsx, before this code loaded.
-  const early = (window as { __gojoInstall?: InstallPrompt }).__gojoInstall;
-  if (early) {
-    deferred = early;
-    (window as { __gojoInstall?: InstallPrompt }).__gojoInstall = undefined;
-  }
+  const early = takeEarlyPrompt();
+  if (early) deferred = early;
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferred = e as InstallPrompt;
@@ -42,17 +37,6 @@ function subscribe(fn: () => void) {
   listen();
   subscribers.add(fn);
   return () => subscribers.delete(fn);
-}
-
-/** Running as the installed app (home-screen icon), on Android, desktop or iPhone. */
-export function isStandalone(): boolean {
-  return matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
-}
-
-/** iPhone/iPad Safari, including iPadOS that reports itself as a Mac with touch. */
-function isIos(): boolean {
-  const ua = navigator.userAgent;
-  return /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
 }
 
 /**

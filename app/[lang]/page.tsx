@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth/session";
 import { looksSignedIn } from "@/lib/auth/signed-in";
@@ -19,6 +20,7 @@ import { HERO_IDS, showcaseSites } from "@/lib/landing/showcase";
 import { firstSections } from "@/lib/landing/hero-sections";
 import { services } from "@/lib/server/services";
 import { EXAMPLE_SLUG } from "@/lib/sites/slug";
+import { LITE_RENDER_HEADER } from "@/lib/landing/lite/data";
 
 export default async function LandingPage({ params, searchParams }: PageProps<"/[lang]">) {
   const { lang } = await params;
@@ -41,6 +43,8 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
   const bot = services().telegram?.username ?? "gojoline_bot";
   const { prices } = await services().billing.settings();
   // The example address is built the way publishing builds real ones, and its name is reserved.
+  // Fetched by the script-light home page's renderer (app/api/lite-home): add what its script needs.
+  const lite = (await headers()).get(LITE_RENDER_HEADER) === "1";
   const exampleAddress = (services().publish?.publisher.urlFor(EXAMPLE_SLUG) ?? `https://gojo-${EXAMPLE_SLUG}.vercel.app`).replace(/^https:\/\//, "");
   return (
     <>
@@ -50,6 +54,7 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
       <SiteHeader locale={lang} t={t} nav />
       <main id="main" tabIndex={-1} className={`${serif.variable} focus:outline-none`}>
         <Hero
+          lite={lite}
           live={t.landing.live}
           pillars={t.landing.pillars}
           pillarsLabel={t.landing.pillarsLabel}
@@ -130,7 +135,7 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
         </Suspense>
       </main>
       <Suspense>
-        <SiteFooter locale={lang} t={t} />
+        <SiteFooter locale={lang} t={t} belowFold />
       </Suspense>
     </>
   );

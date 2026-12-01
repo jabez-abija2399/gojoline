@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowUp, BedDouble, ChevronDown, ChevronRight, Coffee, Pause, Play, ShoppingBag, Sparkles, Stethoscope, UserRound } from "lucide-react";
 import { Mosaic } from "./mosaic";
 import { BoxLiveBuild, BUILD_CYCLE_MS, type BuildSite } from "./box-live-build";
+import { EXAMPLE_SLUGS } from "./build-timeline";
 import type { Messages } from "@/lib/i18n";
 import { LanguageChoice, type SiteLanguages } from "@/components/builder/language-choice";
 import { clearLandingPrompt, saveLandingPrompt } from "@/components/builder/start-prompt";
@@ -84,9 +85,6 @@ interface Props {
  * real builder with a real site for it, and the prompt box below is filled in ready to build.
  * The description waits while the visitor signs in, then their first site starts building.
  */
-/** Example addresses for the demo businesses (the same in both languages; addresses are Latin). */
-const EXAMPLE_SLUGS: Record<string, string> = { cafe: "bole-buna", hotel: "tana-lodge", clinic: "tena-clinic", shop: "habesha-style", personal: "hana-bekele" };
-
 const SITE_ICONS = { cafe: Coffee, hotel: BedDouble, clinic: Stethoscope, shop: ShoppingBag, personal: UserRound } as const;
 
 
@@ -181,16 +179,15 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
         <div className="flex w-full items-center justify-center gap-2 px-4 sm:px-0">
           {/* Phones: one picker, as on the product sites this page learns from. */}
           <label className="relative flex min-h-12 w-full max-w-xs items-center gap-3 rounded-full border border-line bg-white ps-2 pe-10 shadow-sm sm:hidden has-[select:focus-visible]:outline has-[select:focus-visible]:outline-3 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-link">
-            {(() => {
-              const Icon = SITE_ICONS[site.id as keyof typeof SITE_ICONS] ?? Sparkles;
-              return (
-                <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-coral text-on-coral">
-                  <Icon className="size-4" />
-                </span>
-              );
-            })()}
+            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-coral text-on-coral">
+              {/* Every business's icon is in the page; the picked one shows (the script-light page swaps them too). */}
+              {sites.map((s, i) => {
+                const Icon = SITE_ICONS[s.id as keyof typeof SITE_ICONS] ?? Sparkles;
+                return <Icon key={s.id} data-stage-icon={i} className={`size-4 ${i === index ? "" : "hidden"}`} />;
+              })}
+            </span>
             <span className="sr-only">{chooseLabel}</span>
-            <select value={index} onChange={(e) => pick(Number(e.target.value))} className="absolute inset-0 w-full cursor-pointer appearance-none rounded-full bg-transparent ps-12 pe-10 font-medium text-ink focus-visible:outline-none">
+            <select data-stage-select="" value={index} onChange={(e) => pick(Number(e.target.value))} className="absolute inset-0 w-full cursor-pointer appearance-none rounded-full bg-transparent ps-12 pe-10 font-medium text-ink focus-visible:outline-none">
               {sites.map((s, i) => (
                 <option key={s.id} value={i}>
                   {s.label}
@@ -199,7 +196,7 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
             </select>
             <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 size-4 text-ink-muted" />
           </label>
-          <div role="group" aria-label={t.chipsLabel} className="flex flex-wrap items-center justify-center gap-2 max-sm:hidden">
+          <div role="group" data-stage-chips="" aria-label={t.chipsLabel} className="flex flex-wrap items-center justify-center gap-2 max-sm:hidden">
             <span aria-hidden="true" className="shrink-0 pe-1 font-medium text-ink">
               {t.chipsLabel}
             </span>
@@ -209,15 +206,15 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
                 <button
                   key={s.id}
                   type="button"
+                  data-stage-chip={i}
                   aria-pressed={i === index}
                   onClick={() => pick(i)}
                   className="relative inline-flex min-h-11 shrink-0 items-center gap-2 overflow-hidden rounded-full border border-line bg-white ps-3 pe-4 font-medium text-ink transition-colors hover:border-faint aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
                 >
                   <Icon aria-hidden="true" className="size-4 shrink-0" />
                   {s.label}
-                  {auto && i === index && (
-                    <span key={`bar-${shown}-${tick}-${inView}`} aria-hidden="true" className="chip-progress absolute inset-x-0 bottom-0 h-[3px] origin-left bg-white/70" style={{ animationDuration: `${cycleMs}ms`, animationPlayState: inView ? "running" : "paused" }} />
-                  )}
+                  {/* The timer line is in every chip; only the playing one shows it. */}
+                  <span key={`bar-${shown}-${tick}-${inView}`} data-stage-bar="" hidden={!(auto && i === index)} aria-hidden="true" className="chip-progress absolute inset-x-0 bottom-0 h-[3px] origin-left bg-white/70" style={{ animationDuration: `${cycleMs}ms`, animationPlayState: inView ? "running" : "paused" }} />
                 </button>
               );
             })}
@@ -228,18 +225,19 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
           </div>
           {/* Moving content that runs longer than five seconds can be paused (WCAG 2.2.2).
               In the page from the start (so nothing moves when it appears); invisible until autoplay begins. */}
-          <button type="button" title={t.pauseDemo} onClick={() => setAuto((a) => !a)} aria-pressed={!auto} className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-sunken hover:text-ink max-sm:size-11 ${autoStarted && picked === null ? "" : "invisible"}`}>
-            {auto ? <Pause aria-hidden="true" className="size-4" /> : <Play aria-hidden="true" className="size-4" />}
+          <button type="button" data-stage-pause="" title={t.pauseDemo} onClick={() => setAuto((a) => !a)} aria-pressed={!auto} className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-sunken hover:text-ink max-sm:size-11 ${autoStarted && picked === null ? "" : "invisible"}`}>
+            <Pause aria-hidden="true" data-stage-playing="" className={`size-4 ${auto ? "" : "hidden"}`} />
+            <Play aria-hidden="true" data-stage-paused="" className={`size-4 ${auto ? "hidden" : ""}`} />
             <span className="sr-only">{t.pauseDemo}</span>
           </button>
         </div>
 
         {/* The real builder, drawn with its own pieces: the chat on the left, a real site on the right. */}
         <div className="w-full px-4 sm:px-0">
-        <p role="status" className="sr-only">
+        <p role="status" data-stage-status="" className="sr-only">
           {picked === null ? "" : t.picked.replace("{name}", site.name)}
         </p>
-        <figure ref={figureRef} aria-label={t.showcaseLabel.replace("{name}", site.name)} className="relative w-full">
+        <figure ref={figureRef} data-stage-figure="" aria-label={t.showcaseLabel.replace("{name}", site.name)} className="relative w-full">
           <BoxLiveBuild site={site} live={live} you={you} assistant={assistant} publish={t.publish} booking={{ title: t.noteTitle, body: t.noteBody }} run={shown} slug={EXAMPLE_SLUGS[site.id] ?? "my-site"} priority={index === 0} sizes={{ group: t.previewSizes, phone: t.previewPhone, desktop: t.previewDesktop }} onInteract={() => setAuto(false)} />
         </figure>
         </div>
@@ -254,6 +252,8 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
           {promptHeading}
           <div className="w-full rounded-[30px] border border-line bg-paper p-1.5 shadow-[0_24px_70px_-28px_rgb(18_18_18/0.35)]">
             <form
+              data-stage-form=""
+              data-signed-in={signedIn ? "" : undefined}
               action={signedIn ? next : `/${locale}/sign-in`}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -268,9 +268,10 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
               </label>
               <div className="relative">
                 {/* The empty box shows an example in an owner's words, its key words underlined. */}
-                {!text && (
-                  <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 px-4 pt-4 text-lg text-ink-muted">
-                    {site.marked.split(/(\[[^\]]+\])/).map((part, i) =>
+                {/* Each business's example is in the page; the picked one shows while the box is empty. */}
+                {sites.map((s, k) => (
+                  <p key={s.id} data-stage-example={k} hidden={!!text || k !== index} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 px-4 pt-4 text-lg text-ink-muted">
+                    {s.marked.split(/(\[[^\]]+\])/).map((part, i) =>
                       part.startsWith("[") ? (
                         <span key={i} className="text-ink underline decoration-coral decoration-2 underline-offset-4">
                           {part.slice(1, -1)}
@@ -280,7 +281,7 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
                       ),
                     )}
                   </p>
-                )}
+                ))}
                 <textarea
                   ref={boxRef}
                   id="hero-prompt"
@@ -307,12 +308,13 @@ export function LandingStage({ locale, sites, t, more, promptHeading, promptFoot
             </form>
             {/* Examples to start from, in the tray under the box. */}
             <ul aria-label={t.ideasLabel} className="chips-scroll flex gap-2 overflow-x-auto px-2 pt-2 pb-1 sm:flex-wrap sm:justify-center">
-              {sites.map((s) => {
+              {sites.map((s, i) => {
                 const Icon = SITE_ICONS[s.id as keyof typeof SITE_ICONS] ?? Sparkles;
                 return (
                   <li key={s.id} className="shrink-0">
                     <button
                       type="button"
+                      data-stage-idea={i}
                       onClick={() => {
                         setText(s.prompt);
                         boxRef.current?.focus();

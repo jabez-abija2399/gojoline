@@ -11,3 +11,11 @@ export function applyTheme(next: Theme) {
   const secure = hostCookies() ? "; secure" : "";
   document.cookie = `${cookieName("theme")}=${next}; path=/; max-age=31536000; samesite=lax${secure}`;
 }
+
+export const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+/** Whether the page is dark right now: the saved choice on <body>, or the device's when "Device". */
+export function pageIsDark() {
+  const theme = document.body.dataset.gojoTheme;
+  return theme === "dark" || (theme !== "light" && matchMedia(DARK_QUERY).matches);
+}

@@ -6,12 +6,13 @@ import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 import { InstallApp } from "@/components/pwa/install-app";
 import { LandingStage, type StageSite, type StageText } from "./landing-stage";
+import { LiteIsland } from "./lite-island";
 
 /**
  * Headline, then the real product: pick a business and the builder below shows a real site
  * for it. Then one box to describe your own.
  */
-export function Hero({ t, locale, sites, text, install, promptTitle, templates, signedIn, live, you, assistant, pillars, pillarsLabel }: { pillars: Messages["landing"]["pillars"]; pillarsLabel: string; live: Messages["landing"]["live"]; you: string; assistant: string; t: Messages["landing"]["hero"]; locale: Locale; sites: StageSite[]; text: StageText; install: Messages["pwa"]; promptTitle: string; templates: { href: string; label: string }; signedIn: boolean }) {
+export function Hero({ t, locale, sites, text, install, promptTitle, templates, signedIn, live, you, assistant, pillars, pillarsLabel, lite = false }: { lite?: boolean; pillars: Messages["landing"]["pillars"]; pillarsLabel: string; live: Messages["landing"]["live"]; you: string; assistant: string; t: Messages["landing"]["hero"]; locale: Locale; sites: StageSite[]; text: StageText; install: Messages["pwa"]; promptTitle: string; templates: { href: string; label: string }; signedIn: boolean }) {
   return (
     <div className="relative isolate overflow-x-clip">
       <div aria-hidden="true" className="hero-glow" />
@@ -82,6 +83,8 @@ export function Hero({ t, locale, sites, text, install, promptTitle, templates, 
           }
         />
       </div>
+      {/* Only in the script-light copy of the page: the other businesses for its script. */}
+      {lite && <LiteIsland sites={sites} live={live} text={text} />}
     </div>
   );
 }

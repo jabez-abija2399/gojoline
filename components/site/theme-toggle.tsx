@@ -2,16 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
-import { applyTheme } from "@/lib/app/theme-client";
+import { applyTheme, DARK_QUERY as QUERY, pageIsDark } from "@/lib/app/theme-client";
 import type { Theme } from "@/lib/app/theme-shared";
-
-const QUERY = "(prefers-color-scheme: dark)";
-
-/** Whether the page is dark right now: the saved choice on <body>, or the device's when "Device". */
-function pageIsDark() {
-  const theme = document.body.dataset.gojoTheme;
-  return theme === "dark" || (theme !== "light" && matchMedia(QUERY).matches);
-}
 
 /** Changes of the device's setting, or of the page's theme (another switch on the page). */
 function subscribe(change: () => void) {
@@ -41,13 +33,13 @@ export function ThemeToggle({ initial, label, row = false }: { initial: Theme; l
   );
   if (row)
     return (
-      <button type="button" aria-pressed={dark} onClick={toggle} className="flex min-h-11 items-center justify-between gap-3 rounded-full px-4 font-medium text-ink hover:bg-sunken">
+      <button type="button" data-theme-toggle="" aria-pressed={dark} onClick={toggle} className="flex min-h-11 items-center justify-between gap-3 rounded-full px-4 font-medium text-ink hover:bg-sunken">
         {label}
         {icons}
       </button>
     );
   return (
-    <button type="button" aria-pressed={dark} onClick={toggle} title={label} className="inline-flex size-11 items-center justify-center rounded-full text-ink hover:bg-sunken">
+    <button type="button" data-theme-toggle="" aria-pressed={dark} onClick={toggle} title={label} className="inline-flex size-11 items-center justify-center rounded-full text-ink hover:bg-sunken">
       {icons}
       <span className="sr-only">{label}</span>
     </button>

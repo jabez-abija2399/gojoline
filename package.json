@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/build-lite.mjs --dev",
     "dev": "next dev",
+    "prebuild": "node scripts/build-lite.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -51,6 +53,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.0",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jsdom": "^31.0.1",
