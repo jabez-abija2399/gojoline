@@ -206,6 +206,8 @@ function pickCloudflarePublish(env: Env): CloudflarePublishProvider | null {
     apiToken: env.CLOUDFLARE_SAAS_TOKEN || undefined,
     zoneId: env.CLOUDFLARE_ZONE_ID || undefined,
     ownershipSecret: env.BETTER_AUTH_SECRET || undefined,
+    // Only once the Worker that reads pointers' `from` is deployed (scripts/cloudflare-setup.mjs).
+    reuseFiles: env.CLOUDFLARE_REUSE_FILES === "1",
   });
 }
 

@@ -22,6 +22,11 @@ export interface CloudflarePublishConfig {
   ownershipSecret?: string;
   fetchImpl?: typeof fetch;
   resolveTxt?: (name: string) => Promise<string[][]>;
+  /**
+   * A republish uploads only files whose bytes changed (the pointer's `from` serves the rest).
+   * Needs the Worker that reads `from`; off until it is deployed.
+   */
+  reuseFiles?: boolean;
 }
 
 interface CustomHostname {
@@ -147,7 +152,7 @@ export class CloudflarePublishProvider implements PublishProvider {
     // A file the live deployment already has with the same bytes (photos, fonts, unchanged
     // scripts) isn't uploaded again: the pointer serves it from the deployment that holds it.
     // Never for a takedown notice or a forwarding page.
-    const before = previous && !input.takedown && !input.redirectTo ? await this.hashes(slug, previous.deployment) : {};
+    const before = this.config.reuseFiles && previous && !input.takedown && !input.redirectTo ? await this.hashes(slug, previous.deployment) : {};
     const from: Record<string, string> = {};
     for (const f of files) if (Object.hasOwn(before, f.path) && before[f.path] === hashes[f.path]) from[f.path] = previous!.from[f.path] ?? previous!.deployment;
     const upload = files.filter((f) => !Object.hasOwn(from, f.path));

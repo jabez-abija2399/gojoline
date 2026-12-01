@@ -5,7 +5,7 @@ import { CloudflarePublishProvider, apexOf } from "./cloudflare";
 const file = (path: string, s = path) => ({ path, data: Buffer.from(s) });
 const headers = [{ key: "X-Frame-Options", value: "DENY" }];
 
-function setup(api: (method: string, path: string, body: unknown) => { status?: number; body: unknown } = () => ({ body: { success: true, result: null } }), txt: Record<string, string[][]> = {}) {
+function setup(api: (method: string, path: string, body: unknown) => { status?: number; body: unknown } = () => ({ body: { success: true, result: null } }), txt: Record<string, string[][]> = {}, reuseFiles = true) {
   const storage = new MemoryStorageProvider();
   const calls: { method: string; path: string; body: unknown }[] = [];
   const fetchImpl = (async (url: string, init: RequestInit) => {
@@ -15,7 +15,7 @@ function setup(api: (method: string, path: string, body: unknown) => { status?: 
     const r = api(init.method ?? "GET", path, body);
     return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
   }) as unknown as typeof fetch;
-  const cf = new CloudflarePublishProvider({ storage, baseDomain: "afridea.et", apiToken: "t", zoneId: "z1", ownershipSecret: "s3cret", fetchImpl, resolveTxt: async (n) => txt[n] ?? [] });
+  const cf = new CloudflarePublishProvider({ storage, baseDomain: "afridea.et", apiToken: "t", zoneId: "z1", ownershipSecret: "s3cret", fetchImpl, resolveTxt: async (n) => txt[n] ?? [], reuseFiles });
   return { storage, cf, calls };
 }
 
@@ -93,6 +93,15 @@ describe("CloudflarePublishProvider", () => {
     const e = await cf.publish({ slug: "abeni", files: [file("index.html", "d"), file("images/a.webp", "new photo")], headers, providerProjectId: "cf:abeni" });
     expect(json(storage, "sites/abeni/current.json").from).toEqual({ "index.html": d.deploymentId });
     expect(storage.objects.get(`sites/abeni/d/${e.deploymentId}/images/a.webp`)?.data.toString()).toBe("new photo");
+  });
+
+  it("uploads everything while reuse is off (until the Worker that reads `from` is deployed)", async () => {
+    const { storage, cf } = setup(undefined, {}, false);
+    await cf.publish({ slug: "abeni", files: [file("index.html", "a"), file("images/a.webp", "photo")], headers });
+    await new Promise((r) => setTimeout(r, 2));
+    const b = await cf.publish({ slug: "abeni", files: [file("index.html", "b"), file("images/a.webp", "photo")], headers, providerProjectId: "cf:abeni" });
+    expect(json(storage, "sites/abeni/current.json").from).toBeUndefined();
+    expect(storage.objects.has(`sites/abeni/d/${b.deploymentId}/images/a.webp`)).toBe(true);
   });
 
   it("a takedown notice reuses nothing, and afterwards only the notice is kept", async () => {
