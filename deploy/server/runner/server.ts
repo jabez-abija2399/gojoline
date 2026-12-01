@@ -10,7 +10,7 @@ import { timingSafeEqual } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
-import { containerName, execArgs, MAX_PACK_BYTES, packArgs, PREVIEW_COOKIE, PREVIEW_PARAM, previewHostName, runArgs, safeSitePath, siteHostSlug, tarFiles, toStop, TtlCache, verifyPreview } from "./lib.ts";
+import { containerName, execArgs, MAX_PACK_BYTES, packArgs, packSizeArgs, pipeCapped, PREVIEW_COOKIE, PREVIEW_PARAM, previewHostName, runArgs, safeSitePath, siteHostSlug, tarFiles, toStop, TtlCache, verifyPreview } from "./lib.ts";
 
 const SECRET = process.env.RUNNER_SECRET ?? "";
 const IMAGE = process.env.SANDBOX_IMAGE ?? "gojoline-sandbox";
@@ -61,7 +61,7 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-function docker(args: string[], stdin?: Buffer, timeoutMs = 600_000, maxOutput = MAX_OUTPUT): Promise<Result> {
+function docker(args: string[], stdin?: Buffer, timeoutMs = 600_000): Promise<Result> {
   return slot(
     () =>
       new Promise((resolve) => {
@@ -72,7 +72,7 @@ function docker(args: string[], stdin?: Buffer, timeoutMs = 600_000, maxOutput =
         let truncated = false;
         const take = (into: Buffer[]) => (b: Buffer) => {
           size += b.length;
-          if (size <= maxOutput) into.push(b);
+          if (size <= MAX_OUTPUT) into.push(b);
           else truncated = true;
         };
         child.stdout.on("data", take(out));
@@ -86,6 +86,33 @@ function docker(args: string[], stdin?: Buffer, timeoutMs = 600_000, maxOutput =
         child.stdin.end(stdin);
       }),
   );
+}
+
+/**
+ * Sends `docker exec … tar` straight to the response as it is made. Past MAX_PACK_BYTES (the
+ * folder grew after it was measured) or when tar fails, the child is killed and the connection
+ * dropped: the app's reader then sees a cut-off archive and never publishes part of it.
+ */
+function streamPack(args: string[], res: ServerResponse): Promise<void> {
+  return new Promise((resolve) => {
+    const child = spawn("docker", args, { stdio: ["ignore", "pipe", "ignore"] });
+    const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
+    const drop = () => {
+      child.kill("SIGKILL");
+      res.destroy();
+    };
+    res.writeHead(200, { "Content-Type": "application/x-tar", "Cache-Control": "no-store" });
+    const piped = pipeCapped(child.stdout, res, MAX_PACK_BYTES, drop);
+    child.on("error", drop);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      void piped.then((how) => {
+        if (how === "done" && code === 0) res.end();
+        else drop();
+        resolve();
+      });
+    });
+  });
 }
 
 async function running(name: string): Promise<boolean> {
@@ -253,13 +280,16 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     case "/pack": {
       // The publish build's output in one archive (one docker call instead of one per file).
+      // Streamed, never held whole: the runner has little memory and two workspaces may pack at once.
       const args = packArgs(name, body.dir);
-      if (!args) return send(res, 400, { error: "invalid" });
-      const r = await using(name, () => docker(args, undefined, 60_000, MAX_PACK_BYTES));
-      if (r.truncated) return send(res, 413, { error: "too_large" });
-      if (r.code !== 0) return send(res, 500, { error: "pack_failed" });
-      res.writeHead(200, { "Content-Type": "application/x-tar", "Content-Length": String(r.stdout.length), "Cache-Control": "no-store" });
-      return res.end(r.stdout);
+      const sizeArgs = packSizeArgs(name, body.dir);
+      if (!args || !sizeArgs) return send(res, 400, { error: "invalid" });
+      // Too big to publish is a clear answer before anything is sent.
+      const du = await using(name, () => docker(sizeArgs, undefined, 30_000));
+      const bytes = Number(du.stdout.toString().split(/\s/)[0]);
+      if (du.code !== 0 || !Number.isSafeInteger(bytes)) return send(res, 500, { error: "pack_failed" });
+      if (bytes > MAX_PACK_BYTES) return send(res, 413, { error: "too_large" });
+      return using(name, () => slot(() => streamPack(args, res)));
     }
     case "/stop": {
       await stopNames([name]);

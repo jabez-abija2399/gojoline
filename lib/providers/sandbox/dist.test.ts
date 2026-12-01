@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { distFromArchive, mapLimit, MAX_BUILT_FILES } from "./dist";
+import { MAX_FILE_BYTES } from "@/lib/publish/scan";
+import { checkedListing, distFromArchive, mapLimit, MAX_BUILT_FILES, TooManyFiles } from "./dist";
 
 describe("built files from an archive", () => {
-  it("keeps only files under dist/, relative to it, and at most the publish cap", () => {
+  it("keeps only files under dist/, relative to it; more files than a site may publish fail (never a silent cut)", () => {
     const d = (path: string) => ({ path, data: Buffer.from(path) });
     expect(distFromArchive([d("dist/index.html"), d("src/site.json"), d("dist/"), d("distx/a"), d("dist/am/index.html")])).toEqual([
       { path: "index.html", data: Buffer.from("dist/index.html") },
       { path: "am/index.html", data: Buffer.from("dist/am/index.html") },
     ]);
-    expect(distFromArchive(Array.from({ length: MAX_BUILT_FILES + 20 }, (_, i) => d(`dist/${i}.html`)))).toHaveLength(MAX_BUILT_FILES);
+    expect(distFromArchive(Array.from({ length: MAX_BUILT_FILES }, (_, i) => d(`dist/${i}.html`)))).toHaveLength(MAX_BUILT_FILES);
+    expect(() => distFromArchive(Array.from({ length: MAX_BUILT_FILES + 1 }, (_, i) => d(`dist/${i}.html`)))).toThrow(TooManyFiles);
+  });
+
+  it("checks the fallback's listing before reading anything", () => {
+    expect(checkedListing("10 dist/index.html\n5 dist/a b.js\nnoise\n")).toEqual(["dist/index.html", "dist/a b.js"]);
+    expect(() => checkedListing(Array.from({ length: MAX_BUILT_FILES + 1 }, (_, i) => `1 dist/${i}.html`).join("\n"))).toThrow(TooManyFiles);
+    expect(() => checkedListing(`${MAX_FILE_BYTES + 1} dist/huge.js`)).toThrow("site_too_large");
+    expect(() => checkedListing(Array.from({ length: 13 }, (_, i) => `${MAX_FILE_BYTES} dist/${i}.webp`).join("\n"))).toThrow("site_too_large");
   });
 
   it("refuses a repeated path (never two files for one name)", () => {

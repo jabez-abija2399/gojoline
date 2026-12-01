@@ -6,7 +6,7 @@ import { MAX_PACK_BYTES, untar } from "@/deploy/server/runner/lib";
 import { BUILD_TIMEOUT_MS, type BuildResult } from "@/lib/agent/workspace";
 import type { PublishFile } from "@/lib/providers/publish/types";
 import { MAX_FILE_BYTES } from "@/lib/publish/scan";
-import { distFromArchive, mapLimit, MAX_BUILT_FILES } from "./dist";
+import { checkedListing, distFromArchive, mapLimit, TooManyFiles, tooManyFilesOutput } from "./dist";
 import { isVersionedPath, lockedTemplateFiles, stockFilesFor, templateFiles } from "@/lib/template/files";
 import type { SandboxProvider, SiteSandbox } from "./types";
 
@@ -169,11 +169,16 @@ export class VercelSiteSandbox implements SiteSandbox {
     const res = await this.sandbox.runCommand({ cmd: "npm", args: ["run", "build", "--silent"], cwd: ROOT, env, timeoutMs: BUILD_TIMEOUT_MS });
     const output = tail(`${await res.stdout()}\n${await res.stderr()}`.trim(), 6000);
     if (res.exitCode !== 0) return { ok: false, output, durationMs: Date.now() - started, files: [] };
-    const packed = await this.packedDist();
-    // Too big to publish: a clear failure, not a slower way to read the same bytes.
-    if (packed === "too_large") throw new Error("site_too_large");
-    const files = packed ?? (await this.distOneByOne());
-    return { ok: true, output, durationMs: Date.now() - started, files };
+    try {
+      const packed = await this.packedDist();
+      // Too big to publish: a clear failure, not a slower way to read the same bytes.
+      if (packed === "too_large") throw new Error("site_too_large");
+      const files = packed ?? (await this.distOneByOne());
+      return { ok: true, output, durationMs: Date.now() - started, files };
+    } catch (e) {
+      if (e instanceof TooManyFiles) return { ok: false, output: tooManyFilesOutput(e.count), durationMs: Date.now() - started, files: [] };
+      throw e;
+    }
   }
 
   /** dist/ as one gzipped archive (one command and one download instead of one per file). */
@@ -189,6 +194,7 @@ export class VercelSiteSandbox implements SiteSandbox {
       const data = await this.sandbox.readFileToBuffer({ path: archive });
       return data ? distFromArchive(untar(gunzipSync(data, { maxOutputLength: MAX_PACK_BYTES }))) : null;
     } catch (e) {
+      if (e instanceof TooManyFiles) throw e;
       console.warn("dist archive unreadable, reading files one by one", e instanceof Error ? e.message : e);
       return null;
     } finally {
@@ -199,14 +205,7 @@ export class VercelSiteSandbox implements SiteSandbox {
   /** File by file, sizes checked first: nothing over the publish caps is downloaded. */
   private async distOneByOne(): Promise<PublishFile[]> {
     const list = await this.sandbox.runCommand({ cmd: "find", args: ["dist", "-type", "f", "-printf", "%s %p\\n"], cwd: ROOT });
-    const entries = (await list.stdout())
-      .split("\n")
-      .map((s) => /^(\d+) (dist\/.+)$/.exec(s.trim()))
-      .filter((m): m is RegExpExecArray => m !== null)
-      .slice(0, MAX_BUILT_FILES)
-      .map((m) => ({ size: Number(m[1]), path: m[2]! }));
-    if (entries.some((e) => e.size > MAX_FILE_BYTES) || entries.reduce((n, e) => n + e.size, 0) > MAX_PACK_BYTES) throw new Error("site_too_large");
-    const paths = entries.map((e) => e.path);
+    const paths = checkedListing(await list.stdout());
     const read = await mapLimit(paths, 6, async (p): Promise<PublishFile | null> => {
       const data = await this.sandbox.readFileToBuffer({ path: p, cwd: ROOT });
       if (data && data.length > MAX_FILE_BYTES) throw new Error("site_too_large");

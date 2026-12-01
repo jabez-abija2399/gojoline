@@ -243,10 +243,12 @@ const worker = {
       if (typeof h?.key === "string" && typeof h.value === "string" && SITE_HEADERS.has(h.key.toLowerCase()) && !/[\r\n]/.test(h.value)) headers.set(h.key, h.value);
     }
 
-    // Edge cache, keyed by deployment: a new publish or a takedown changes the key, so nothing
-    // stale is ever served and nothing needs purging.
+    // Edge cache, keyed by the R2 object (deployment ID included) and the status: objects never
+    // change once written, a new publish or a takedown points at other objects, so nothing stale
+    // is served and nothing needs purging; a file reused from an earlier deployment stays cached
+    // across publishes. The site's headers are added after, from the current pointer.
     const cache = edgeCache();
-    const cacheKey = path ? `https://sites-cache.internal/${slug}/${pointer.deployment}/${path}` : null;
+    const cacheKey = path ? `https://sites-cache.internal/${keyOf(path)}?s=${status}` : null;
     let stored = cache && cacheKey ? await cache.match(cacheKey) : undefined;
     if (!stored) {
       let obj: R2ObjectLike | null = null;

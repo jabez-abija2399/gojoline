@@ -3,7 +3,7 @@ import { BUILD_TIMEOUT_MS, type BuildResult } from "@/lib/agent/workspace";
 import { isVersionedPath, lockedTemplateFiles, stockFilesFor, type TemplateFile } from "@/lib/template/files";
 import { PREVIEW_PARAM, signPreview, untar } from "@/deploy/server/runner/lib";
 import type { PublishFile } from "@/lib/providers/publish/types";
-import { distFromArchive, mapLimit, MAX_BUILT_FILES } from "./dist";
+import { checkedListing, distFromArchive, mapLimit, TooManyFiles, tooManyFilesOutput } from "./dist";
 import type { SandboxProvider, SiteSandbox } from "./types";
 
 const PORT = 5173;
@@ -38,16 +38,16 @@ export class RunnerClient {
     return (await res.json()) as T;
   }
 
-  /** A binary answer (an archive); null when the runner can't give one (an older runner: 404). */
-  async raw(path: string, body: Record<string, unknown>, timeoutMs = 90_000): Promise<Buffer | null> {
+  /** A binary answer (an archive), or only the status when the runner refused. */
+  async raw(path: string, body: Record<string, unknown>, timeoutMs = 90_000): Promise<{ status: number; data: Buffer | null }> {
     const res = await (this.config.fetch ?? fetch)(`${this.config.url.replace(/\/$/, "")}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.config.secret}` },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return null;
-    return Buffer.from(await res.arrayBuffer());
+    if (!res.ok) return { status: res.status, data: null };
+    return { status: res.status, data: Buffer.from(await res.arrayBuffer()) };
   }
 }
 
@@ -157,24 +157,45 @@ export class DockerSiteSandbox implements SiteSandbox {
     const res = await this.exec(["npm", "run", "build", "--silent"], { env, timeoutS: BUILD_TIMEOUT_MS / 1000 });
     const output = tail(`${res.stdout}\n${res.stderr}`.trim(), 6000);
     if (res.exitCode !== 0) return { ok: false, output, durationMs: Date.now() - started, files: [] };
-    const files = (await this.packedDist()) ?? (await this.distOneByOne());
-    return { ok: true, output, durationMs: Date.now() - started, files };
+    try {
+      const files = (await this.packedDist()) ?? (await this.distOneByOne());
+      return { ok: true, output, durationMs: Date.now() - started, files };
+    } catch (e) {
+      if (e instanceof TooManyFiles) return { ok: false, output: tooManyFilesOutput(e.count), durationMs: Date.now() - started, files: [] };
+      throw e;
+    }
   }
 
-  /** dist/ in one archive (the runner's /pack); null when the runner can't (then files are read one by one). */
+  /**
+   * dist/ in one archive (the runner's /pack). Too big (413) is final: `site_too_large`. Null (read
+   * the files one by one) for an older runner without /pack (404), a folder tar can't pack (500:
+   * a name too long for ustar) or an archive that arrived damaged or cut off.
+   */
   private async packedDist(): Promise<PublishFile[] | null> {
+    let archive: Buffer | null;
     try {
-      const archive = await this.client.raw("/pack", { project: this.project, dir: "dist" });
-      return archive ? distFromArchive(untar(archive)) : null;
+      const r = await this.client.raw("/pack", { project: this.project, dir: "dist" });
+      if (r.status === 413) throw new Error("site_too_large");
+      archive = r.data;
     } catch (e) {
+      if (e instanceof Error && e.message === "site_too_large") throw e;
+      console.warn("dist archive unavailable, reading files one by one", e instanceof Error ? e.message : e);
+      return null;
+    }
+    if (!archive) return null;
+    try {
+      return distFromArchive(untar(archive));
+    } catch (e) {
+      if (e instanceof TooManyFiles) throw e;
       console.warn("dist archive unreadable, reading files one by one", e instanceof Error ? e.message : e);
       return null;
     }
   }
 
+  /** File by file, sizes and count checked first (nothing over the caps is read). */
   private async distOneByOne(): Promise<PublishFile[]> {
-    const list = await this.exec(["find", "dist", "-type", "f"]);
-    const paths = list.stdout.split("\n").map((s) => s.trim()).filter(Boolean).slice(0, MAX_BUILT_FILES);
+    const list = await this.exec(["find", "dist", "-type", "f", "-printf", "%s %p\\n"]);
+    const paths = checkedListing(list.stdout);
     const read = await mapLimit(paths, 4, async (p): Promise<PublishFile | null> => {
       const r = await this.client.call<{ data: string | null }>("/read", { project: this.project, path: p });
       return r.data === null ? null : { path: p.replace(/^dist\//, ""), data: Buffer.from(r.data, "base64") };

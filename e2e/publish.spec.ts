@@ -26,6 +26,8 @@ test("publish a site, then publish changes to the same address", async ({ page }
   const request = page.waitForRequest((r) => r.url().endsWith("/publish") && r.method() === "POST");
   await dialog.getByRole("button", { name: "Publish now" }).click();
   const publishUrl = (await request).url();
+  // Streamed, not buffered: the last stage shows while the (e2e) host is still uploading.
+  await expect(dialog.getByRole("status")).toHaveText("Step 4 of 4: Putting it online");
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
   await expect(page.getByText(`https://${slug}.sites.example`).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeFocused();

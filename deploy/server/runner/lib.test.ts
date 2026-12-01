@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { containerName, execArgs, packArgs, previewHostName, runArgs, safeSitePath, signPreview, siteHostSlug, tarFiles, toStop, TtlCache, untar, verifyPreview } from "./lib.ts";
+import { containerName, execArgs, packArgs, packSizeArgs, pipeCapped, previewHostName, runArgs, safeSitePath, signPreview, siteHostSlug, tarFiles, toStop, TtlCache, untar, verifyPreview } from "./lib.ts";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
@@ -82,6 +82,42 @@ describe("sandbox runner helpers", () => {
   it("refuses an archive that names the same file twice", () => {
     const twice = tarFiles([{ path: "dist/a.js", data: Buffer.from("one") }, { path: "dist/a.js", data: Buffer.from("two") }]);
     expect(() => untar(twice)).toThrow(/repeated/);
+  });
+
+  it("streams a pack through, waiting for a slow reader, and cuts it off past the cap", async () => {
+    const { PassThrough, Writable } = await import("node:stream");
+    const got: Buffer[] = [];
+    let slow = true;
+    const sink = new Writable({
+      highWaterMark: 4,
+      write(chunk: Buffer, _enc, done) {
+        got.push(chunk);
+        if (slow) setTimeout(done, 5);
+        else done();
+      },
+    });
+    const source = new PassThrough();
+    const piping = pipeCapped(source, sink, 100, () => undefined);
+    for (let i = 0; i < 10; i++) source.write(Buffer.alloc(10, i));
+    source.end();
+    expect(await piping).toBe("done");
+    await new Promise((r) => sink.end(r));
+    expect(Buffer.concat(got).length).toBe(100);
+
+    slow = false;
+    const over = new PassThrough();
+    let cut = 0;
+    const kept: Buffer[] = [];
+    const result = pipeCapped(over, { write: (c) => (kept.push(c), true), once: () => undefined }, 25, () => cut++);
+    for (let i = 0; i < 5; i++) over.write(Buffer.alloc(10, i));
+    expect(await result).toBe("over");
+    expect(cut).toBe(1);
+    expect(Buffer.concat(kept).length).toBe(20);
+  });
+
+  it("measures a packable folder only", () => {
+    expect(packSizeArgs("gojo-x", "dist")).toEqual(["exec", "-u", "node", "-w", "/site", "gojo-x", "du", "-sb", "--", "dist"]);
+    expect(packSizeArgs("gojo-x", "src")).toBeNull();
   });
 
   it("packs only the build output folder", () => {

@@ -194,13 +194,22 @@ describe("sites worker edge cache", () => {
   });
   afterEach(() => delete (globalThis as unknown as { caches?: unknown }).caches);
 
-  it("serves repeat requests from the edge, keyed by deployment", async () => {
+  it("serves repeat requests from the edge, keyed by the stored object (a reused file stays cached across publishes)", async () => {
     const reads: string[] = [];
     const e = env({ reads });
     const waits: Promise<unknown>[] = [];
     await worker.fetch(new Request("https://abeni.afridea.et/about"), e, { waitUntil: (p) => void waits.push(p) });
     await Promise.all(waits);
-    expect([...store.keys()]).toEqual([`https://sites-cache.internal/abeni/${D}/about/index.html`]);
+    expect([...store.keys()]).toEqual([`https://sites-cache.internal/sites/abeni/d/${D}/about/index.html?s=200`]);
+    // A newer deployment that serves the same file from D hits the same cache entry.
+    clearCache();
+    const next = env({ reads, extra: { "sites/abeni/current.json": JSON.stringify({ deployment: "d3new000", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }], files: FILES, from: { "about/index.html": D } }) } });
+    reads.length = 0;
+    const reused = await worker.fetch(new Request("https://abeni.afridea.et/about"), next);
+    expect(await reused.text()).toBe("<h1>about</h1>");
+    expect(reused.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(reads.filter((k) => k.includes("/d/"))).toEqual([]);
+    clearCache();
     reads.length = 0;
     const again = await worker.fetch(new Request("https://abeni.afridea.et/about"), e);
     expect(await again.text()).toBe("<h1>about</h1>");

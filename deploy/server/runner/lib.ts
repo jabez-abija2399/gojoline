@@ -135,6 +135,56 @@ export function packArgs(name: string, dir: unknown): string[] | null {
   return ["exec", "-u", "node", "-w", "/site", name, "tar", "-c", "--format=ustar", "-f", "-", "--", dir];
 }
 
+/** `docker exec` arguments that print a packable folder's size in bytes (`du -sb`), checked before packing. */
+export function packSizeArgs(name: string, dir: unknown): string[] | null {
+  if (typeof dir !== "string" || !PACK_DIRS.has(dir)) return null;
+  return ["exec", "-u", "node", "-w", "/site", name, "du", "-sb", "--", dir];
+}
+
+/** The minimal stream shapes `pipeCapped` uses (Node's Readable and http.ServerResponse fit). */
+export interface ByteSource {
+  on(event: "data", fn: (chunk: Buffer) => void): unknown;
+  on(event: "end", fn: () => void): unknown;
+  on(event: "error", fn: (e: unknown) => void): unknown;
+  pause(): unknown;
+  resume(): unknown;
+}
+export interface ByteSink {
+  write(chunk: Buffer): boolean;
+  once(event: "drain", fn: () => void): unknown;
+}
+
+/**
+ * Copies `source` into `sink` as it arrives (nothing is held whole in memory), respecting
+ * back-pressure. Past `max` bytes it stops copying, calls `onOver` (which kills the source and
+ * drops the connection) and answers "over"; otherwise "done" when the source ends.
+ */
+export function pipeCapped(source: ByteSource, sink: ByteSink, max: number, onOver: () => void): Promise<"done" | "over" | "error"> {
+  return new Promise((resolve) => {
+    let sent = 0;
+    let finished = false;
+    const finish = (how: "done" | "over" | "error") => {
+      if (finished) return;
+      finished = true;
+      resolve(how);
+    };
+    source.on("data", (chunk) => {
+      if (finished) return;
+      sent += chunk.length;
+      if (sent > max) {
+        onOver();
+        return finish("over");
+      }
+      if (!sink.write(chunk)) {
+        source.pause();
+        sink.once("drain", () => source.resume());
+      }
+    });
+    source.on("end", () => finish("done"));
+    source.on("error", () => finish("error"));
+  });
+}
+
 /**
  * Reads a ustar archive: regular files only (folders, links and anything else are skipped).
  * Throws on a damaged archive or a repeated file name, so the caller never publishes part of one

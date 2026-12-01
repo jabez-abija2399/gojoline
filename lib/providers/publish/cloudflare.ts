@@ -172,17 +172,30 @@ export class CloudflarePublishProvider implements PublishProvider {
     if (!owner) await this.storage.put(this.hostKey(host), JSON.stringify({ site: slug }), { contentType: "application/json" });
     // Keep what the new pointer serves, and the previous one a little longer (requests already
     // in flight); drop the rest.
-    const keep = new Set([deployment, ...Object.values(from), ...(previous ? [previous.deployment, ...Object.values(previous.from)] : [])]);
-    await this.prune(slug, keep).catch((e: unknown) => console.warn("prune failed", slug, e));
+    await this.prune(slug, [deployment, ...(previous ? [previous.deployment] : [])], [from, previous?.from ?? {}]).catch((e: unknown) => console.warn("prune failed", slug, e));
     return { url: this.urlFor(slug), deploymentId: deployment, providerProjectId: providerId(slug) };
   }
 
-  /** Deletes every deployment (and its hash list) not in `keep`. */
-  private async prune(slug: string, keep: Set<string>) {
-    const { prefixes } = await this.storage.list(`sites/${slug}/d/`, { delimiter: "/" });
-    const ids = prefixes.map((p) => p.slice(`sites/${slug}/d/`.length, -1)).filter((id) => !keep.has(id));
-    const manifests = (await this.storage.list(`sites/${slug}/m/`)).keys.filter((k) => !keep.has(k.slice(`sites/${slug}/m/`.length, -".json".length)));
-    await Promise.all([...ids.map(async (id) => this.storage.deleteMany((await this.storage.list(`sites/${slug}/d/${id}/`)).keys)), manifests.length ? this.storage.deleteMany(manifests) : Promise.resolve()]);
+  /**
+   * Keeps the `whole` deployments (and their hash lists); of any other deployment only the files a
+   * kept pointer's `from` still serves from it (path → that deployment); deletes everything else.
+   */
+  private async prune(slug: string, whole: string[], froms: Record<string, string>[]) {
+    const keepWhole = new Set(whole);
+    const partly = new Map<string, Set<string>>();
+    for (const from of froms) for (const [path, id] of Object.entries(from)) if (!keepWhole.has(id)) partly.set(id, (partly.get(id) ?? new Set()).add(path));
+    const root = `sites/${slug}/d/`;
+    const { prefixes } = await this.storage.list(root, { delimiter: "/" });
+    const ids = prefixes.map((p) => p.slice(root.length, -1)).filter((id) => !keepWhole.has(id));
+    const manifests = (await this.storage.list(`sites/${slug}/m/`)).keys.filter((k) => !keepWhole.has(k.slice(`sites/${slug}/m/`.length, -".json".length)));
+    await Promise.all([
+      ...ids.map(async (id) => {
+        const kept = partly.get(id);
+        const keys = (await this.storage.list(`${root}${id}/`)).keys.filter((k) => !kept?.has(k.slice(`${root}${id}/`.length)));
+        if (keys.length) await this.storage.deleteMany(keys);
+      }),
+      manifests.length ? this.storage.deleteMany(manifests) : Promise.resolve(),
+    ]);
   }
 
   /** Flags the current pointer; the Worker then answers pages with its resting page (503). */
@@ -203,7 +216,7 @@ export class CloudflarePublishProvider implements PublishProvider {
   async restrictOldDeployments(providerProjectId: string): Promise<void> {
     const slug = slugOf(providerProjectId);
     const live = await this.pointer(slug);
-    if (live) await this.prune(slug, new Set([live.deployment, ...Object.values(live.from)]));
+    if (live) await this.prune(slug, [live.deployment], [live.from]);
   }
 
   // ---- Connected domains (Cloudflare for SaaS custom hostnames) ----

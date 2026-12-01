@@ -84,6 +84,8 @@ describe("CloudflarePublishProvider", () => {
     const d = await cf.publish({ slug: "abeni", files: [file("index.html", "d"), photo], headers, providerProjectId: "cf:abeni" });
     expect(json(storage, "sites/abeni/current.json").from).toEqual({ "images/a.webp": a.deploymentId });
     expect(storage.objects.has(`sites/abeni/d/${a.deploymentId}/images/a.webp`)).toBe(true);
+    // Only the files still served from the first deployment are kept, not the rest of it.
+    expect([...storage.objects.keys()].filter((k) => k.includes(a.deploymentId))).toEqual([`sites/abeni/d/${a.deploymentId}/images/a.webp`]);
     // The deployment before the previous one is gone (its page), with its hash list.
     expect(storage.objects.has(`sites/abeni/d/${b.deploymentId}/index.html`)).toBe(false);
     expect(storage.objects.has(`sites/abeni/m/${b.deploymentId}.json`)).toBe(false);
