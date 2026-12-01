@@ -5,7 +5,7 @@ import { Rail } from "../components/Rail";
 import { SectionHead } from "../components/SectionHead";
 import { ItemTitle } from "../components/SectionTitle";
 import { AddToOrder } from "../components/Order";
-import { soldOutMark, useSoldOut } from "../lib/availability";
+import { SoldOutLabel, soldOutMark, useSoldOut } from "../lib/availability";
 import { formatPrice, uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import type { CardItem, CardsSection } from "../lib/types";
@@ -257,9 +257,10 @@ function PriceLine({ item }: { item: CardItem }) {
   const soldOut = useSoldOut(item.key);
   if (!item.price) return null;
   return (
-    <span className="flex flex-wrap items-baseline gap-x-2" {...soldOutMark(soldOut, lang)}>
+    <span className="flex flex-wrap items-baseline gap-x-2" {...soldOutMark(soldOut)}>
       <span className="font-heading text-xl font-bold">{formatPrice(item.price, lang)}</span>
       {item.priceNote && <span className="small-label">{text(item.priceNote)}</span>}
+      <SoldOutLabel soldOut={soldOut} lang={lang} price={formatPrice(item.price, lang)} />
     </span>
   );
 }

@@ -75,26 +75,29 @@ describe("sold out on the page", () => {
     setSoldOut(["macchiato", 42, "x".repeat(200)]);
     expect([...soldOutNow()]).toEqual(["macchiato"]);
     const after = html(cafe, "/menu");
-    expect(after.match(/data-sold-out="Sold out"/g)).toHaveLength(1);
-    expect(after).toContain('aria-label="Sold out: Macchiato"');
-    expect(after).toMatch(/<button type="button" class="order-add" disabled=""/);
+    expect(after.match(/data-sold-out=""/g)).toHaveLength(1);
+    // Real text inside the marked price: screen readers hear "Sold out" and the price.
+    expect(after).toMatch(/data-sold-out="">80 Birr.*?<span class="sold-out-label">Sold out<span class="sr-only">, 80 Birr<\/span><\/span>/);
+    // The dimmed Add stays in place, off, and is left out for screen readers (the label says it).
+    expect(after).toMatch(/<button type="button" class="order-add" disabled="" aria-hidden="true" tabindex="-1"/);
     // The home page's favourites card for the same item says so too.
     expect(html(cafe, "/").match(/data-sold-out=/g)).toHaveLength(1);
-    expect(html(cafe, "/menu", "am")).toContain('data-sold-out="አልቋል"');
+    expect(html(cafe, "/menu", "am")).toContain('<span class="sold-out-label">አልቋል<span class="sr-only">, 80 ብር</span></span>');
   });
 
   it("marks a sold-out item on a site without ordering, and on a card's own page", () => {
     const plain = withItemKeys({ ...preset("cafe"), ordering: undefined });
     setSoldOut(["espresso"]);
     const out = html(plain, "/menu");
-    expect(out).toContain('data-sold-out="Sold out"');
+    expect(out).toContain('<span class="sold-out-label">Sold out<span class="sr-only">, 70 Birr</span></span>');
     expect(out).not.toContain("order-add");
     const site = preset("cafe");
     const fav = site.pages[0]!.sections.find((s): s is CardsSection => s.type === "cards")!;
     fav.items[1]!.detail = { slug: "macchiato-cup" };
     const withPage = withItemKeys(site);
     setSoldOut(["macchiato-cup"]);
-    expect(html(withPage, "/macchiato-cup")).toContain('data-sold-out="Sold out"');
+    // On a card's own page: both the price by the title and the phone bar carry the label.
+    expect(html(withPage, "/macchiato-cup").match(/<span class="sold-out-label">Sold out</g)?.length).toBeGreaterThanOrEqual(1);
   });
 });
 

@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { onSoldOut, SOLD_OUT, soldOutNow, useSoldOut } from "../lib/availability";
+import { onSoldOut, soldOutNow, useSoldOut } from "../lib/availability";
 import { BASE } from "../lib/base";
 import { useSite } from "../lib/context";
 import { formatTotals, itemCount, lineKey, orderingOn, orderReducer, parseSavedOrder, type OrderAction, type OrderLine } from "../lib/order";
@@ -72,6 +72,8 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   const on = orderingOn(site);
   const [store] = useState(createStore);
   const [sheet, setSheet] = useState<"never" | "open" | "closed">("never");
+  // A short visible note when sold-out items leave the basket (screen readers hear the status line).
+  const [notice, setNotice] = useState("");
   const value = useMemo<OrderContextValue>(() => ({ store, open: () => setSheet("open") }), [store]);
 
   // The saved basket is read after the first render, so the prerendered page and first paint match.
@@ -85,8 +87,14 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     // Items the owner has marked sold out leave the basket (now, and whenever the live answer arrives).
     const dropSoldOut = () => {
       const gone = store.get().filter((l) => l.item && soldOutNow().has(l.item));
-      if (gone.length) store.dispatch({ type: "drop", items: soldOutNow() }, gone.map((l) => orderText("soldOutRemoved", lang).replace("{item}", l.name)).join(". "));
+      if (!gone.length) return;
+      const said = gone.map((l) => orderText("soldOutRemoved", lang).replace("{item}", l.name)).join(". ");
+      store.dispatch({ type: "drop", items: soldOutNow() }, said);
+      setNotice(said);
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => setNotice(""), 6000);
     };
+    let noticeTimer: ReturnType<typeof setTimeout> | undefined;
     dropSoldOut();
     const offSoldOut = onSoldOut(dropSoldOut);
     let had = store.get().length > 0;
@@ -107,6 +115,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     return () => {
       offSoldOut();
       offLines();
+      clearTimeout(noticeTimer);
     };
   }, [on, store, lang]);
 
@@ -115,6 +124,11 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     <OrderContext.Provider value={value}>
       {children}
       <OrderBar />
+      {notice && (
+        <p aria-hidden="true" className={`order-notice ${hasStickyActions(site) ? "above-actions" : ""}`}>
+          {notice}
+        </p>
+      )}
       <Announcer />
       {sheet !== "never" && (
         <Suspense fallback={null}>
@@ -160,10 +174,11 @@ export function AddToOrder({ name, price, item, at, className = "" }: { name: Te
   const store = ctx.store;
   const label = text(name);
   // Sold out: the Add button stays where it was, turned off (its line already left the basket).
+  // The price's "Sold out" label says it to screen readers; the dimmed button is left out for them.
   if (soldOut)
     return (
       <span className={`order-slot ${className}`}>
-        <button type="button" className="order-add" disabled aria-label={`${SOLD_OUT[lang]}: ${label}`}>
+        <button type="button" className="order-add" disabled aria-hidden="true" tabIndex={-1}>
           <UiIcon name="plus" className="size-4" />
           <span aria-hidden="true">{orderText("add", lang)}</span>
         </button>

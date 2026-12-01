@@ -5,7 +5,7 @@ import { SectionHead } from "../components/SectionHead";
 import { ItemTitle } from "../components/SectionTitle";
 import { formatPrice, uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
-import { soldOutMark, useSoldOut } from "../lib/availability";
+import { SoldOutLabel, soldOutMark, useSoldOut } from "../lib/availability";
 import type { MenuItem, MenuSection } from "../lib/types";
 
 export function Menu({ section }: { section: MenuSection }) {
@@ -120,11 +120,20 @@ function ItemPrice({ item, inTable = false }: { item: MenuItem; inTable?: boolea
   const { text, lang } = useSite();
   const soldOut = useSoldOut(item.key);
   if (!item.price) return null;
-  if (inTable) return <span className="sold-out-end" {...soldOutMark(soldOut, lang)}>{formatPrice(item.price, lang)}</span>;
+  const price = formatPrice(item.price, lang);
+  const label = <SoldOutLabel soldOut={soldOut} lang={lang} price={price} />;
+  if (inTable)
+    return (
+      <span className="sold-out-end" {...soldOutMark(soldOut)}>
+        {price}
+        {label}
+      </span>
+    );
   return (
-    <p className="sold-out-end shrink-0 font-heading text-lg font-bold whitespace-nowrap" {...soldOutMark(soldOut, lang)}>
-      {formatPrice(item.price, lang)}
+    <p className="sold-out-end shrink-0 font-heading text-lg font-bold whitespace-nowrap" {...soldOutMark(soldOut)}>
+      {price}
       {item.unit && <span className="ms-1 font-body text-sm font-normal opacity-80">/ {text(item.unit)}</span>}
+      {label}
     </p>
   );
 }

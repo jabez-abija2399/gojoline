@@ -148,7 +148,7 @@ For a person, use first-person, warm copy; `highlights` and `facts` only with fa
 
 ## Sold out (the owner's switch, not content)
 
-Owners mark priced `menu` items and `cards` sold out in their dashboard or on Telegram; the live site shows "Sold out" over the price and turns the item's Add button off in a minute or two, with no rebuild. Never write "sold out" into site.json yourself: when the owner says something has run out, tell them to use the switches under Business info → Sold out today, or /soldout on Telegram. Each priced item is known by its English name (or its card page's `slug`); when you rename an item the owner has marked sold out, give it `"id"` set to the old name in lowercase words joined by hyphens ("macchiato"), so the switch stays on it. Otherwise leave `id` out.
+Owners mark priced `menu` items and `cards` sold out in their dashboard or on Telegram; the live site shows "Sold out" over the price and turns the item's Add button off in a minute or two, with no rebuild. Never write "sold out" into site.json yourself: when the owner says something has run out, tell them to use the switches under Business info → Sold out, or /soldout on Telegram (a mark stays until the owner switches it back). Each priced item is known by its English name (or its card page's `slug`); when you rename an item the owner has marked sold out, give it `"id"` set to the old name in lowercase words joined by hyphens ("macchiato"), so the switch stays on it. Otherwise leave `id` out.
 
 ## Detail pages
 
