@@ -1,7 +1,11 @@
 // Validates src/site.json against the schema and checks theme contrast.
 // Output is written for the AI agent: one problem per line, with the path to fix.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { siteSchema, themeWarnings } from "../src/lib/schema.ts";
+import { checkCustomProgram, checkCustomSource, formatProblems } from "./custom-check.ts";
 
 // A path may be given to check another file (a preset); the default is the site itself.
 const raw = readFileSync(process.argv[2] ?? new URL("../src/site.json", import.meta.url), "utf8");
@@ -37,6 +41,27 @@ if (!result.success) {
     Object.values(v).forEach(walk);
   };
   walk(result.data);
+  problems.push(...customProblems(result.data.pages.flatMap((p) => p.sections.flatMap((s) => (s.type === "custom" ? [s.id] : [])))));
+}
+
+/** Custom sections: their code exists and passes the same checks as on Gojoline's server, plus the typed ones. */
+function customProblems(ids: string[]): string[] {
+  const out: string[] = [];
+  const files: string[] = [];
+  for (const id of ids) {
+    const path = new URL(`../src/custom/${id}.tsx`, import.meta.url);
+    if (!existsSync(path)) {
+      out.push(`custom section "${id}": its code src/custom/${id}.tsx is missing`);
+      continue;
+    }
+    out.push(...formatProblems(`src/custom/${id}.tsx`, checkCustomSource(readFileSync(path, "utf8"))));
+    files.push(fileURLToPath(path));
+  }
+  if (out.length || files.length === 0) return out;
+  const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
+  const config = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, ts.sys.readFile).config, ts.sys, dirname(configPath));
+  for (const [file, list] of checkCustomProgram(files, config.options)) out.push(...formatProblems(`src/custom/${file.split("/").pop()}`, list));
+  return out;
 }
 
 if (problems.length) {

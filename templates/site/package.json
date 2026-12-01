@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "check": "tsc --noEmit && node --experimental-strip-types scripts/validate.ts",
-    "build": "npm run check && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
+    "build": "npm run check && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs && node scripts/custom-budget.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run"
   },

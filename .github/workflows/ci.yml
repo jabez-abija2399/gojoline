@@ -102,3 +102,6 @@ jobs:
           echo "cafe + posts + pay JS gzip: $size bytes"
           test "$size" -le 102400
           cp /tmp/site.json.bak src/site.json
+      # A custom section (pilot): prerendered in both languages, in its own small chunk, index within budget.
+      - name: Custom section build
+        run: node scripts/try-custom.mjs

@@ -7,6 +7,8 @@ import { publishMeta, seoMeta } from "./lib/meta";
 import { withBase } from "./lib/base";
 import { site } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
+import { customIds, loadCustom } from "./lib/custom";
+import { customLoaders } from "virtual:gojo-custom";
 
 export interface RenderedPage {
   url: string;
@@ -18,6 +20,11 @@ export interface RenderedPage {
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+/** Loads the site's custom sections before any page is rendered (scripts/prerender.mjs). */
+export async function prepare(): Promise<void> {
+  await loadCustom(customIds(site.pages), customLoaders);
 }
 
 /** Every URL the site serves: each page in each language. */

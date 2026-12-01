@@ -11,3 +11,8 @@ interface ImportMetaEnv {
   readonly VITE_LIVE?: string;
   readonly VITE_REST_AT_HOST?: string;
 }
+
+/** The custom sections this site uses (scripts/custom-sections.ts). */
+declare module "virtual:gojo-custom" {
+  export const customLoaders: Record<string, () => Promise<{ default: unknown }>>;
+}

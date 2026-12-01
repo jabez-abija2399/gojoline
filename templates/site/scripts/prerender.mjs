@@ -6,7 +6,9 @@ import { pathToFileURL } from "node:url";
 const root = process.cwd();
 const dist = join(root, "dist");
 const template = readFileSync(join(dist, "index.html"), "utf8");
-const { render, routes, siteUrl } = await import(pathToFileURL(join(root, "dist-ssr", "entry-server.js")).href);
+const { render, routes, siteUrl, prepare } = await import(pathToFileURL(join(root, "dist-ssr", "entry-server.js")).href);
+// Custom sections' code, loaded before rendering (a section whose code fails here stops the build).
+await prepare();
 
 const escapeAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 const urls = routes();

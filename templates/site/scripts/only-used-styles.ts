@@ -67,11 +67,11 @@ export function onlyUsedStyles(): Plugin {
         this.addWatchFile(siteJson);
         return /"art"\s*:\s*"(dashboard|mobile|chart)"/.test(readSite()) ? null : "export const appScenes = {};";
       }
-      // News posts and payment details: only for a site with that section.
-      const optional = /\/src\/sections\/(Posts|Pay)\.tsx$/.exec(id.split("?")[0]!);
+      // News posts, payment details and custom sections: only for a site with that section.
+      const optional = /\/src\/sections\/(Posts|Pay|Custom)\.tsx$/.exec(id.split("?")[0]!);
       if (optional) {
         this.addWatchFile(siteJson);
-        const type = optional[1] === "Posts" ? "posts" : "pay";
+        const type = optional[1]!.toLowerCase();
         return new RegExp(`"type"\\s*:\\s*"${type}"`).test(readSite()) ? null : `export function ${optional[1]}() { return null; }`;
       }
       // Ordering: the basket and its styles only for a site that takes orders.
@@ -110,7 +110,7 @@ export function onlyUsedStyles(): Plugin {
     },
     handleHotUpdate({ file, server }) {
       if (file !== siteJson) return;
-      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx)|sections\/(Posts|Pay|Detail)\.tsx|order\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
+      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx)|sections\/(Posts|Pay|Custom|Detail)\.tsx|order\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
     },
   };
 }
