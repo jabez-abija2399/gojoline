@@ -164,6 +164,10 @@ Keep the "Zero spend budget" too: it emails you if real money is ever charged.
 - **After changing a script in `deploy/server/`:** run `sudo bash /opt/gojoline/deploy/server/setup.sh` once to install it.
 - **Site workspaces:** `sudo docker ps --filter label=gojoline.sandbox=1` (at most 2 run at once; idle ones stop after 15 minutes).
 - **Runner logs:** `cd /opt/gojoline/deploy/server && sudo docker compose logs --tail 50 runner`
+- **How long publishes take:** `cd /opt/gojoline/deploy/server && sudo docker compose logs app | grep "publish timings"`
+  (milliseconds per stage: preparing, building, checking, going_live, and the total). The runner's
+  `/pack` sends a built site back in one piece; the update rebuilds the runner and the workspace image
+  by itself, nothing to run by hand.
 - **Restart:** `cd /opt/gojoline/deploy/server && sudo docker compose restart`
 
 ## When you leave this server (or it is no longer needed)

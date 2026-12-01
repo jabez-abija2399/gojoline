@@ -44,6 +44,17 @@ describe("publishSite", () => {
     expect(again.ok && again.site.slug).toBe("selam-coffee");
   });
 
+  it("tells the owner each stage as the publish reaches it (and stops where a build fails)", async () => {
+    const p = await projectWithVersion();
+    const stages: string[] = [];
+    expect((await publishSite(deps, alice, p.id, "selam-coffee", { onStage: (s) => stages.push(s) })).ok).toBe(true);
+    expect(stages).toEqual(["preparing", "building", "checking", "going_live"]);
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v2", files: { "src/site.ts": siteTs, "src/site.json": '{"name":{"en":"BROKEN"}}' } });
+    stages.length = 0;
+    expect(await publishSite(deps, alice, p.id, "selam-coffee", { onStage: (s) => stages.push(s) })).toMatchObject({ ok: false, error: "build_failed" });
+    expect(stages).toEqual(["preparing", "building"]);
+  });
+
   it("records and announces a live site's changed payment account, not an unchanged one", async () => {
     const pay = (account: string, tagline = "") => ({ "src/site.ts": siteTs, "src/site.json": JSON.stringify({ name: { en: `Selam Coffee${tagline}` }, pages: [{ path: "/", sections: [{ type: "pay", heading: { en: "How to pay" }, methods: [{ kind: "cbe", account, holder: { en: "Selam Coffee" } }] }] }] }) });
     const audits: { action: string }[] = [];

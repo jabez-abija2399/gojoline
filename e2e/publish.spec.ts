@@ -23,7 +23,9 @@ test("publish a site, then publish changes to the same address", async ({ page }
 
   const slug = `bole-bakery-${Date.now().toString(36)}`;
   await address.fill(slug);
+  const request = page.waitForRequest((r) => r.url().endsWith("/publish") && r.method() === "POST");
   await dialog.getByRole("button", { name: "Publish now" }).click();
+  const publishUrl = (await request).url();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
   await expect(page.getByText(`https://${slug}.sites.example`).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeFocused();
@@ -41,4 +43,15 @@ test("publish a site, then publish changes to the same address", async ({ page }
   await expectNoSeriousA11yIssues(page);
   await page.getByRole("button", { name: "Publish my latest changes" }).click();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
+
+  // The dialog's progress comes from the server's own stages, in order, then the answer; a
+  // client that doesn't ask for progress gets plain JSON as before.
+  const origin = String(test.info().project.use.baseURL);
+  const streamed = await page.request.post(publishUrl, { data: { slug }, headers: { origin, Accept: "application/x-ndjson" } });
+  expect(streamed.headers()["content-type"]).toContain("application/x-ndjson");
+  const lines = (await streamed.text()).trim().split("\n").map((l) => JSON.parse(l) as { type: string; stage?: string; status?: number; url?: string });
+  expect(lines.filter((l) => l.type === "stage").map((l) => l.stage)).toEqual(["preparing", "building", "checking", "going_live"]);
+  expect(lines.at(-1)).toMatchObject({ type: "result", status: 200, url: `https://${slug}.sites.example` });
+  const plain = await page.request.post(publishUrl, { data: { slug }, headers: { origin } });
+  expect(await plain.json()).toMatchObject({ url: `https://${slug}.sites.example` });
 });

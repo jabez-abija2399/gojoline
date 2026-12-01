@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, Globe, Loader2, Rocket } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
+import { PUBLISH_STAGES, type PublishStage } from "@/lib/publish/progress";
+import { readProgress } from "./publish-progress";
 
 // Shown only inside the open Publish dialog.
 const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.ShowcaseOptIn));
@@ -12,7 +14,7 @@ const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.Sh
 const DomainSection = dynamic(() => import("./domain-section").then((m) => m.DomainSection));
 
 type Info = { slug: string; url: string | null; status: "pending" | "published" | "taken_down" | null; publishedVersion: number | null; prefix: string; suffix: string };
-type Phase = { kind: "idle" } | { kind: "publishing" } | { kind: "done"; url: string } | { kind: "error"; code: string };
+type Phase = { kind: "idle" } | { kind: "publishing"; stage?: PublishStage } | { kind: "done"; url: string } | { kind: "error"; code: string };
 
 interface Props {
   t: Messages["builder"];
@@ -97,14 +99,16 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
     try {
       const res = await fetch(`/api/projects/${projectId}/publish`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
         body: JSON.stringify({ slug }),
       });
-      const data = await res.json().catch(() => ({}));
       if (res.status === 429) return setPhase({ kind: "error", code: "too_many" });
-      if (!res.ok) return setPhase({ kind: "error", code: typeof data.error === "string" ? data.error : "failed" });
-      setInfo((i) => (i ? { ...i, url: data.url, slug: data.slug, status: "published", publishedVersion: data.publishedVersion } : i));
-      setPhase({ kind: "done", url: data.url });
+      // Progress lines as the server reaches each stage, then the answer (plain JSON when refused early).
+      const data = res.headers.get("content-type")?.includes("ndjson") ? await readProgress(res, (stage) => setPhase({ kind: "publishing", stage })) : { status: res.status, ...(await res.json().catch(() => ({}))) };
+      if (data.status !== 200 || typeof data.url !== "string") return setPhase({ kind: "error", code: typeof data.error === "string" ? data.error : "failed" });
+      const url = data.url;
+      setInfo((i) => (i ? { ...i, url, slug: String(data.slug), status: "published", publishedVersion: typeof data.publishedVersion === "number" ? data.publishedVersion : null } : i));
+      setPhase({ kind: "done", url });
     } catch {
       setPhase({ kind: "error", code: "failed" });
     }
@@ -243,11 +247,7 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
                   )}
                 </p>
               )}
-              {phase.kind === "publishing" && (
-                <p role="status" className="flex items-center gap-2 text-ink">
-                  <Loader2 aria-hidden="true" className="size-4 animate-spin" /> {t.publishing}
-                </p>
-              )}
+              {phase.kind === "publishing" && <PublishProgress t={t} stage={phase.stage} />}
               <button
                 type="button"
                 onClick={publish}
@@ -270,5 +270,28 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
         </div>
       </dialog>
     </>
+  );
+}
+
+/** The stage the server reported last (its own events, not a timer), with a step bar. */
+function PublishProgress({ t, stage }: { t: Messages["builder"]; stage?: PublishStage }) {
+  const step = stage ? PUBLISH_STAGES.indexOf(stage) + 1 : 0;
+  const total = PUBLISH_STAGES.length;
+  return (
+    <div role="status" className="flex flex-col gap-2 text-ink">
+      <p className="flex items-center gap-2">
+        <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" /> {stage ? t.publishStages[stage] : t.publishing}
+      </p>
+      {stage && (
+        <>
+          <div aria-hidden="true" className="flex gap-1">
+            {PUBLISH_STAGES.map((s, i) => (
+              <span key={s} className={`h-1.5 flex-1 rounded-full ${i < step ? "bg-lagoon" : "bg-line"}`} />
+            ))}
+          </div>
+          <p className="text-sm text-ink-muted">{t.publishStep.replace("{n}", String(step)).replace("{total}", String(total))}</p>
+        </>
+      )}
+    </div>
   );
 }
