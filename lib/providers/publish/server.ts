@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, readdir, readlink, rename, rm, stat, statfs, symlink, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, readFile, readdir, readlink, rename, rm, stat, statfs, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { getMessages } from "@/lib/i18n";
 import { NOTICE_STYLE, escapeHtml } from "@/lib/publish/notice";
@@ -131,12 +131,16 @@ export class ServerPublishProvider implements PublishProvider {
     const deployment = `${Date.now().toString(36)}${randomBytes(4).toString("hex")}`;
     // Written under a temporary name, then renamed: a half-written deployment is never served.
     const tmp = join(dir, `.tmp-${deployment}`);
+    // Files the live deployment already has, byte for byte, are linked rather than written again
+    // (photos and scripts rarely change between publishes): less to write, half the disk.
+    const live = input.takedown ? null : (await this.state(slug))?.deployment ?? null;
     await mkdir(tmp, { recursive: true });
     try {
       for (const f of files) {
         const target = resolve(tmp, f.path);
         if (!target.startsWith(tmp + sep)) continue;
         await mkdir(resolve(target, ".."), { recursive: true });
+        if (live && (await this.linkSame(join(dir, live), f, target))) continue;
         await writeFile(target, f.data, { mode: 0o644 });
       }
       await rename(tmp, join(dir, deployment));
@@ -156,6 +160,25 @@ export class ServerPublishProvider implements PublishProvider {
     // Keep the previous version (requests already in flight, a quick look back), drop the rest.
     await this.prune(slug, deployment, 1).catch((e: unknown) => console.warn("prune failed", slug, e));
     return { url: this.urlFor(slug), deploymentId: deployment, providerProjectId: providerId(slug) };
+  }
+
+  /**
+   * Hard-links `target` to the same file of an earlier deployment when that file is a plain file
+   * with exactly these bytes. Deployments are never changed after they are written, so the link
+   * is as good as a copy. False (write it instead) on any doubt.
+   */
+  private async linkSame(previous: string, f: { path: string; data: Buffer }, target: string): Promise<boolean> {
+    const source = resolve(previous, f.path);
+    if (!source.startsWith(previous + sep)) return false;
+    try {
+      const s = await lstat(source);
+      if (!s.isFile() || s.size !== f.data.length) return false;
+      if (!(await readFile(source)).equals(f.data)) return false;
+      await link(source, target);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Switches `current` to the deployment in one step (a symlink renamed over the old one). */

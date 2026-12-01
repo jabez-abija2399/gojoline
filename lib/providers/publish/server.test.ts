@@ -40,6 +40,31 @@ describe("ServerPublishProvider", () => {
     expect((await readdir(join(dir, "bole-cafe"))).filter((n) => /^[a-z0-9]{8,}$/.test(n))).toEqual([ids[3]]);
   });
 
+  it("links files the live deployment already has, byte for byte, and writes the rest", async () => {
+    const photo = { path: "images/a.webp", data: Buffer.from([1, 2, 3]) };
+    const first = await host.publish({ slug: "bole-cafe", files: [page("v1"), photo, { path: "assets/a.js", data: Buffer.from("one") }], headers: [] });
+    await new Promise((r) => setTimeout(r, 2));
+    const second = await host.publish({ slug: "bole-cafe", files: [page("v2"), photo, { path: "assets/a.js", data: Buffer.from("two") }], headers: [], providerProjectId: "srv:bole-cafe" });
+    const at = (id: string, p: string) => join(dir, "bole-cafe", id, p);
+    // Same bytes: the same file on disk (one inode, two names).
+    expect((await stat(at(second.deploymentId, "images/a.webp"))).ino).toBe((await stat(at(first.deploymentId, "images/a.webp"))).ino);
+    expect((await stat(at(second.deploymentId, "images/a.webp"))).nlink).toBe(2);
+    // Same path, other bytes: written anew, and the old deployment keeps its own copy.
+    expect((await stat(at(second.deploymentId, "assets/a.js"))).ino).not.toBe((await stat(at(first.deploymentId, "assets/a.js"))).ino);
+    expect(await readFile(at(first.deploymentId, "assets/a.js"), "utf8")).toBe("one");
+    expect(await readFile(join(dir, "bole-cafe", "current", "assets/a.js"), "utf8")).toBe("two");
+    // Pruning the old deployment leaves the linked file in place.
+    await host.restrictOldDeployments("srv:bole-cafe");
+    expect(await exists(join(dir, "bole-cafe", first.deploymentId))).toBe(false);
+    expect(await readFile(join(dir, "bole-cafe", "current", "images/a.webp"))).toEqual(photo.data);
+  });
+
+  it("never links a takedown notice to the site's files", async () => {
+    const first = await host.publish({ slug: "bole-cafe", files: [page("same")], headers: [] });
+    const notice = await host.publish({ slug: "bole-cafe", files: [page("same")], headers: [], providerProjectId: "srv:bole-cafe", takedown: true });
+    expect((await stat(join(dir, "bole-cafe", notice.deploymentId, "index.html"))).ino).not.toBe((await stat(join(dir, "bole-cafe", first.deploymentId, "index.html"))).ino);
+  });
+
   it("refuses a brand-new site over someone else's files, and a mismatched saved ID", async () => {
     await host.publish({ slug: "bole-cafe", files: [page("a")], headers: [] });
     await expect(host.publish({ slug: "bole-cafe", files: [page("b")], headers: [] })).rejects.toThrow("slug_taken");
