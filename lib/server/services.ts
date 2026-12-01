@@ -75,6 +75,7 @@ import { MemoryVisitCounter, RedisVisitCounter } from "@/lib/visits/counter";
 import { DbVisitsDailyStore, MemoryVisitsDailyStore } from "@/lib/visits/daily";
 import type { VisitDeps } from "@/lib/visits/stats";
 import { PublicSiteCache } from "@/lib/cloud/site-cache";
+import { DbAvailabilityStore, MemoryAvailabilityStore, type AvailabilityStore } from "@/lib/availability/store";
 import { TelegramNotifier } from "@/lib/telegram/notifier";
 import { DbTelegramStore, MemoryTelegramStore, type TelegramStore } from "@/lib/telegram/store";
 import { DbFeedbackStore, MemoryFeedbackStore } from "@/lib/feedback/store";
@@ -235,6 +236,8 @@ interface Services {
   checkText: (texts: string[], ctx: { userId: string; projectId: string }) => ReturnType<typeof checkOwnerText>;
   /** Sites as the public Data API sees them, cached a minute per server (info and visits routes). */
   publicSites: PublicSiteCache;
+  /** Items the owner marked sold out on their live site. */
+  availability: AvailabilityStore;
   /** Owner feedback and the team's replies. */
   feedback: FeedbackStore;
   /** Admin analytics counters (link clicks, publishes); counts only. */
@@ -283,6 +286,7 @@ export function services(): Services {
       usageReport: usage as unknown as UsageReport,
       moderation: null,
       siteSettings: db ? new DbSiteSettingsStore(db) : new MemorySiteSettingsStore(),
+      availability: db ? new DbAvailabilityStore(db) : new MemoryAvailabilityStore(),
       visits: { counter: new MemoryVisitCounter(), daily: new MemoryVisitsDailyStore(async () => null) },
       analyticsEvents: db ? new DbEventStore(db) : new MemoryEventStore(),
       checkText: (texts, ctx) => checkOwnerText(texts, null, ctx),
@@ -336,14 +340,16 @@ export function services(): Services {
     }
     const settingsDb = svc.siteSettings instanceof DbSiteSettingsStore ? svc.siteSettings : null;
     svc.publicSites = new PublicSiteCache(async (id) => {
+      // One query with the database (site, details and sold-out keys together).
       if (settingsDb) return settingsDb.publicEntry(id);
       const site = await svc.publish?.cloud?.publicSite(id);
-      return site ? { site, business: await svc.siteSettings.publicBusiness(id) } : null;
+      return site ? { site, business: await svc.siteSettings.publicBusiness(id), soldOut: await svc.availability.publicSoldOut(id) } : null;
     });
     svc.visits = pickVisits(process.env, async (id) => (await svc.publish?.cloud?.publicSite(id))?.ownerId ?? null);
     if (svc.publish) {
       svc.publish.entitlements = billing.entitlements;
       svc.publish.settings = svc.siteSettings;
+      svc.publish.availability = svc.availability;
       svc.publish.countPublish = (kind) => svc.analyticsEvents.bump(addisDay(Date.now()), "publish", kind);
       // Keywords always; the AI check when an API key is set (never in e2e).
       const key = process.env.SAYSITE_ANTHROPIC_API_KEY;

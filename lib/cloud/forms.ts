@@ -28,6 +28,8 @@ export const ORDER_FORM: FormDef = formDef.parse({
     { name: "name", label: { en: "Name", am: "ስም" }, type: "text" },
     { name: "address", label: { en: "Deliver to", am: "የሚደርስበት ቦታ" }, type: "textarea" },
     { name: "note", label: { en: "Note", am: "ማስታወሻ" }, type: "textarea" },
+    // Filled by the Data API only (lib/cloud/submit.ts): items marked sold out when the order came.
+    { name: "sold_out", label: { en: "Sold out when ordered", am: "ሲታዘዝ ያለቀ" }, type: "textarea" },
   ],
 });
 
@@ -55,6 +57,8 @@ export function scanForms(siteJson: string): FormScan {
       const parsed = formDef.safeParse(section);
       const id = (section as { id?: unknown }).id;
       if (!parsed.success) invalid.push(typeof id === "string" ? id : "?");
+      // Reserved for the basket's orders (its fields, and the server-only sold-out flag).
+      else if (parsed.data.id === ORDER_FORM.id) invalid.push(parsed.data.id);
       else if (forms.some((f) => f.id === parsed.data.id)) invalid.push(parsed.data.id);
       else forms.push(parsed.data);
     }

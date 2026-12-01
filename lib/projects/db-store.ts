@@ -116,6 +116,15 @@ export class DbProjectStore implements ProjectStore {
     return (row as Version | undefined) ?? null;
   }
 
+  async versionFile(ownerId: string, projectId: string, number: number, path: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ file: sql<string | null>`${projectVersions.files} ->> ${path}` })
+      .from(projectVersions)
+      .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.ownerId, ownerId), eq(projectVersions.number, number)))
+      .limit(1);
+    return row?.file ?? null;
+  }
+
   async latestVersion(ownerId: string, projectId: string): Promise<Version | null> {
     const [row] = await this.db
       .select()

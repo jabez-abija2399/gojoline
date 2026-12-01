@@ -10,6 +10,7 @@ import { AppShell } from "@/components/app/app-shell";
 // Each section's client code loads only with its own tab.
 const MessagesPanel = dynamic(() => import("@/components/dashboard/messages-panel").then((m) => m.MessagesPanel));
 const BusinessPanel = dynamic(() => import("@/components/dashboard/business-panel").then((m) => m.BusinessPanel));
+const AvailabilityPanel = dynamic(() => import("@/components/dashboard/availability-panel").then((m) => m.AvailabilityPanel));
 const SettingsPanel = dynamic(() => import("@/components/dashboard/settings-panel").then((m) => m.SettingsPanel));
 const GrowPanel = dynamic(() => import("@/components/dashboard/grow-panel").then((m) => m.GrowPanel));
 import { currentUser } from "@/lib/auth/session";
@@ -133,7 +134,13 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
             <MessagesPanel t={d} locale={lang} projectId={id} />
           </div>
         )}
-        {tab === "info" && <BusinessPanel t={d} locale={lang} projectId={id} state={{ live: published, outdated: header.outdated }} />}
+        {tab === "info" && (
+          <>
+            {/* Day-to-day first: what has run out today. */}
+            <AvailabilityPanel t={d.soldOut} locale={lang} projectId={id} />
+            <BusinessPanel t={d} locale={lang} projectId={id} state={{ live: published, outdated: header.outdated }} />
+          </>
+        )}
         {tab === "settings" && (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
             <SettingsPanel

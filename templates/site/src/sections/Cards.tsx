@@ -5,6 +5,7 @@ import { Rail } from "../components/Rail";
 import { SectionHead } from "../components/SectionHead";
 import { ItemTitle } from "../components/SectionTitle";
 import { AddToOrder } from "../components/Order";
+import { SoldOutLabel, soldOutMark, useSoldOut } from "../lib/availability";
 import { formatPrice, uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import type { CardItem, CardsSection } from "../lib/types";
@@ -250,13 +251,16 @@ function Badge({ item }: { item: CardItem }) {
   return <span className="badge absolute start-3 top-3">{text(item.badge)}</span>;
 }
 
+/** The price and its note; "Sold out" is drawn in its place when the owner says so (no shift). */
 function PriceLine({ item }: { item: CardItem }) {
   const { text, lang } = useSite();
+  const soldOut = useSoldOut(item.key);
   if (!item.price) return null;
   return (
-    <span className="flex flex-wrap items-baseline gap-x-2">
+    <span className="flex flex-wrap items-baseline gap-x-2" {...soldOutMark(soldOut)}>
       <span className="font-heading text-xl font-bold">{formatPrice(item.price, lang)}</span>
       {item.priceNote && <span className="small-label">{text(item.priceNote)}</span>}
+      <SoldOutLabel soldOut={soldOut} lang={lang} price={formatPrice(item.price, lang)} />
     </span>
   );
 }
@@ -285,7 +289,7 @@ function Body({ item, at, large = false, quiet = false }: { item: CardItem; /** 
       {(item.price || item.action || detail) && (
         <div className={`flex flex-wrap items-center justify-between gap-3 ${large ? "mt-3" : "mt-auto border-t border-line pt-3"}`}>
           <PriceLine item={item} />
-          {item.price && <AddToOrder name={item.title} price={item.price} at={at} />}
+          {item.price && <AddToOrder name={item.title} price={item.price} item={item.key} at={at} />}
           {/* A card with its own page leads there; its main action waits on that page. */}
           {detail ? (
             <a href={detail.href} className={large && !quiet ? "btn btn-primary" : "arrow-link"}>

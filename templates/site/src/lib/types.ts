@@ -165,6 +165,10 @@ export interface AboutSection {
 }
 
 export interface MenuItem {
+  /** Optional stable name for the item (lowercase words and hyphens): keep it when renaming, so "sold out" stays on it. */
+  id?: string;
+  /** Filled at build from the section and the id or name (lib/items.ts); never written in site.json. */
+  key?: string;
   name: Text;
   description?: Text;
   price?: Price;
@@ -216,6 +220,10 @@ export interface GallerySection {
 
 /** One card with a picture: a room, a property, a tour, a product, a person, a project. */
 export interface CardItem {
+  /** Optional stable name for the item (lowercase words and hyphens): keep it when renaming, so "sold out" stays on it. */
+  id?: string;
+  /** Filled at build from the section and the id, page slug or title (lib/items.ts); never written in site.json. */
+  key?: string;
   image?: Image;
   title: Text;
   /** A line under the title: a role, a place, a category. */

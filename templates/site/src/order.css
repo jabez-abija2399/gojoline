@@ -43,9 +43,14 @@
       background-color 160ms,
       color 160ms;
   }
-  .order-add:hover {
+  .order-add:hover:enabled {
     background: var(--site-primary);
     color: var(--site-on-primary);
+  }
+  /* Sold out: the button stays in its place, turned off (lib/availability.ts). */
+  .order-add:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
   [data-style="noir"] .order-add,
   .on-dark .order-add {
@@ -102,6 +107,25 @@
   }
   .order-bar.above-actions {
     bottom: calc(4.6rem + env(safe-area-inset-bottom));
+  }
+  /* Sold-out items taken out of the basket: a short note above the pill (Order.tsx). */
+  .order-notice {
+    position: fixed;
+    inset-inline: 0.75rem;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    z-index: 35;
+    margin-inline: auto;
+    max-width: 26rem;
+    border-radius: var(--order-round);
+    background: var(--site-text);
+    color: var(--site-background);
+    padding: 0.6rem 1rem;
+    font-size: 0.9375rem;
+    text-align: center;
+    pointer-events: none;
+  }
+  .order-notice.above-actions {
+    bottom: calc(8.4rem + env(safe-area-inset-bottom));
   }
   @media (min-width: 768px), (max-height: 480px) {
     .order-bar.above-actions {

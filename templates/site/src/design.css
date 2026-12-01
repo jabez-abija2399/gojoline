@@ -508,6 +508,40 @@
       scroll-padding-inline: 1.5rem;
     }
   }
+  /*
+   * Sold out (lib/availability.ts): the price keeps its place, hidden, and the label (real text,
+   * so screen readers hear it) sits over it, so nothing moves when the live answer arrives.
+   */
+  [data-sold-out] {
+    position: relative;
+    visibility: hidden;
+  }
+  .sold-out-label {
+    visibility: visible;
+    position: absolute;
+    inset-inline-start: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    padding: 0.2rem 0.7rem;
+    font-family: var(--site-font-body);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .sold-out-end .sold-out-label {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+  }
+  /* Beside a large price (a card's own page), a larger label. */
+  .sold-out-large .sold-out-label {
+    font-size: 1.125rem;
+    padding: 0.35rem 1rem;
+  }
   .badge {
     border-radius: 999px;
     background: var(--site-surface);

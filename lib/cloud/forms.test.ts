@@ -92,6 +92,9 @@ describe("orders from the basket", () => {
   const base = { pages: [{ path: "/", sections: [] }] };
   it("registers the Orders form only when ordering is on", () => {
     expect(scanForms(JSON.stringify({ ...base, ordering: { enabled: true } })).forms.map((f) => f.id)).toEqual(["web-order"]);
+    // A site's own form can't take the basket's id (its sold-out flag is the server's alone).
+    const own = { type: "form", id: "web-order", kind: "order", heading: { en: "x" }, fields: [{ name: "sold_out", label: { en: "a" }, type: "text" }], submitLabel: { en: "s" }, successMessage: { en: "ok" } };
+    expect(scanForms(JSON.stringify({ ...base, pages: [{ path: "/", title: { en: "x" }, sections: [own] }] })).invalid).toEqual(["web-order"]);
     expect(scanForms(JSON.stringify({ ...base, ordering: { enabled: false } })).forms).toEqual([]);
     expect(scanForms(JSON.stringify(base)).forms).toEqual([]);
   });

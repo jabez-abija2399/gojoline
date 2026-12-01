@@ -4,12 +4,14 @@ import type { PublicSite } from "./types";
 export interface PublicEntry {
   site: PublicSite;
   business: BusinessInfo | null;
+  /** Item keys the owner marked sold out (lib/availability). */
+  soldOut?: string[];
 }
 
 /**
  * What the public Data API needs per page view (status, key, origins, offline, business info),
  * kept for a minute per server so a view isn't a database query. Publishing, the offline
- * switch, a takedown and saving business info drop the entry here; other servers catch up
+ * switch, a takedown, saving business info and a sold-out switch drop the entry here; other servers catch up
  * within the minute.
  */
 export class PublicSiteCache {

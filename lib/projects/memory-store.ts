@@ -71,6 +71,10 @@ export class MemoryProjectStore implements ProjectStore {
     return this.versions.find((v) => v.projectId === projectId && v.number === number) ?? null;
   }
 
+  async versionFile(ownerId: string, projectId: string, number: number, path: string) {
+    return (await this.getVersion(ownerId, projectId, number))?.files[path] ?? null;
+  }
+
   async latestVersion(ownerId: string, projectId: string) {
     if (!this.owned(ownerId, projectId)) return null;
     const list = this.versions.filter((v) => v.projectId === projectId);

@@ -1,8 +1,17 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 
 const siteJson = fileURLToPath(new URL("../src/site.json", import.meta.url));
+const srcDir = fileURLToPath(new URL("../src/", import.meta.url));
+
+/** Every .ts/.tsx file under src (for the icon names the code uses). */
+export function sourceFiles(dir = srcDir): string[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f))
+    .map((f) => readFileSync(join(dir, f), "utf8"));
+}
 
 /** What a site without ordering gets for src/components/Order.tsx: nothing to load or run. */
 const ORDER_STUB = `export const ORDER_FORM_ID = "web-order";
@@ -28,6 +37,48 @@ export function keepUsedScenes(source: string, used: Set<string>): string {
   }
   return out.join("\n");
 }
+
+/** Each section file in src/sections and the section type it draws (sections/components.ts). */
+export const SECTION_FILES: Record<string, string> = {
+  About: "about", Cards: "cards", Contact: "contact", Cta: "cta", Faq: "faq", Form: "form", Gallery: "gallery", Give: "give", Hero: "hero",
+  MapEmbed: "map", Marquee: "marquee", Menu: "menu", Pay: "pay", Posts: "posts", Quote: "quote", Schedule: "schedule", Services: "services",
+  Stats: "stats", Steps: "steps", Tabs: "tabs", Testimonials: "testimonials", Timeline: "timeline", Custom: "custom",
+};
+
+/** Whether site.json has a section of this type (a stray match only keeps code, never drops it). */
+export const usesSection = (siteJson: string, type: string) => new RegExp(`"type"\\s*:\\s*"${type}"`).test(siteJson);
+
+/**
+ * Icon names the code draws by name (`<Icon name="phone"`, and `?? "check"` fallbacks), plus every
+ * `"icon": "x"` in site.json: the rest of the icon table is left out of the build.
+ */
+export function usedIcons(siteJson: string, code: string[]): Set<string> {
+  const used = new Set([...siteJson.matchAll(/"icon"\s*:\s*"([a-z-]+)"/g)].map((m) => m[1]!));
+  for (const source of code) {
+    for (const m of source.matchAll(/<Icon\s+name=(?:"([a-z-]+)"|\{[^}]*?\?\?\s*"([a-z-]+)"\s*\})/g)) used.add((m[1] ?? m[2])!);
+  }
+  return used;
+}
+
+/** The icon table without the names not in `used` (one entry per line: `  name: [...],`). */
+export function keepUsedIcons(source: string, used: Set<string>): string {
+  return source
+    .split("\n")
+    .filter((line) => {
+      const m = /^ {2}"?([a-z-]+)"?: \[/.exec(line);
+      return !m || used.has(m[1]!);
+    })
+    .join("\n");
+}
+
+/** What a site with no prices gets for src/lib/availability.ts: nothing can be sold out. */
+const AVAILABILITY_STUB = `export function setSoldOut() {}
+export const soldOutNow = () => new Set();
+export const onSoldOut = () => () => {};
+export const useSoldOut = () => false;
+export const SOLD_OUT = { en: "Sold out", am: "አልቋል" };
+export const soldOutMark = () => ({});
+export const SoldOutLabel = () => null;`;
 
 /** Styles that ship in their own file: only a site that uses one gets its CSS (it blocks the first paint), and only avant sites get the pointer script. */
 export function onlyUsedStyles(): Plugin {
@@ -67,12 +118,17 @@ export function onlyUsedStyles(): Plugin {
         this.addWatchFile(siteJson);
         return /"art"\s*:\s*"(dashboard|mobile|chart)"/.test(readSite()) ? null : "export const appScenes = {};";
       }
-      // News posts, payment details and custom sections: only for a site with that section.
-      const optional = /\/src\/sections\/(Posts|Pay|Custom)\.tsx$/.exec(id.split("?")[0]!);
-      if (optional) {
+      // Every section: its code only for a site that has one (sections/components.ts imports them all).
+      const section = /\/src\/sections\/([A-Za-z]+)\.tsx$/.exec(id.split("?")[0]!);
+      const type = section ? SECTION_FILES[section[1]!] : undefined;
+      if (section && type) {
         this.addWatchFile(siteJson);
-        const type = optional[1]!.toLowerCase();
-        return new RegExp(`"type"\\s*:\\s*"${type}"`).test(readSite()) ? null : `export function ${optional[1]}() { return null; }`;
+        return usesSection(readSite(), type) ? null : `export function ${section[1]}() { return null; }`;
+      }
+      // "Sold out" marks: only for a site that shows prices.
+      if (/\/src\/lib\/availability\.ts$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return readSite().includes('"amountMinor"') ? null : AVAILABILITY_STUB;
       }
       // Ordering: the basket and its styles only for a site that takes orders.
       if (/\/src\/components\/Order\.tsx$/.test(id.split("?")[0]!)) {
@@ -103,6 +159,11 @@ export function onlyUsedStyles(): Plugin {
       return style() === m[1] ? readFileSync(id.split("?")[0]!, "utf8") : "";
     },
     transform(code, id) {
+      // Only the icons this site draws.
+      if (/\/src\/components\/Icon\.tsx$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return { code: keepUsedIcons(code, usedIcons(readSite(), sourceFiles())), map: null };
+      }
       if (!/\/src\/components\/Art\.tsx$/.test(id.split("?")[0]!)) return null;
       this.addWatchFile(siteJson);
       const used = new Set([...readSite().matchAll(/"art"\s*:\s*"([a-z]+)"/g)].map((m) => m[1]!));
@@ -110,7 +171,7 @@ export function onlyUsedStyles(): Plugin {
     },
     handleHotUpdate({ file, server }) {
       if (file !== siteJson) return;
-      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx)|sections\/(Posts|Pay|Custom|Detail)\.tsx|order\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
+      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Art\.tsx|Icon\.tsx)|lib\/availability\.ts|sections\/[A-Za-z]+\.tsx|order\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
     },
   };
 }

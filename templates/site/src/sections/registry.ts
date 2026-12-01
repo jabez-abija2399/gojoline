@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cardDetail, fact, icon, id, image, link, price, text } from "../lib/schema-parts.ts";
+import { cardDetail, fact, icon, id, image, itemId, link, price, text } from "../lib/schema-parts.ts";
 import type { Lang, Section, Text } from "../lib/types.ts";
 import { checkCustomContent } from "../lib/custom-content.ts";
 
@@ -142,7 +142,7 @@ export const sectionRegistry = {
   ),
   menu: entry(
     "menu",
-    z.object({ type: z.literal("menu"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), categories: z.array(z.object({ name: text, items: z.array(z.object({ name: text, description: text.optional(), price: price.optional(), tag: text.optional(), image: image.optional(), unit: text.optional() }).strict()).min(1).max(80) }).strict()).min(1).max(20), layout: z.enum(["list", "table"]).optional(), tone: z.literal("dark").optional() }).strict(),
+    z.object({ type: z.literal("menu"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), categories: z.array(z.object({ name: text, items: z.array(z.object({ id: itemId.optional(), name: text, description: text.optional(), price: price.optional(), tag: text.optional(), image: image.optional(), unit: text.optional() }).strict()).min(1).max(80) }).strict()).min(1).max(20), layout: z.enum(["list", "table"]).optional(), tone: z.literal("dark").optional() }).strict(),
     // A table takes "prices" (Menu.tsx); a list "menu".
     { name: { en: "Menu or price list", am: "ምናሌ ወይም የዋጋ ዝርዝር" }, purpose: { en: "Food, drinks or items with their prices", am: "ምግብ፣ መጠጥ ወይም ዕቃዎች ከዋጋቸው ጋር" }, category: "sell", anchor: "menu", blocks: [] },
   ),
@@ -344,7 +344,7 @@ export const sectionRegistry = {
   ),
   cards: entry(
     "cards",
-    z.object({ type: z.literal("cards"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), layout: z.enum(["grid", "feature", "scroll", "people", "stack", "index", "pricing"]).optional(), imageShape: z.enum(["arch"]).optional(), filters: z.boolean().optional(), items: z.array(z.object({ image: image.optional(), title: text, subtitle: text.optional(), description: text.optional(), price: price.optional(), priceNote: text.optional(), badge: text.optional(), meta: z.array(text).max(5).optional(), photos: z.array(image).max(8).optional(), action: link.optional(), detail: cardDetail.optional() }).strict()).min(1).max(24), action: link.optional(), tone: z.literal("dark").optional() }).strict(),
+    z.object({ type: z.literal("cards"), id, eyebrow: text.optional(), heading: text, intro: text.optional(), layout: z.enum(["grid", "feature", "scroll", "people", "stack", "index", "pricing"]).optional(), imageShape: z.enum(["arch"]).optional(), filters: z.boolean().optional(), items: z.array(z.object({ id: itemId.optional(), image: image.optional(), title: text, subtitle: text.optional(), description: text.optional(), price: price.optional(), priceNote: text.optional(), badge: text.optional(), meta: z.array(text).max(5).optional(), photos: z.array(image).max(8).optional(), action: link.optional(), detail: cardDetail.optional() }).strict()).min(1).max(24), action: link.optional(), tone: z.literal("dark").optional() }).strict(),
     {
       name: { en: "Picture cards", am: "የምስል ካርዶች" },
       purpose: { en: "Rooms, products or projects as cards", am: "ክፍሎች፣ ምርቶች ወይም ሥራዎች በካርድ" },
