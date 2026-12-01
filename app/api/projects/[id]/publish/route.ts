@@ -9,6 +9,8 @@ import { services } from "@/lib/server/services";
 
 export const maxDuration = 300;
 
+const HEARTBEAT_MS = 15_000;
+
 async function setup(id: string, mutating: boolean) {
   if (!z.uuid().safeParse(id).success) return { error: json(404, { error: "not_found" }) } as const;
   const g = await guardBuilder({ mutating, limit: mutating ? { name: "publish", perHour: 20 } : undefined });
@@ -47,11 +49,15 @@ export async function POST(request: Request, ctx: RouteContext<"/api/projects/[i
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       out = ndjsonSender(controller);
+      // A line at least every 15 s, so the dialog can tell a long build from a dropped connection.
+      const beat = setInterval(() => out?.send({ type: "ping" }), HEARTBEAT_MS);
       try {
         const a = await run((stage) => out?.send({ type: "stage", stage }));
         out.send({ type: "result", status: a.status, ...a.body });
       } catch {
         out.send({ type: "result", status: 502, error: "failed" });
+      } finally {
+        clearInterval(beat);
       }
       out.close();
     },

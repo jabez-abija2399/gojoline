@@ -2,10 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, ExternalLink, Globe, Loader2, Rocket } from "lucide-react";
+import { Check, CheckCircle2, Clock, ExternalLink, Globe, Loader2, Rocket } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import { PUBLISH_STAGES, type PublishStage } from "@/lib/publish/progress";
-import { readProgress } from "./publish-progress";
+import { checkLost, IDLE_MS, readProgress, type PublishAnswer } from "./publish-progress";
 
 // Shown only inside the open Publish dialog.
 const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.ShowcaseOptIn));
@@ -13,8 +13,8 @@ const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.Sh
 // Shown only inside the open Publish dialog: not in the builder's first download.
 const DomainSection = dynamic(() => import("./domain-section").then((m) => m.DomainSection));
 
-type Info = { slug: string; url: string | null; status: "pending" | "published" | "taken_down" | null; publishedVersion: number | null; prefix: string; suffix: string };
-type Phase = { kind: "idle" } | { kind: "publishing"; stage?: PublishStage } | { kind: "done"; url: string } | { kind: "error"; code: string };
+type Info = { slug: string; url: string | null; status: "pending" | "published" | "taken_down" | null; publishedVersion: number | null; publishedAt?: string | null; prefix: string; suffix: string };
+type Phase = { kind: "idle" } | { kind: "publishing"; stage?: PublishStage } | { kind: "lost" } | { kind: "done"; url: string } | { kind: "error"; code: string };
 
 interface Props {
   t: Messages["builder"];
@@ -80,38 +80,62 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   }, [phase]);
 
   const open = () => {
-    setPhase({ kind: "idle" });
+    // A publish still running (the owner closed the dialog meanwhile) keeps its progress.
+    setPhase((p) => (p.kind === "publishing" || p.kind === "lost" ? p : { kind: "idle" }));
     setCopied(false);
     dialogRef.current?.showModal();
     // Refresh in the background: the suggested address follows the site name.
     setLoading(true);
     void load().finally(() => setLoading(false));
   };
+  // Closing never stops a publish: it carries on and the live status updates when it ends.
   const close = () => {
-    if (phase.kind === "publishing") return;
     dialogRef.current?.close();
     openerRef.current?.focus();
   };
 
   const publish = async () => {
-    if (phase.kind === "publishing" || disabled) return;
+    if (phase.kind === "publishing" || phase.kind === "lost" || disabled) return;
     setPhase({ kind: "publishing" });
+    // The last publish time as the server has it now: after a lost connection, a newer one means it went online.
+    const before = await fetch(`/api/projects/${projectId}/publish`)
+      .then((r) => (r.ok ? (r.json() as Promise<Info>) : null))
+      .then((i) => (i ? (i.publishedAt ?? null) : (info?.publishedAt ?? null)))
+      .catch(() => info?.publishedAt ?? null);
+    // Nothing heard for this long (the server sends a line every 15 s): the connection is gone.
+    const controller = new AbortController();
+    const waiting = setTimeout(() => controller.abort(), IDLE_MS);
+    let data: PublishAnswer;
     try {
       const res = await fetch(`/api/projects/${projectId}/publish`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
         body: JSON.stringify({ slug }),
+        signal: controller.signal,
       });
+      clearTimeout(waiting);
       if (res.status === 429) return setPhase({ kind: "error", code: "too_many" });
       // Progress lines as the server reaches each stage, then the answer (plain JSON when refused early).
-      const data = res.headers.get("content-type")?.includes("ndjson") ? await readProgress(res, (stage) => setPhase({ kind: "publishing", stage })) : { status: res.status, ...(await res.json().catch(() => ({}))) };
-      if (data.status !== 200 || typeof data.url !== "string") return setPhase({ kind: "error", code: typeof data.error === "string" ? data.error : "failed" });
-      const url = data.url;
-      setInfo((i) => (i ? { ...i, url, slug: String(data.slug), status: "published", publishedVersion: typeof data.publishedVersion === "number" ? data.publishedVersion : null } : i));
-      setPhase({ kind: "done", url });
+      data = res.headers.get("content-type")?.includes("ndjson") ? await readProgress(res, (stage) => setPhase({ kind: "publishing", stage })) : { status: res.status, ...(await res.json().catch(() => ({}))) };
     } catch {
-      setPhase({ kind: "error", code: "failed" });
+      data = { status: 0, error: "lost" };
+    } finally {
+      clearTimeout(waiting);
     }
+    const live = (url: string, s: unknown, publishedVersion: unknown) => {
+      setInfo((i) => (i ? { ...i, url, slug: String(s), status: "published", publishedVersion: typeof publishedVersion === "number" ? publishedVersion : null } : i));
+      setPhase({ kind: "done", url });
+    };
+    if (data.status === 0) {
+      // The publish carries on on the server: look whether it went online before saying anything.
+      setPhase({ kind: "lost" });
+      const found = await checkLost(projectId, before);
+      return found ? live(found.url, found.slug, found.publishedVersion) : setPhase({ kind: "error", code: "lost" });
+    }
+    if (data.status === 200 && typeof data.url === "string") return live(data.url, data.slug, data.publishedVersion);
+    // A failure while going online is ours, not the owner's connection.
+    const code = typeof data.error === "string" ? data.error : "failed";
+    setPhase({ kind: "error", code: code === "failed" && data.lastStage === "going_live" ? "host_failed" : code });
   };
 
   const published = info?.status === "published" && info.url ? info.url : null;
@@ -120,6 +144,8 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   const address = published ?? (info?.status === "taken_down" && info.url ? info.url : null);
   const errorText = phase.kind === "error" ? ((t.publishErrors as Record<string, string>)[phase.code] ?? t.publishErrors.failed) : null;
   const slugError = phase.kind === "error" && phase.code.startsWith("slug");
+  const working = phase.kind === "publishing" || phase.kind === "lost";
+  const reviewPending = phase.kind === "error" && phase.code === "review_pending";
   const canOpen = hasVersion && !!info;
   const previewUrl = info ? `${info.prefix}${slug || "…"}${info.suffix}` : "";
 
@@ -170,12 +196,12 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
       >
         <div className="flex flex-col gap-4 p-5 sm:p-6">
           {phase.kind === "done" ? (
-            <div role="status" className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               <h2 id="publish-title" ref={doneRef} tabIndex={-1} className="flex items-center gap-2 text-lg font-semibold focus:outline-none">
                 <CheckCircle2 aria-hidden="true" className="size-6 shrink-0 text-ink" /> {t.publishedTitle}
               </h2>
               <p className="text-ink-muted">{t.publishedBody}</p>
-              <p className="break-all rounded-lg bg-paper px-3 py-2 font-medium">{phase.url}</p>
+              <p className="break-words rounded-lg bg-paper px-3 py-2 font-medium [overflow-wrap:anywhere]">{phase.url}</p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <a href={phase.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-medium text-white hover:bg-ink-hover text-sm lg:min-h-9">
                   <ExternalLink aria-hidden="true" className="size-4" /> {t.publishedOpen}
@@ -205,7 +231,7 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
             <>
               <h2 id="publish-title" className="text-lg font-semibold">{t.publishTitle}</h2>
               {address ? (
-                <p className="break-all rounded-lg bg-paper px-3 py-2 font-medium">{address}</p>
+                <p className="break-words rounded-lg bg-paper px-3 py-2 font-medium [overflow-wrap:anywhere]">{address}</p>
               ) : loading && !info ? (
                 <div aria-hidden="true" className="h-24 animate-pulse rounded-lg bg-line" />
               ) : (
@@ -230,13 +256,18 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
                       className="min-h-11 w-full rounded-lg border border-input bg-white px-3 text-base"
                     />
                     <p id="publish-slug-hint" className="text-ink-muted">{t.publishAddressHint}</p>
-                    <p id="publish-slug-preview" aria-live="polite" className="break-all rounded-lg bg-paper px-3 py-2 font-medium">
+                    <p id="publish-slug-preview" aria-live="polite" className="break-words rounded-lg bg-paper px-3 py-2 font-medium [overflow-wrap:anywhere]">
                       {previewUrl}
                     </p>
                   </div>
                 </>
               )}
-              {errorText && (
+              {reviewPending ? (
+                // Waiting for Gojoline's check is not a mistake: a calm note, and nothing to press again yet.
+                <p id="publish-error" ref={alertRef} tabIndex={-1} role="status" className="flex gap-2 rounded-lg bg-sunken px-4 py-3 text-ink">
+                  <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> <span>{errorText}</span>
+                </p>
+              ) : errorText && (
                 <p id="publish-error" ref={alertRef} tabIndex={-1} role="alert" className="rounded-lg bg-coral-soft px-4 py-3 text-destructive">
                   {errorText}
                   {phase.kind === "error" && phase.code === "plan_limit" && planHref && (
@@ -248,22 +279,28 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
                 </p>
               )}
               {phase.kind === "publishing" && <PublishProgress t={t} stage={phase.stage} />}
-              <button
-                type="button"
-                onClick={publish}
-                aria-disabled={phase.kind === "publishing" || disabled}
-                className="min-h-11 rounded-lg bg-ink px-5 font-medium text-white hover:bg-ink-hover aria-disabled:opacity-50 text-sm lg:min-h-9"
-              >
-                {address ? t.publishUpdate : t.publishNow}
-              </button>
+              {phase.kind === "lost" && (
+                <p role="status" className="flex items-center gap-2 text-ink">
+                  <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" /> {t.publishLost}
+                </p>
+              )}
+              {!reviewPending && (
+                <button
+                  type="button"
+                  onClick={publish}
+                  aria-disabled={working || disabled}
+                  className="min-h-11 rounded-lg bg-ink px-5 font-medium text-white hover:bg-ink-hover aria-disabled:opacity-50 text-sm lg:min-h-9"
+                >
+                  {address ? t.publishUpdate : t.publishNow}
+                </button>
+              )}
             </>
           )}
-          {(phase.kind === "done" || published) && phase.kind !== "publishing" && <DomainSection t={t} projectId={projectId} />}
+          {(phase.kind === "done" || published) && !working && <DomainSection t={t} projectId={projectId} />}
           <button
             type="button"
             onClick={close}
-            aria-disabled={phase.kind === "publishing"}
-            className="min-h-11 self-end rounded-lg px-4 font-medium text-ink-muted hover:bg-paper aria-disabled:opacity-50 text-sm lg:min-h-9"
+            className="min-h-11 self-end rounded-lg px-4 font-medium text-ink-muted hover:bg-paper text-sm lg:min-h-9"
           >
             {t.close}
           </button>
@@ -273,25 +310,29 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   );
 }
 
-/** The stage the server reported last (its own events, not a timer), with a step bar. */
+/**
+ * The stages the server reported (its own events, not a timer) as a checklist: done ones ticked,
+ * the current one spinning, later ones dashed. Screen readers hear one line per stage change.
+ */
 function PublishProgress({ t, stage }: { t: Messages["builder"]; stage?: PublishStage }) {
-  const step = stage ? PUBLISH_STAGES.indexOf(stage) + 1 : 0;
-  const total = PUBLISH_STAGES.length;
+  const current = stage ? PUBLISH_STAGES.indexOf(stage) : 0;
+  const step = (n: number) => t.publishStep.replace("{n}", String(n)).replace("{total}", String(PUBLISH_STAGES.length));
+  // "Preparing" takes a moment only: the first thing announced is the general line.
+  const spoken = !stage || stage === "preparing" ? t.publishing : `${step(current + 1)}: ${t.publishStages[stage]}`;
   return (
-    <div role="status" className="flex flex-col gap-2 text-ink">
-      <p className="flex items-center gap-2">
-        <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" /> {stage ? t.publishStages[stage] : t.publishing}
-      </p>
-      {stage && (
-        <>
-          <div aria-hidden="true" className="flex gap-1">
-            {PUBLISH_STAGES.map((s, i) => (
-              <span key={s} className={`h-1.5 flex-1 rounded-full ${i < step ? "bg-lagoon" : "bg-line"}`} />
-            ))}
-          </div>
-          <p className="text-sm text-ink-muted">{t.publishStep.replace("{n}", String(step)).replace("{total}", String(total))}</p>
-        </>
-      )}
+    <div className="flex flex-col gap-2 text-ink">
+      <p role="status" className="sr-only">{spoken}</p>
+      <p aria-hidden="true" className="text-sm text-ink-muted">{t.publishing}</p>
+      <ol aria-hidden="true" className="flex flex-col gap-1.5 text-sm">
+        {PUBLISH_STAGES.map((s, i) => (
+          <li key={s} className="flex items-center gap-2">
+            <span className={`flex size-5 shrink-0 items-center justify-center rounded-full ${i < current ? "bg-lagoon text-white" : i === current ? "border border-ink" : "border border-dashed border-faint"}`}>
+              {i < current ? <Check className="size-3" strokeWidth={3} /> : i === current ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : null}
+            </span>
+            <span className={i === current ? "font-medium text-ink" : "text-ink-muted"}>{t.publishStages[s]}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

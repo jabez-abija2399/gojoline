@@ -133,6 +133,8 @@ export async function publishInfo(deps: PublishDeps, user: PublishUser, projectI
     url: site?.url ?? null,
     status: site?.status ?? null,
     publishedVersion: site?.publishedVersion ?? null,
+    /** When it last went online: the dialog checks it after losing the connection mid-publish. */
+    publishedAt: site?.publishedAt ? new Date(site.publishedAt).toISOString() : null,
     prefix: deps.publisher.urlFor("SLUG").split("SLUG")[0]!,
     suffix: deps.publisher.urlFor("SLUG").split("SLUG")[1]!,
   };

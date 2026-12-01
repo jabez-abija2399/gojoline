@@ -39,6 +39,8 @@ describe("publishSite", () => {
     const r = await publishSite(deps, alice, p.id, "selam-coffee");
     expect(r).toMatchObject({ ok: true, site: { slug: "selam-coffee", url: "https://selam-coffee.sites.example", publishedVersion: 1 } });
     expect(publisher.published.get("selam-coffee")![0]!.data.toString()).toContain("https://gojoline.com/en/report?site=selam-coffee");
+    // The dialog checks this after a dropped connection.
+    expect((await publishInfo(deps, alice, p.id))?.publishedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
     // A second publish ignores a new slug: the address stays.
     const again = await publishSite(deps, alice, p.id, "other-name");
     expect(again.ok && again.site.slug).toBe("selam-coffee");

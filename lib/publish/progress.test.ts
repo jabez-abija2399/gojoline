@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readProgress } from "@/components/builder/publish-progress";
+import { checkLost, readProgress } from "@/components/builder/publish-progress";
 import { publishProgress, type PublishStage } from "./progress";
 
 describe("publish progress", () => {
@@ -45,8 +45,52 @@ describe("reading the publish route's progress lines", () => {
     expect(answer).toMatchObject({ status: 200, url: "https://a.afridea.et", slug: "a", publishedVersion: 3 });
   });
 
-  it("answers failed when the stream ends without a result", async () => {
-    expect(await readProgress(stream(['{"type":"stage","stage":"building"}\n']), () => undefined)).toEqual({ status: 502, error: "failed" });
-    expect(await readProgress(stream(['{"type":"result","status":409,"error":"blocked"}\n']), () => undefined)).toMatchObject({ status: 409, error: "blocked" });
+  it("says the connection was lost (not that the publish failed) when the stream ends without a result", async () => {
+    expect(await readProgress(stream(['{"type":"stage","stage":"building"}\n']), () => undefined)).toEqual({ status: 0, error: "lost", lastStage: "building" });
+    expect(await readProgress(stream(['{"type":"stage","stage":"going_live"}\n{"type":"result","status":502,"error":"failed"}\n']), () => undefined)).toMatchObject({ status: 502, error: "failed", lastStage: "going_live" });
+  });
+
+  it("gives up on a stream that goes quiet, but heartbeats keep it alive", async () => {
+    let push: (s: string) => void = () => undefined;
+    let end: () => void = () => undefined;
+    const live = new Response(
+      new ReadableStream<Uint8Array>({
+        start(c) {
+          push = (s) => c.enqueue(new TextEncoder().encode(s));
+          end = () => c.close();
+        },
+      }),
+    );
+    const reading = readProgress(live, () => undefined, 60);
+    push('{"type":"stage","stage":"building"}\n');
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 30));
+      push('{"type":"ping"}\n');
+    }
+    push('{"type":"result","status":200,"url":"https://a.afridea.et"}\n');
+    end();
+    expect(await reading).toMatchObject({ status: 200 });
+    const quiet = new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode('{"type":"stage","stage":"checking"}\n')); } }));
+    expect(await readProgress(quiet, () => undefined, 50)).toEqual({ status: 0, error: "lost", lastStage: "checking" });
+  });
+});
+
+describe("checking a lost publish", () => {
+  const info = (publishedAt: string | null) => (async () => new Response(JSON.stringify({ status: publishedAt ? "published" : "pending", url: "https://a.afridea.et", slug: "a", publishedVersion: 3, publishedAt }))) as unknown as typeof fetch;
+
+  it("finds the publish once the site's last publish time moved on", async () => {
+    expect(await checkLost("p", "2026-12-01T10:00:00.000Z", { waits: [0], fetchImpl: info("2026-12-01T10:05:00.000Z") })).toEqual({ url: "https://a.afridea.et", slug: "a", publishedVersion: 3 });
+    expect(await checkLost("p", null, { waits: [0], fetchImpl: info("2026-12-01T10:05:00.000Z") })).not.toBeNull();
+  });
+
+  it("reports nothing when it did not go online (asking twice)", async () => {
+    let asked = 0;
+    const same = (async () => {
+      asked++;
+      return new Response(JSON.stringify({ status: "published", url: "https://a.afridea.et", publishedAt: "2026-12-01T10:00:00.000Z" }));
+    }) as unknown as typeof fetch;
+    expect(await checkLost("p", "2026-12-01T10:00:00.000Z", { waits: [0, 0], fetchImpl: same })).toBeNull();
+    expect(asked).toBe(2);
+    expect(await checkLost("p", null, { waits: [0], fetchImpl: info(null) })).toBeNull();
   });
 });
