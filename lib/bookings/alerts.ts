@@ -1,6 +1,6 @@
 import type { PublicSite } from "@/lib/cloud/types";
 import type { RateLimiter } from "@/lib/rate-limit";
-import { addisDate, addisMinutes } from "@/templates/site/src/lib/booking-time";
+import { addDays, addisDate, addisMinutes } from "@/templates/site/src/lib/booking-time";
 import type { AgendaSite, Booking, BookingStore } from "./types";
 
 /**
@@ -21,8 +21,10 @@ export async function expireLapsed(store: Pick<BookingStore, "expire">, now: num
 }
 
 /** The daily job's step: clears old personal fields (and catches up on lapsed holds). */
-export async function bookingHousekeeping(store: Pick<BookingStore, "expire" | "anonymise">, now: number): Promise<{ expired: number; anonymised: number }> {
+export async function bookingHousekeeping(store: Pick<BookingStore, "expire" | "anonymise" | "prune">, now: number): Promise<{ expired: number; anonymised: number; pruned: number }> {
   const expired = await expireLapsed(store, now);
+  // Yesterday is kept (a late cancel of a past booking still finds its row).
+  const pruned = await store.prune(addDays(addisDate(now), -1));
   let anonymised = 0;
   const before = new Date(now - BOOKING_RETENTION_DAYS * 86_400_000);
   for (let i = 0; i < 5; i++) {
@@ -30,7 +32,7 @@ export async function bookingHousekeeping(store: Pick<BookingStore, "expire" | "
     anonymised += n;
     if (n < 1000) break;
   }
-  return { expired, anonymised };
+  return { expired, anonymised, pruned };
 }
 
 /** More requests than this in an hour turn into one "many requests" alert instead of one each. */
@@ -48,6 +50,9 @@ export function bookingAlerts(deps: { entitlements: (userId: string) => Promise<
     if ((await deps.limiter.hit(`booking:burst:${site.projectId}`, 1, 3_600_000)).allowed) return deps.send("burst", booking, site);
   };
 }
+
+/** Owners sent to at the same time. */
+export const DIGEST_CONCURRENCY = 20;
 
 export interface DigestDeps {
   store: Pick<BookingStore, "agenda" | "digestSent" | "markDigest">;
@@ -76,14 +81,15 @@ export async function sendMorningDigests(deps: DigestDeps, now: number, page = 5
     if (!sites.length) break;
     const done = await deps.store.digestSent(sites.map((s) => s.projectId), day);
     const owners = [...new Set(sites.map((s) => s.ownerId))];
-    for (const ownerId of owners) {
+    const one = async (ownerId: string) => {
       try {
         const mine = sites.filter((s) => s.ownerId === ownerId && !done.has(s.projectId));
-        if (!mine.length || !(await deps.entitlements(ownerId)).telegramNotify) continue;
-        const chat = await deps.chat(ownerId);
-        if (!chat) continue;
+        if (!mine.length || !(await deps.entitlements(ownerId)).telegramNotify) return;
+        // The chat and site names came with the agenda when the store could join them.
+        const chat = mine[0]!.chat !== undefined ? mine[0]!.chat : await deps.chat(ownerId);
+        if (!chat) return;
         for (const site of mine) {
-          const html = deps.text(await deps.siteName(ownerId, site.projectId), site, chat.locale);
+          const html = deps.text(site.siteName ?? (await deps.siteName(ownerId, site.projectId)), site, chat.locale);
           try {
             await deps.send(chat.chatId, html);
           } catch {
@@ -95,7 +101,9 @@ export async function sendMorningDigests(deps: DigestDeps, now: number, page = 5
       } catch {
         // One owner's failure never stops the others' digests (it is tried again next hour).
       }
-    }
+    };
+    // Up to 20 owners at a time.
+    for (let i = 0; i < owners.length; i += DIGEST_CONCURRENCY) await Promise.all(owners.slice(i, i + DIGEST_CONCURRENCY).map(one));
     after = owners.at(-1);
     if (owners.length < page) break;
   }

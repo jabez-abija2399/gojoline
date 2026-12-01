@@ -1,4 +1,4 @@
-import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -462,7 +462,6 @@ export const bookings = pgTable(
     uniqueIndex("bookings_project_seq_uq").on(t.projectId, t.seq),
     // The owner's day and upcoming lists, and the slot lookups.
     index("bookings_project_start_idx").on(t.projectId, t.startAt),
-    index("bookings_open_idx").on(t.projectId, t.startAt).where(sql`${t.status} in ('requested', 'confirmed')`),
     // Holds that lapse (expiry), open requests per phone and per sender, and every site's day (the morning digest).
     index("bookings_requested_expiry_idx").on(t.expiresAt).where(sql`${t.status} = 'requested'`),
     index("bookings_requested_phone_idx").on(t.projectId, t.phoneNorm).where(sql`${t.status} = 'requested'`),
@@ -512,7 +511,8 @@ export const bookingLoad = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     day: date("day").notNull(),
-    cells: integer("cells").array().notNull(),
+    /** smallint: at most 50 people a cell (capacity), 288 × 2 bytes a day. */
+    cells: smallint("cells").array().notNull(),
     /** People × minutes held by unconfirmed requests that day (at most half the day's capacity-minutes). */
     heldMinutes: integer("held_minutes").notNull().default(0),
   },

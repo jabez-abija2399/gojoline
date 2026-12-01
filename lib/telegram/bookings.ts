@@ -85,7 +85,6 @@ export async function bookingCommand(
   const lang = owner.locale;
   if (command === "bookings") {
     const site = cut(sites.active.name || "—", 60);
-    await deps.bookings.expire(new Date(now), sites.active.id, 200);
     const list = await deps.bookings.list(owner.userId, sites.active.id, { statuses: HOLDING, from: new Date(now), limit: 15 });
     if (!list.length) return fill(t.listEmpty, { site });
     const rows = list.map((b) => `<code>${b.number}</code> · ${when(b, lang)} · ${serviceName(b, lang)} · ${t.status[b.status]}${b.name ? ` · ${cut(b.name, 40)}` : ""}`);

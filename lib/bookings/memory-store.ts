@@ -204,6 +204,15 @@ export class MemoryBookingStore implements BookingStore {
     return this.rows.filter((r) => r.projectId === projectId && r.createdAt >= since).length;
   }
 
+  async prune(beforeDay: string) {
+    let n = 0;
+    for (const k of [...this.loads.keys()]) if (k.slice(k.lastIndexOf(":") + 1) < beforeDay) {
+        this.loads.delete(k);
+        n++;
+      }
+    return n;
+  }
+
   async noteRefused(projectId: string, day: string) {
     const r = this.refused.get(projectId);
     this.refused.set(projectId, r?.day === day ? { day, n: r.n + 1 } : { day, n: 1 });

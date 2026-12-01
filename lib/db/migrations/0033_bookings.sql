@@ -26,7 +26,7 @@ CREATE TABLE "booking_events" (
 CREATE TABLE "booking_load" (
 	"project_id" uuid NOT NULL,
 	"day" date NOT NULL,
-	"cells" integer[] NOT NULL,
+	"cells" smallint[] NOT NULL,
 	"held_minutes" integer DEFAULT 0 NOT NULL,
 	CONSTRAINT "booking_load_project_id_day_pk" PRIMARY KEY("project_id","day")
 );
@@ -96,7 +96,6 @@ CREATE INDEX "booking_events_booking_idx" ON "booking_events" USING btree ("book
 CREATE UNIQUE INDEX "booking_services_project_key_uq" ON "booking_services" USING btree ("project_id","key");--> statement-breakpoint
 CREATE UNIQUE INDEX "bookings_project_seq_uq" ON "bookings" USING btree ("project_id","seq");--> statement-breakpoint
 CREATE INDEX "bookings_project_start_idx" ON "bookings" USING btree ("project_id","start_at");--> statement-breakpoint
-CREATE INDEX "bookings_open_idx" ON "bookings" USING btree ("project_id","start_at") WHERE "bookings"."status" in ('requested', 'confirmed');--> statement-breakpoint
 CREATE INDEX "bookings_requested_expiry_idx" ON "bookings" USING btree ("expires_at") WHERE "bookings"."status" = 'requested';--> statement-breakpoint
 CREATE INDEX "bookings_requested_phone_idx" ON "bookings" USING btree ("project_id","phone_norm") WHERE "bookings"."status" = 'requested';--> statement-breakpoint
 CREATE INDEX "bookings_requested_sender_idx" ON "bookings" USING btree ("project_id","sender_hash") WHERE "bookings"."status" = 'requested';--> statement-breakpoint
@@ -105,7 +104,7 @@ CREATE INDEX "bookings_retention_idx" ON "bookings" USING btree ("start_at") WHE
 -- A booking request, in one transaction (lib/bookings/db-store.ts). The site's counter row is
 -- locked first, so one site's requests run one after the other; inside PL/pgSQL each statement
 -- reads what is committed now, so the counts below see every request that went before.
--- Returns 'ok' and the new booking's id, or why it was refused: 'blocked' (the owner blocked the
+-- Returns 'ok', the new booking's id and the row as JSON (one round trip), or why it was refused: 'blocked' (the owner blocked the
 -- phone), 'sender' / 'phone' (too many open requests from this network or phone), 'full' (no
 -- room in a cell), 'busy' (unconfirmed requests already hold half the day).
 CREATE OR REPLACE FUNCTION gojo_place_booking(
@@ -113,7 +112,7 @@ CREATE OR REPLACE FUNCTION gojo_place_booking(
 	p_start_at timestamptz, p_end_at timestamptz, p_expires_at timestamptz, p_from int, p_to int, p_people int,
 	p_capacity int, p_held_cap int, p_sender text, p_phone_norm text, p_max_open int,
 	p_name text, p_phone text, p_note text, p_lang text
-) RETURNS TABLE (r_code text, r_id uuid) LANGUAGE plpgsql AS $$
+) RETURNS TABLE (r_code text, r_id uuid, r_row jsonb) LANGUAGE plpgsql AS $$
 DECLARE
 	v_seq int;
 	v_id uuid;
@@ -124,25 +123,25 @@ BEGIN
 	INSERT INTO booking_counters (project_id, last) VALUES (p_project, 0)
 		ON CONFLICT (project_id) DO UPDATE SET last = booking_counters.last;
 	IF EXISTS (SELECT 1 FROM booking_blocks b WHERE b.project_id = p_project AND b.phone_norm = p_phone_norm) THEN
-		RETURN QUERY SELECT 'blocked'::text, NULL::uuid; RETURN;
+		RETURN QUERY SELECT 'blocked'::text, NULL::uuid, NULL::jsonb; RETURN;
 	END IF;
 	IF (SELECT count(*) FROM bookings b WHERE b.project_id = p_project AND b.status = 'requested' AND b.sender_hash = p_sender) >= p_max_open THEN
-		RETURN QUERY SELECT 'sender'::text, NULL::uuid; RETURN;
+		RETURN QUERY SELECT 'sender'::text, NULL::uuid, NULL::jsonb; RETURN;
 	END IF;
 	IF (SELECT count(*) FROM bookings b WHERE b.project_id = p_project AND b.status = 'requested' AND b.phone_norm = p_phone_norm) >= p_max_open THEN
-		RETURN QUERY SELECT 'phone'::text, NULL::uuid; RETURN;
+		RETURN QUERY SELECT 'phone'::text, NULL::uuid, NULL::jsonb; RETURN;
 	END IF;
-	INSERT INTO booking_load (project_id, day, cells) VALUES (p_project, p_day, array_fill(0, ARRAY[288])) ON CONFLICT DO NOTHING;
+	INSERT INTO booking_load (project_id, day, cells) VALUES (p_project, p_day, array_fill(0::smallint, ARRAY[288])) ON CONFLICT DO NOTHING;
 	SELECT coalesce((SELECT max(c) FROM unnest(l.cells[p_from + 1:p_to]) AS c), 0), l.held_minutes INTO v_peak, v_held
 		FROM booking_load l WHERE l.project_id = p_project AND l.day = p_day FOR UPDATE;
 	IF v_peak + p_people > p_capacity THEN
-		RETURN QUERY SELECT 'full'::text, NULL::uuid; RETURN;
+		RETURN QUERY SELECT 'full'::text, NULL::uuid, NULL::jsonb; RETURN;
 	END IF;
 	IF v_held + v_need > p_held_cap THEN
-		RETURN QUERY SELECT 'busy'::text, NULL::uuid; RETURN;
+		RETURN QUERY SELECT 'busy'::text, NULL::uuid, NULL::jsonb; RETURN;
 	END IF;
 	UPDATE booking_load l SET
-		cells = (SELECT array_agg(CASE WHEN x.i > p_from AND x.i <= p_to THEN x.v + p_people ELSE x.v END ORDER BY x.i) FROM unnest(l.cells) WITH ORDINALITY AS x(v, i)),
+		cells = (SELECT array_agg(CASE WHEN x.i > p_from AND x.i <= p_to THEN (x.v + p_people)::smallint ELSE x.v END ORDER BY x.i) FROM unnest(l.cells) WITH ORDINALITY AS x(v, i)),
 		held_minutes = l.held_minutes + v_need
 		WHERE l.project_id = p_project AND l.day = p_day;
 	UPDATE booking_counters c SET last = c.last + 1 WHERE c.project_id = p_project RETURNING c.last INTO v_seq;
@@ -150,6 +149,6 @@ BEGIN
 		VALUES (p_project, v_seq, p_token, p_service_key, p_service, p_day, p_start_min, p_start_at, p_end_at, p_expires_at, p_from, p_to, p_people, p_name, p_phone, p_phone_norm, p_sender, p_note, p_lang)
 		RETURNING id INTO v_id;
 	INSERT INTO booking_events (booking_id, actor, kind, from_status, to_status) VALUES (v_id, 'customer', 'requested', NULL, 'requested');
-	RETURN QUERY SELECT 'ok'::text, v_id;
+	RETURN QUERY SELECT 'ok'::text, v_id, (SELECT to_jsonb(b) FROM bookings b WHERE b.id = v_id);
 END
 $$;

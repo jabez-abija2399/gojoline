@@ -140,6 +140,15 @@ describe("booking stores", () => {
     }
   }, 60_000);
 
+  it("drop past days' booked places (housekeeping), keeping later days", async () => {
+    for (const { name, store, alice } of await stores()) {
+      await book(store, input(alice, token().hash));
+      await book(store, input(alice, token().hash, { date: "2027-03-17" }));
+      expect(await store.prune("2027-03-16"), name).toBe(1);
+      expect([...(await store.load(alice, "2027-03-01", "2027-03-31")).keys()], name).toEqual(["2027-03-17"]);
+    }
+  }, 60_000);
+
   it("cancel every open request from one phone at once (owner-scoped), and count refusals per day", async () => {
     for (const { name, store, alice } of await stores()) {
       await book(store, input(alice, token().hash, { phoneNorm: "911777888" }));
@@ -204,12 +213,15 @@ describe("booking stores", () => {
   }, 60_000);
 
   it("clear personal fields later, and page the morning agenda by owner with counts", async () => {
-    for (const { name, store, alice, bob } of await stores()) {
+    for (const { name, store, alice, bob, db } of await stores()) {
+      // The database's agenda joins the owners' linked Telegram chats (only they get a digest).
+      if (db) await db.execute(sql`insert into telegram_links (user_id, chat_id, locale) values ('alice', '41', 'am'), ('bob', '42', 'en')`);
       for (let i = 0; i < 3; i++) await book(store, input(alice, token().hash, { startMin: 9 * 60 + i * 60 }));
       await book(store, input(bob, token().hash));
       const first = await store.agenda(DAY, { owners: 1, perSite: 2 });
       expect(first.map((s) => [s.ownerId, s.bookings.map((b) => b.number), s.total, s.waiting]), name).toEqual([["alice", ["B-0001", "B-0002"], 3, 3]]);
       expect((await store.agenda(DAY, { afterOwner: "alice", owners: 1 })).map((s) => s.ownerId), name).toEqual(["bob"]);
+      if (db) expect(first[0], name).toMatchObject({ siteName: "Selam Salon", chat: { chatId: "41", locale: "am" } });
       expect(await store.digestSent([alice, bob], DAY), name).toEqual(new Set());
       await store.markDigest(alice, DAY);
       expect(await store.digestSent([alice, bob], DAY), name).toEqual(new Set([alice]));

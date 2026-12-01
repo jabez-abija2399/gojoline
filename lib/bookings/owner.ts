@@ -27,11 +27,16 @@ export function viewQuery(view: BookingView, now: number): { statuses?: readonly
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
-/** A booking as the owner's dashboard reads it (personal fields included; null once anonymised). */
-export function ownerBookingJson(b: Booking) {
+/**
+ * A booking as the owner's dashboard reads it (personal fields included; null once anonymised). A
+ * request whose hold has lapsed reads as expired even before the hourly job has marked it.
+ */
+export function ownerBookingJson(b: Booking, now = Date.now()) {
+  const lapsed = b.status === "requested" && b.expiresAt !== null && b.expiresAt.getTime() <= now;
+  const status = lapsed ? ("expired" as const) : b.status;
   return {
     number: b.number,
-    status: b.status,
+    status,
     service: b.service,
     date: b.date,
     time: b.time,
@@ -48,7 +53,7 @@ export function ownerBookingJson(b: Booking) {
     cancelledAt: iso(b.cancelledAt),
     expiresAt: iso(b.expiresAt),
     anonymised: Boolean(b.anonymisedAt),
-    actions: ownerBookingActions(b.status),
+    actions: ownerBookingActions(status),
   };
 }
 export type OwnerBookingJson = ReturnType<typeof ownerBookingJson>;
@@ -63,14 +68,14 @@ export interface OwnerBookingList {
   refused: number;
 }
 
-/** One page of a view; requests whose time passed unconfirmed are expired first (this site only). */
+/** One page of a view (reads only: lapsed holds show as expired; the hourly job marks them). */
 export async function ownerBookingList(store: BookingStore, ownerId: string, projectId: string, view: BookingView, now = Date.now()): Promise<OwnerBookingList> {
-  await store.expire(new Date(now), projectId, 200);
   const [list, refused] = await Promise.all([store.list(ownerId, projectId, { ...viewQuery(view, now), limit: 100 }), store.refusedOn(ownerId, projectId, addisDate(now))]);
-  return { bookings: list.map(ownerBookingJson), refused };
+  return { bookings: list.map((b) => ownerBookingJson(b, now)), refused };
 }
 
-/** The dashboard's first page of bookings, or null when the site has had none (one EXISTS first). */
+/** The dashboard's first page of bookings, or null when the site has had none (the list first; EXISTS only when it is empty). */
 export async function firstBookingPage(store: BookingStore, ownerId: string, projectId: string, now = Date.now()): Promise<OwnerBookingList | null> {
-  return (await store.hasAny(ownerId, projectId)) ? ownerBookingList(store, ownerId, projectId, "upcoming", now) : null;
+  const page = await ownerBookingList(store, ownerId, projectId, "upcoming", now);
+  return page.bookings.length || page.refused || (await store.hasAny(ownerId, projectId)) ? page : null;
 }

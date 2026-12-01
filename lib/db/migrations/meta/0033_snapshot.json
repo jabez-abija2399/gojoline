@@ -1,5 +1,5 @@
 {
-  "id": "f46e0fd8-99c7-4e04-92a9-624ee20d4e8c",
+  "id": "cacd81b5-079f-4488-b68f-98c55a7d881a",
   "prevId": "4f938920-3be1-42d3-a4cd-2a357f88ed93",
   "version": "7",
   "dialect": "postgresql",
@@ -819,7 +819,7 @@
         },
         "cells": {
           "name": "cells",
-          "type": "integer[]",
+          "type": "smallint[]",
           "primaryKey": false,
           "notNull": true
         },
@@ -1248,28 +1248,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "bookings_open_idx": {
-          "name": "bookings_open_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "start_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"bookings\".\"status\" in ('requested', 'confirmed')",
           "concurrently": false,
           "method": "btree",
           "with": {}

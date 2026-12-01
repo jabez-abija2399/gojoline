@@ -186,16 +186,20 @@ export class DbBookingStore implements BookingStore {
     // hold share are checked on what is committed now, and only then is anything taken.
     const row = rowsOf(
       await this.db.execute(sql`
-        select r_code as code, r_id as id from gojo_place_booking(
+        select r_code as code, r_id as id, r_row as row from gojo_place_booking(
           ${input.projectId}::uuid, ${input.tokenHash}, ${input.service.key}, ${JSON.stringify(input.service)}::jsonb, ${input.date}::date, ${input.startMin}::int,
           ${startAt}::timestamptz, ${endAt}::timestamptz, ${input.expiresAt.toISOString()}::timestamptz, ${from}::int, ${to}::int, ${input.people}::int,
           ${input.capacity}::int, ${input.heldCap}::int, ${input.sender}, ${input.phoneNorm}, ${input.maxOpen}::int,
           ${c.name}, ${c.phone}, ${c.note}, ${input.lang})`),
     )[0];
     const code = String(row?.code ?? "full");
-    if (code !== "ok" || !row?.id) return { ok: false, reason: (["busy", "sender", "phone", "blocked"].includes(code) ? code : "full") as PlaceRefusal };
-    const b = rowsOf(await this.db.execute(sql`select ${COLS} from bookings where id = ${String(row.id)} limit 1`))[0];
-    return { ok: true, booking: toBooking(b!) };
+    if (code !== "ok" || !row?.row) return { ok: false, reason: (["busy", "sender", "phone", "blocked"].includes(code) ? code : "full") as PlaceRefusal };
+    // The new row, as JSON from the same call (column names as stored).
+    const j = json(row.row) as Record<string, unknown>;
+    return {
+      ok: true,
+      booking: toBooking({ id: j.id, projectId: j.project_id, seq: j.seq, status: j.status, service: j.service, day: j.day, startMin: j.start_min, startAt: j.start_at, endAt: j.end_at, people: j.people, name: j.customer_name, phone: j.customer_phone, note: j.note, lang: j.lang, cancelledBy: j.cancelled_by, createdAt: j.created_at, expiresAt: j.expires_at }),
+    };
   }
 
   async byToken(projectId: string, seq: number, tokenHash: string) {
@@ -333,6 +337,11 @@ export class DbBookingStore implements BookingStore {
     return Number(r?.n ?? 0);
   }
 
+  async prune(beforeDay: string) {
+    const rows = rowsOf(await this.db.execute(sql`delete from booking_load where day < ${beforeDay}::date returning project_id`));
+    return rows.length;
+  }
+
   async noteRefused(projectId: string, day: string) {
     await this.db.execute(sql`
       insert into booking_counters (project_id, last, refused_on, refused) values (${projectId}, 0, ${day}::date, 1)
@@ -372,15 +381,16 @@ export class DbBookingStore implements BookingStore {
       await this.db.execute(sql`
         with o as (
           select distinct p.owner_id from bookings b join projects p on p.id = b.project_id
+          join telegram_links tl on tl.user_id = p.owner_id
           where b.day = ${day}::date and b.status in (${inList(HOLDING)})${opts.afterOwner ? sql` and p.owner_id > ${opts.afterOwner}` : sql``}
           order by p.owner_id limit ${owners}
         ),
         x as (
-          select p.owner_id as "ownerId", ${columns("b.")},
+          select p.owner_id as "ownerId", p.name as "siteName", tl.chat_id as "chatId", tl.locale as "chatLocale", ${columns("b.")},
             row_number() over (partition by b.project_id order by b.start_at, b.seq) as rn,
             count(*) over (partition by b.project_id) as total,
             count(*) filter (where b.status = 'requested') over (partition by b.project_id) as waiting
-          from bookings b join projects p on p.id = b.project_id
+          from bookings b join projects p on p.id = b.project_id join telegram_links tl on tl.user_id = p.owner_id
           where b.day = ${day}::date and b.status in (${inList(HOLDING)}) and p.owner_id in (select owner_id from o)
         )
         select * from x where rn <= ${perSite} order by "ownerId", "projectId", rn`),
@@ -389,7 +399,16 @@ export class DbBookingStore implements BookingStore {
     for (const r of rows) {
       const last = out.at(-1);
       if (last && last.projectId === String(r.projectId)) last.bookings.push(toBooking(r));
-      else out.push({ ownerId: String(r.ownerId), projectId: String(r.projectId), bookings: [toBooking(r)], total: Number(r.total), waiting: Number(r.waiting) });
+      else
+        out.push({
+          ownerId: String(r.ownerId),
+          projectId: String(r.projectId),
+          bookings: [toBooking(r)],
+          total: Number(r.total),
+          waiting: Number(r.waiting),
+          siteName: String(r.siteName ?? ""),
+          chat: r.chatId ? { chatId: String(r.chatId), locale: r.chatLocale === "am" ? "am" : "en" } : null,
+        });
     }
     return out;
   }

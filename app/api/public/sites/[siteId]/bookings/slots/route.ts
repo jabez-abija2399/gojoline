@@ -30,5 +30,8 @@ export async function GET(request: Request, ctx: Ctx) {
     { ...deps, site: async (id) => (await svc.publicSites.get(id))?.site ?? null },
     { projectId: params.data.siteId, origin: request.headers.get("origin"), siteKey: query.key ?? request.headers.get("x-site-key"), ip, query },
   );
-  return Response.json(result.body, { status: result.status, headers: { ...cors(result.allowOrigin, "GET"), ...noStore } });
+  // Open times may be shared by caches in front of the app for a few seconds (one answer per site,
+  // service and days; nothing personal), so a busy site doesn't read them per visitor.
+  const cache = result.status === 200 ? { "Cache-Control": "public, s-maxage=5, stale-while-revalidate=25" } : noStore;
+  return Response.json(result.body, { status: result.status, headers: { ...cors(result.allowOrigin, "GET"), ...cache } });
 }

@@ -92,6 +92,9 @@ export interface AgendaSite {
   bookings: Booking[];
   total: number;
   waiting: number;
+  /** Read in the same query when the store can (the site's name, the owner's linked Telegram chat). */
+  siteName?: string;
+  chat?: { chatId: string; locale: "en" | "am" } | null;
 }
 
 /**
@@ -136,6 +139,8 @@ export interface BookingStore {
   setBlocked(ownerId: string, projectId: string, phoneNorm: string, on: boolean): Promise<boolean>;
   /** Requests stored since a moment (the plan's monthly allowance, counted from what was really booked). */
   countSince(projectId: string, since: Date): Promise<number>;
+  /** Drops the booked-places rows of days before this one (past days are never offered again). */
+  prune(beforeDay: string): Promise<number>;
   /** Counts a refused request on this Addis day; the owner sees how many. */
   noteRefused(projectId: string, day: string): Promise<void>;
   refusedOn(ownerId: string, projectId: string, day: string): Promise<number>;
