@@ -174,12 +174,13 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [x] Public component registry for other builders: Ethiopian date, pay by transfer, order on Telegram (shadcn format, /en/components)
 - [x] Section registry inside the site template (one place per section): `templates/site/src/sections/registry.ts`
 - [x] Tap-to-add blocks in the builder (no AI cost): "Add a section" gallery, 13 blocks
-- [ ] Static home page without React for signed-out visitors
+- [x] Static home page without React for signed-out visitors (script-light /en and /am, `lib/landing/lite`)
 
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 
 ## Follow-ups
+- Script-light home page (2026-12-01): its script has no error reporting (Sentry runs only in React bundles); errors go to the console. The hero's demo plays the same build, but two small differences remain: after a business is picked under reduced motion the React page briefly re-renders its finished state, the light page just shows it; the light page sets the next business's first phone picture eager rather than lazy. Other public pages (pricing, templates, guide, privacy) could get the same treatment if their TBT matters; the transformer is generic, each page needs its client parts in the script. Keep `components/landing/*` client logic and `lib/landing/lite/client` in step: a new interactive part on the landing page needs both (the e2e suite runs on the light page).
 - Versions: one-tap looks and blocks store a full copy each (40 free rebuilds an hour, shared). Prune old free-edit versions (keep the last N per project) before storage grows.
 - Detail pages, still open: photos-first layout for rooms and products, facts as icon rows, an amenities checklist.
 - Customer sites' LCP on phones: loading the site script after load + idle was measured properly on 2026-11-30 (café, Lighthouse mobile, 3 runs each) and made LCP worse (en 1.75 → 1.9 s, am 1.85 → 2.2 s); not shipped. The café is already at 1.7-1.9 s. Next idea if needed: a tighter Ethiopic font subset for Amharic pages.

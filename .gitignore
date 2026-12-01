@@ -22,3 +22,6 @@ next-env.d.ts
 evals/.runs/
 .vercel
 scripts/.tmp/
+
+# Built by scripts/build-lite.mjs (npm run build / dev)
+/public/landing/home.js

@@ -20,13 +20,14 @@ export function FeatureTabs({ items, panels, backdrop }: { items: FeatureItem[];
           return (
             <li key={it.key} className="border-b border-line">
               <h3>
-                <button type="button" aria-expanded={on} aria-controls={`feature-${it.key}`} onClick={(e) => {
+                <button type="button" data-feature={it.key} aria-expanded={on} aria-controls={`feature-${it.key}`} onClick={(e) => {
                     setActive(it.key);
                     // On phones the row above closes and this one moves: keep it in view.
                     const row = e.currentTarget.closest("li");
                     requestAnimationFrame(() => row?.scrollIntoView({ block: "nearest" }));
-                  }} className={`flex min-h-14 w-full items-center gap-3 py-3 text-start text-xl font-semibold transition-colors ${on ? "text-ink" : "text-ink-muted hover:text-ink"}`}>
-                  <span aria-hidden="true" className={`h-0.5 shrink-0 rounded-full bg-coral transition-all ${on ? "w-6" : "w-0"}`} />
+                  }} className="group/f flex min-h-14 w-full items-center gap-3 py-3 text-start text-xl font-semibold text-ink-muted transition-colors hover:text-ink aria-expanded:text-ink">
+                  {/* The look follows aria-expanded, so the script-light page only sets that. */}
+                  <span aria-hidden="true" className="h-0.5 w-0 shrink-0 rounded-full bg-coral transition-all group-aria-expanded/f:w-6" />
                   {it.title}
                 </button>
               </h3>
@@ -35,7 +36,7 @@ export function FeatureTabs({ items, panels, backdrop }: { items: FeatureItem[];
                 <p className="max-w-[46ch] ps-9 text-ink-muted">{it.body}</p>
                 <div className={`${stage} flex min-h-72 lg:hidden`}>
                   {backdrop}
-                  <div className="relative flex w-full justify-center">{panels[it.key]}</div>
+                  <div data-feature-panel={it.key} className="relative flex w-full justify-center">{panels[it.key]}</div>
                 </div>
               </div>
             </li>
@@ -44,7 +45,7 @@ export function FeatureTabs({ items, panels, backdrop }: { items: FeatureItem[];
       </ul>
       <div className={`${stage} hidden min-h-[23.5rem] p-10 lg:sticky lg:top-24 lg:flex lg:self-start`}>
         {backdrop}
-        <div key={active} className="relative flex w-full animate-[pop-in_0.3s_ease-out] justify-center">
+        <div key={active} data-feature-stage="" className="relative flex w-full animate-[pop-in_0.3s_ease-out] justify-center">
           {panels[active]}
         </div>
       </div>

@@ -11,7 +11,7 @@ import { Eyebrow } from "./eyebrow";
 /** The guide video on the home page, for visitors who'd like to see it working before signing up. Nothing loads until played. */
 export function Watch({ t, g, locale }: { t: Messages["landing"]["watch"]; g: Messages["guide"]["video"]; locale: Locale }) {
   return (
-    <section id="watch" aria-labelledby="watch-title" className="mx-auto flex max-w-5xl scroll-mt-24 flex-col items-center gap-4 px-4 py-16 text-center sm:px-6 md:py-24">
+    <section id="watch" aria-labelledby="watch-title" className="below-fold mx-auto flex max-w-5xl flex-col items-center gap-4 px-4 py-16 text-center sm:px-6 md:py-24">
       <Eyebrow>{t.eyebrow}</Eyebrow>
       <h2 id="watch-title" className="text-3xl display text-balance sm:text-5xl">{t.title}</h2>
       <p className="max-w-[56ch] text-ink-muted sm:text-lg">{t.body}</p>

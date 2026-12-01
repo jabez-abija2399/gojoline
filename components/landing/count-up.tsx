@@ -45,7 +45,7 @@ export function CountUp({ value }: { value: string }) {
   }, []);
   const shown = n === null || !match ? value : value.slice(0, match.index) + n + value.slice(match.index + match[0].length);
   return (
-    <span ref={ref} className="relative inline-block tabular-nums">
+    <span ref={ref} data-count-up="" className="relative inline-block tabular-nums">
       <span className="invisible">{value}</span>
       <span className="absolute inset-0">{shown}</span>
     </span>
