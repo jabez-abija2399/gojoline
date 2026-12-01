@@ -51,19 +51,14 @@ export function eventJson(e: OrderEvent) {
   return { at: e.at.toISOString(), actor: e.actor, kind: e.kind, from: e.from, to: e.to, ref: e.ref ?? null };
 }
 
-export type OwnerActResult = ChangeResult | { ok: false; error: "ref_reused"; usedOn: string[] };
+export type OwnerActResult = ChangeResult;
 
 /**
  * The owner's confirm / ready / deliver / cancel. Confirming an order whose transaction ID is also
  * claimed on another order of the site needs `reusedOk` (the owner ticked that one transfer pays
- * both): one transfer can't silently confirm two orders.
+ * both), and with `seenRef` only the ID the owner looked at is confirmed: both checked in the
+ * confirm's own statement, so nothing can change in between.
  */
-export async function ownerAct(store: OrderStore, ownerId: string, projectId: string, seq: number, action: OwnerAction, reusedOk = false): Promise<OwnerActResult> {
-  if (action === "confirm" && !reusedOk) {
-    const got = await store.get(ownerId, projectId, seq);
-    if (!got) return { ok: false, error: "not_found" };
-    const usedOn = got.order.txRef ? await store.refUsedOn(projectId, got.order.txRef, seq) : [];
-    if (usedOn.length) return { ok: false, error: "ref_reused", usedOn };
-  }
-  return store.act(ownerId, projectId, seq, action);
+export async function ownerAct(store: OrderStore, ownerId: string, projectId: string, seq: number, action: OwnerAction, opts: { reusedOk?: boolean; seenRef?: string | null } = {}): Promise<OwnerActResult> {
+  return store.act(ownerId, projectId, seq, action, opts);
 }

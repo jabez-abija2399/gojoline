@@ -72,8 +72,13 @@ const claimBody = z.object({ t: z.string().max(64), ref: z.string().trim().trans
  */
 export function senderBucket(ip: string): string {
   if (!ip.includes(":")) return ip;
-  const parts = ip.split("::")[0]!.split(":");
-  return `${parts.slice(0, 3).join(":")}::/48`;
+  // Expanded to eight groups first, so every way of writing an address gives the same /48.
+  const clean = ip.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0]!;
+  const [head = "", tail] = clean.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups.slice(0, 3).map((g) => (parseInt(g || "0", 16) || 0).toString(16)).join(":")}::/48`;
 }
 
 const deny = (status: number, error: string, allowOrigin: string | null = null, extra: Record<string, unknown> = {}): PublicResult => ({ status, body: { error, ...extra }, allowOrigin });

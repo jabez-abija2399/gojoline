@@ -69,10 +69,22 @@ export interface PlaceOrder {
   contact: OrderContact;
 }
 
-export type ChangeResult = { ok: true; order: Order } | { ok: false; error: "not_found" | "not_allowed" | "wrong_status" | "too_many_claims"; status?: OrderStatus };
+export type ChangeResult =
+  | { ok: true; order: Order }
+  | { ok: false; error: "not_found" | "not_allowed" | "wrong_status" | "too_many_claims" | "ref_changed"; status?: OrderStatus }
+  | { ok: false; error: "ref_reused"; usedOn: string[]; status?: OrderStatus };
 
 /** A customer may send (or correct) a transaction ID this many times per order. */
 export const MAX_CLAIMS = 3;
+
+/** A transaction ID as compared between orders: case, dashes and spaces don't make a new one. */
+export const normRef = (ref: string) => ref.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** The owner's action, with what they saw: `seenRef` (compare-and-set; undefined skips it) and `reusedOk` (they ticked that one transfer pays both). */
+export interface ActOptions {
+  seenRef?: string | null;
+  reusedOk?: boolean;
+}
 
 /**
  * Orders per site. Owner calls are scoped by owner and project (through `projects.owner_id`);
@@ -87,8 +99,11 @@ export interface OrderStore {
   claim(projectId: string, seq: number, tokenHash: string, ref: string, method: PayMethod): Promise<ChangeResult>;
   list(ownerId: string, projectId: string, opts?: { statuses?: readonly OrderStatus[]; limit?: number }): Promise<Order[]>;
   get(ownerId: string, projectId: string, seq: number): Promise<{ order: Order; events: OrderEvent[] } | null>;
-  /** The owner's confirm / ready / deliver / cancel. */
-  act(ownerId: string, projectId: string, seq: number, action: OrderAction): Promise<ChangeResult>;
+  /**
+   * The owner's confirm / ready / deliver / cancel. Confirming checks, in the same statement, that the
+   * transaction ID is still the one the owner saw and (unless `reusedOk`) on no other order of the site.
+   */
+  act(ownerId: string, projectId: string, seq: number, action: OrderAction, opts?: ActOptions): Promise<ChangeResult>;
   /** An order number across the owner's sites (the bot): the sites that have it. */
   findProjects(ownerId: string, seq: number): Promise<string[]>;
   /** How many orders wait for the owner (new or payment to check). */

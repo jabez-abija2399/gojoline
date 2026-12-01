@@ -215,6 +215,11 @@ describe("senders", () => {
     expect(senderBucket("196.188.1.2")).toBe("196.188.1.2");
     expect(senderBucket("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1::/48");
     expect(senderBucket("2001:db8:1:ffff::9")).toBe("2001:db8:1::/48");
+    // Any notation of the same network: leading zeros, capitals, "::" in the first groups.
+    expect(senderBucket("2001:0DB8:0001:0:0:0:0:1")).toBe("2001:db8:1::/48");
+    expect(senderBucket("2001:db8::1")).toBe("2001:db8:0::/48");
+    expect(senderBucket("2001:db8:0:5::1")).toBe(senderBucket("2001:0db8:0000:0005:0000:0000:0000:0002"));
+    expect(senderBucket("::1")).toBe("0:0:0::/48");
   });
 });
 
@@ -231,8 +236,8 @@ describe("the owner's confirm", () => {
     };
     const a = await place();
     const b = await place();
-    expect(await ownerAct(store, "alice", "p", b.seq, "confirm")).toEqual({ ok: false, error: "ref_reused", usedOn: [a.number] });
-    expect((await ownerAct(store, "alice", "p", b.seq, "confirm", true)).ok).toBe(true);
+    expect(await ownerAct(store, "alice", "p", b.seq, "confirm")).toMatchObject({ ok: false, error: "ref_reused", usedOn: [a.number] });
+    expect((await ownerAct(store, "alice", "p", b.seq, "confirm", { reusedOk: true })).ok).toBe(true);
     // Other actions and a unique ID need no tick.
     expect((await ownerAct(store, "alice", "p", a.seq, "cancel")).ok).toBe(true);
   });

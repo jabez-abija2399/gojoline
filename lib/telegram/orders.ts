@@ -116,7 +116,7 @@ export async function orderCommand(
   const yes = words[2]?.toLowerCase() === "yes" || words[2] === "አዎ";
   if (action === "cancel" && !yes) return fill(t.cancelAsk, { number });
   if (!(await deps.limiter.hit(`orders:o:${owner.userId}`, 300, 3_600_000)).allowed) return botText[lang].tooMany;
-  const r = await ownerAct(deps.orders, owner.userId, projectId, seq, action as "confirm" | "ready" | "deliver" | "cancel", yes);
+  const r = await ownerAct(deps.orders, owner.userId, projectId, seq, action as "confirm" | "ready" | "deliver" | "cancel", { reusedOk: yes });
   if (r.ok) return fill(t.done[action as keyof typeof t.done], { number, site: siteName });
   if (r.error === "ref_reused") return fill(t.reusedAsk, { number, numbers: r.usedOn.slice(0, 5).join(", ") });
   if (r.error === "not_found") return fill(t.notFound, { number });

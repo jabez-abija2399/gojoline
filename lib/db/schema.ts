@@ -318,6 +318,10 @@ export const orders = pgTable(
     address: text("address"),
     note: text("note"),
     txRef: text("tx_ref"),
+    /** The same ID as compared: capitals, letters and digits only ("ft-24123 abc12" → "FT24123ABC12"). */
+    txRefNorm: text("tx_ref_norm"),
+    /** How many transaction IDs the customer has sent (at most 3; counted under the row lock). */
+    claims: integer("claims").notNull().default(0),
     txMethod: text("tx_method", { enum: ["telebirr", "cbe", "other"] }),
     createdAt: createdAt(),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
@@ -337,7 +341,7 @@ export const orders = pgTable(
     index("orders_project_status_idx").on(t.projectId, t.status, t.seq.desc()),
     index("orders_retention_idx").on(t.createdAt).where(sql`${t.anonymisedAt} is null`),
     // One transfer claimed on two orders is flagged to the owner (lib/orders).
-    index("orders_project_tx_ref_idx").on(t.projectId, t.txRef).where(sql`${t.txRef} is not null`),
+    index("orders_project_tx_ref_idx").on(t.projectId, t.txRefNorm).where(sql`${t.txRefNorm} is not null`),
     // "A-0001" … "Z-9999" (lib/orders/number.ts MAX_SEQ): a site can't run past the last number.
     check("orders_seq_range", sql`${t.seq} between 1 and 239976`),
   ],

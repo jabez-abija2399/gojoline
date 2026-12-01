@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { formatOrderNumber } from "./number";
 import { nextStatus, NEEDS_OWNER, STAMP, type OrderAction, type OrderActor } from "./status";
-import { MAX_CLAIMS, type ChangeResult, type Order, type OrderEvent, type OrderStore, type PayMethod, type PlaceOrder } from "./types";
+import { MAX_CLAIMS, normRef, type ActOptions, type ChangeResult, type Order, type OrderEvent, type OrderStore, type PayMethod, type PlaceOrder } from "./types";
 
 type Row = Order & { tokenHash: string; events: OrderEvent[] };
 
@@ -66,11 +66,16 @@ export class MemoryOrderStore implements OrderStore {
     return r && r.tokenHash === tokenHash ? this.copy(r) : null;
   }
 
-  private change(r: Row | undefined, action: OrderAction, actor: OrderActor, extra?: (r: Row) => void, ref?: string): ChangeResult {
+  private change(r: Row | undefined, action: OrderAction, actor: OrderActor, extra?: (r: Row) => void, ref?: string, opts: ActOptions = {}): ChangeResult {
     if (!r) return { ok: false, error: "not_found" };
     const next = nextStatus(r.status, action, actor);
     if (!next.ok) return next.error === "wrong_status" ? { ok: false, error: next.error, status: r.status } : { ok: false, error: next.error };
     if (action === "claim" && r.events.filter((e) => e.kind === "claim").length >= MAX_CLAIMS) return { ok: false, error: "too_many_claims", status: r.status };
+    if (action === "confirm" && opts.seenRef !== undefined && r.txRef !== opts.seenRef) return { ok: false, error: "ref_changed", status: r.status };
+    if (action === "confirm" && !opts.reusedOk && r.txRef) {
+      const usedOn = this.rows.filter((x) => x.projectId === r.projectId && x.seq !== r.seq && x.txRef && normRef(x.txRef) === normRef(r.txRef!)).map((x) => x.number);
+      if (usedOn.length) return { ok: false, error: "ref_reused", usedOn, status: r.status };
+    }
     const now = new Date();
     r.events.push({ at: now, actor, kind: action, from: r.status, to: next.to, ...(ref ? { ref } : {}) });
     r.status = next.to;
@@ -89,13 +94,13 @@ export class MemoryOrderStore implements OrderStore {
   }
 
   async refUsedOn(projectId: string, ref: string, exceptSeq: number) {
-    return this.rows.filter((r) => r.projectId === projectId && r.seq !== exceptSeq && r.txRef === ref).map((r) => r.number);
+    return this.rows.filter((r) => r.projectId === projectId && r.seq !== exceptSeq && r.txRef !== null && normRef(r.txRef) === normRef(ref)).map((r) => r.number);
   }
 
   async reusedRefs(ownerId: string, projectId: string) {
     const out = new Map<string, string[]>();
     if (!(await this.owns(ownerId, projectId))) return out;
-    for (const r of this.rows) if (r.projectId === projectId && r.txRef) out.set(r.txRef, [...(out.get(r.txRef) ?? []), r.number]);
+    for (const r of this.rows) if (r.projectId === projectId && r.txRef) out.set(normRef(r.txRef), [...(out.get(normRef(r.txRef)) ?? []), r.number]);
     for (const [k, v] of out) if (v.length < 2) out.delete(k);
     return out;
   }
@@ -124,9 +129,9 @@ export class MemoryOrderStore implements OrderStore {
     return r ? { order: this.copy(r), events: structuredClone(r.events) } : null;
   }
 
-  async act(ownerId: string, projectId: string, seq: number, action: OrderAction) {
+  async act(ownerId: string, projectId: string, seq: number, action: OrderAction, opts: ActOptions = {}) {
     if (!(await this.owns(ownerId, projectId))) return { ok: false as const, error: "not_found" as const };
-    return this.change(this.find(projectId, seq), action, "owner");
+    return this.change(this.find(projectId, seq), action, "owner", undefined, undefined, opts);
   }
 
   async findProjects(ownerId: string, seq: number) {

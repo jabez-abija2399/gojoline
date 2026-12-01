@@ -32,6 +32,8 @@ CREATE TABLE "orders" (
 	"address" text,
 	"note" text,
 	"tx_ref" text,
+	"tx_ref_norm" text,
+	"claims" integer DEFAULT 0 NOT NULL,
 	"tx_method" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"claimed_at" timestamp with time zone,
@@ -53,4 +55,4 @@ CREATE UNIQUE INDEX "orders_project_seq_uq" ON "orders" USING btree ("project_id
 CREATE INDEX "orders_open_idx" ON "orders" USING btree ("project_id","seq" DESC NULLS LAST) WHERE "orders"."status" in ('placed', 'payment_claimed', 'confirmed', 'paid', 'ready');--> statement-breakpoint
 CREATE INDEX "orders_project_status_idx" ON "orders" USING btree ("project_id","status","seq" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "orders_retention_idx" ON "orders" USING btree ("created_at") WHERE "orders"."anonymised_at" is null;--> statement-breakpoint
-CREATE INDEX "orders_project_tx_ref_idx" ON "orders" USING btree ("project_id","tx_ref") WHERE "orders"."tx_ref" is not null;
+CREATE INDEX "orders_project_tx_ref_idx" ON "orders" USING btree ("project_id","tx_ref_norm") WHERE "orders"."tx_ref_norm" is not null;

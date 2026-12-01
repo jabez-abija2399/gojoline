@@ -13,7 +13,8 @@ import { services } from "@/lib/server/services";
  * pays both). The status rules live in lib/orders/status.ts.
  */
 type Ctx = RouteContext<"/api/projects/[id]/orders/[number]">;
-const body = z.object({ action: z.enum(["confirm", "ready", "deliver", "cancel"]), reusedOk: z.boolean().optional() }).strict();
+// `seenRef`: the transaction ID the owner looked at (a confirm applies only to that one).
+const body = z.object({ action: z.enum(["confirm", "ready", "deliver", "cancel"]), reusedOk: z.boolean().optional(), seenRef: z.string().max(40).nullable().optional() }).strict();
 
 export async function GET(_request: Request, ctx: Ctx) {
   const { id, number } = await ctx.params;
@@ -36,7 +37,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const parsed = body.safeParse(raw.value);
   const seq = parseOrderNumber(number);
   if (!parsed.success || !seq) return json(400, { error: "invalid" });
-  const result = await ownerAct(services().orders, r.user.id, id, seq, parsed.data.action, parsed.data.reusedOk === true);
+  const result = await ownerAct(services().orders, r.user.id, id, seq, parsed.data.action, { reusedOk: parsed.data.reusedOk === true, seenRef: parsed.data.seenRef });
   if (!result.ok) {
     if (result.error === "ref_reused") return json(409, { error: "ref_reused", usedOn: result.usedOn });
     return json(result.error === "not_found" ? 404 : 409, { error: result.error, status: result.status ?? null });

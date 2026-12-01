@@ -1,6 +1,6 @@
 import { addisDay } from "@/lib/dashboard/stats";
 import { FILTER_STATUSES, ownerOrderJson, type OrderFilter, type OwnerOrderJson } from "./owner";
-import type { OrderStore } from "./types";
+import { normRef, type OrderStore } from "./types";
 
 export interface OwnerOrderList {
   orders: OwnerOrderJson[];
@@ -15,7 +15,7 @@ export async function ownerOrderList(store: OrderStore, ownerId: string, project
     store.reusedRefs(ownerId, projectId),
     store.blockedOn(ownerId, projectId, addisDay(now)),
   ]);
-  return { orders: orders.map((o) => ownerOrderJson(o, o.txRef ? reused.get(o.txRef) : [])), blocked };
+  return { orders: orders.map((o) => ownerOrderJson(o, o.txRef ? reused.get(normRef(o.txRef)) : [])), blocked };
 }
 
 /** The dashboard's first page of orders, or null when the site has had none (one EXISTS first). */

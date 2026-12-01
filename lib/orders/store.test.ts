@@ -181,6 +181,41 @@ describe("order stores", () => {
   }, 30_000);
 });
 
+describe("transaction IDs (pre-merge review)", () => {
+  it("match across case, dashes and spaces, and confirming checks them in the same statement", async () => {
+    for (const { name, store, alice } of await stores()) {
+      const t1 = newOrderToken();
+      const t2 = newOrderToken();
+      const t3 = newOrderToken();
+      const a = await store.place(input(alice, t1.hash));
+      const b = await store.place(input(alice, t2.hash));
+      const c = await store.place(input(alice, t3.hash));
+      await store.claim(alice, a.seq, t1.hash, "FT24123ABC12", "cbe");
+      await store.claim(alice, b.seq, t2.hash, "ft24123abc12", "cbe");
+      await store.claim(alice, c.seq, t3.hash, "FT-24123-ABC12", "cbe");
+      expect(await store.refUsedOn(alice, "Ft 24123 aBc12", a.seq), name).toEqual([b.number, c.number]);
+      expect(Object.fromEntries(await store.reusedRefs("alice", alice)), name).toEqual({ FT24123ABC12: [a.number, b.number, c.number] });
+      // The original stays for display.
+      expect((await store.get("alice", alice, b.seq))!.order.txRef, name).toBe("ft24123abc12");
+      // Confirm refuses a reused ID unless the owner said one transfer pays both.
+      expect(await store.act("alice", alice, b.seq, "confirm", { seenRef: "ft24123abc12" }), name).toEqual({ ok: false, error: "ref_reused", usedOn: [a.number, c.number], status: "payment_claimed" });
+      // Only the ID the owner saw is confirmed.
+      expect(await store.act("alice", alice, b.seq, "confirm", { seenRef: "FT0000000", reusedOk: true }), name).toEqual({ ok: false, error: "ref_changed", status: "payment_claimed" });
+      expect((await store.act("alice", alice, b.seq, "confirm", { seenRef: "ft24123abc12", reusedOk: true })).ok, name).toBe(true);
+    }
+  }, 60_000);
+
+  it("never take more than three claims, even sent at once", async () => {
+    for (const { name, store, alice } of await stores()) {
+      const t = newOrderToken();
+      const o = await store.place(input(alice, t.hash));
+      const results = await Promise.all(Array.from({ length: 8 }, (_, i) => store.claim(alice, o.seq, t.hash, `FT000000${i}`, "cbe")));
+      expect(results.filter((r) => r.ok).length, name).toBe(3);
+      expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.error === "too_many_claims"), name).toBe(true);
+    }
+  }, 60_000);
+});
+
 describe("number range", () => {
   it("the database refuses an order past the last number", async () => {
     const db = await testDb();

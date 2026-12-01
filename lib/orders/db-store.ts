@@ -2,7 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
 import { orderLabel } from "./number";
 import { isStatus, NEEDS_OWNER, TRANSITIONS, type OrderAction, type OrderActor, type OrderStatus } from "./status";
-import { MAX_CLAIMS, type ChangeResult, type Order, type OrderEvent, type OrderStore, type PayMethod, type PlaceOrder } from "./types";
+import { MAX_CLAIMS, normRef, type ActOptions, type ChangeResult, type Order, type OrderEvent, type OrderStore, type PayMethod, type PlaceOrder } from "./types";
 
 /** Columns as the Order shape (raw statements return them under these names). */
 const COLUMNS = [
@@ -123,17 +123,28 @@ export class DbOrderStore implements OrderStore {
    * One statement: the row is locked, its status checked against the action's allowed statuses,
    * changed and stamped, and the event written. Nothing changes when the status doesn't allow it.
    */
-  private async change(scope: SQL, action: OrderAction, actor: OrderActor, extra: SQL | null, ref: string | null = null): Promise<ChangeResult> {
+  private async change(scope: SQL, action: OrderAction, actor: OrderActor, extra: SQL | null, ref: string | null = null, opts: ActOptions = {}): Promise<ChangeResult> {
     const t = TRANSITIONS[action];
     if (t.actor !== actor) return { ok: false, error: "not_allowed" };
     const stamp = sql.raw(STAMP_COLUMN[t.to]);
+    // Checked under the row lock, in the update itself: claims counted on the row; a confirm only
+    // on the ID the owner saw, and only when no other order of the site claims it (unless they said so).
+    const confirm = action === "confirm";
+    const guards = sql.join(
+      [
+        action === "claim" ? sql` and orders.claims < ${MAX_CLAIMS}` : null,
+        confirm && opts.seenRef !== undefined ? sql` and orders.tx_ref is not distinct from ${opts.seenRef}` : null,
+        confirm && !opts.reusedOk ? sql` and (orders.tx_ref_norm is null or not exists (select 1 from orders o2 where o2.project_id = orders.project_id and o2.seq <> orders.seq and o2.tx_ref_norm = orders.tx_ref_norm))` : null,
+      ].filter((x): x is SQL => x !== null),
+      sql``,
+    );
     const result = await this.db.execute(sql`
       with old as (
         select id, status from orders where ${scope} for update
       ),
       u as (
         update orders set status = ${t.to}, ${stamp} = now(), updated_at = now()${extra ? sql`, ${extra}` : sql``}
-        from old where orders.id = old.id and old.status in (${inList(t.from)})${action === "claim" ? sql` and (select count(*) from order_events c where c.order_id = old.id and c.kind = 'claim') < ${MAX_CLAIMS}` : sql``}
+        from old where orders.id = old.id and old.status in (${inList(t.from)})${guards}
         returning old.status as "fromStatus", ${ORDER_COLS}
       ),
       e as (
@@ -142,15 +153,22 @@ export class DbOrderStore implements OrderStore {
       select * from u`);
     const row = rowsOf(result)[0];
     if (row) return { ok: true, order: toOrder(row) };
-    const now = rowsOf(await this.db.execute(sql`select status, (select count(*) from order_events c where c.order_id = orders.id and c.kind = 'claim')::int as claims from orders where ${scope} limit 1`))[0];
+    const now = rowsOf(await this.db.execute(sql`select project_id as "projectId", seq, status, claims, tx_ref as "txRef" from orders where ${scope} limit 1`))[0];
     if (!now) return { ok: false, error: "not_found" };
     const status = isStatus(now.status) ? now.status : undefined;
-    if (action === "claim" && status && t.from.includes(status) && Number(now.claims) >= MAX_CLAIMS) return { ok: false, error: "too_many_claims", status };
+    if (!status || !t.from.includes(status)) return { ok: false, error: "wrong_status", status };
+    if (action === "claim" && Number(now.claims) >= MAX_CLAIMS) return { ok: false, error: "too_many_claims", status };
+    const txRef = str(now.txRef);
+    if (confirm && opts.seenRef !== undefined && txRef !== opts.seenRef) return { ok: false, error: "ref_changed", status };
+    if (confirm && txRef) {
+      const usedOn = await this.refUsedOn(String(now.projectId), txRef, Number(now.seq));
+      if (usedOn.length) return { ok: false, error: "ref_reused", usedOn, status };
+    }
     return { ok: false, error: "wrong_status", status };
   }
 
   async claim(projectId: string, seq: number, tokenHash: string, ref: string, method: PayMethod) {
-    return this.change(sql`project_id = ${projectId} and seq = ${seq} and token_hash = ${tokenHash} and anonymised_at is null`, "claim", "customer", sql`tx_ref = ${ref}, tx_method = ${method}`, ref);
+    return this.change(sql`project_id = ${projectId} and seq = ${seq} and token_hash = ${tokenHash} and anonymised_at is null`, "claim", "customer", sql`tx_ref = ${ref}, tx_ref_norm = ${normRef(ref)}, tx_method = ${method}, claims = orders.claims + 1`, ref);
   }
 
   async list(ownerId: string, projectId: string, opts: { statuses?: readonly OrderStatus[]; limit?: number } = {}) {
@@ -171,8 +189,8 @@ export class DbOrderStore implements OrderStore {
     };
   }
 
-  async act(ownerId: string, projectId: string, seq: number, action: OrderAction) {
-    return this.change(sql`${this.owned(ownerId, projectId)} and seq = ${seq}`, action, "owner", null);
+  async act(ownerId: string, projectId: string, seq: number, action: OrderAction, opts: ActOptions = {}) {
+    return this.change(sql`${this.owned(ownerId, projectId)} and seq = ${seq}`, action, "owner", null, null, opts);
   }
 
   async findProjects(ownerId: string, seq: number) {
@@ -195,16 +213,16 @@ export class DbOrderStore implements OrderStore {
   }
 
   async refUsedOn(projectId: string, ref: string, exceptSeq: number) {
-    const rows = rowsOf(await this.db.execute(sql`select seq from orders where project_id = ${projectId} and tx_ref = ${ref} and seq <> ${exceptSeq} order by seq limit 10`));
+    const rows = rowsOf(await this.db.execute(sql`select seq from orders where project_id = ${projectId} and tx_ref_norm = ${normRef(ref)} and seq <> ${exceptSeq} order by seq limit 10`));
     return rows.map((r) => orderLabel(Number(r.seq)));
   }
 
   async reusedRefs(ownerId: string, projectId: string) {
     const rows = rowsOf(
       await this.db.execute(sql`
-        select tx_ref as ref, array_agg(seq order by seq) as seqs from orders
-        where ${this.owned(ownerId, projectId)} and tx_ref is not null
-        group by tx_ref having count(*) > 1 limit 200`),
+        select tx_ref_norm as ref, array_agg(seq order by seq) as seqs from orders
+        where ${this.owned(ownerId, projectId)} and tx_ref_norm is not null
+        group by tx_ref_norm having count(*) > 1 limit 200`),
     );
     const seqs = (v: unknown) => (Array.isArray(v) ? v : String(v ?? "").replace(/[{}]/g, "").split(",").filter(Boolean));
     return new Map(rows.map((r) => [String(r.ref), seqs(r.seqs).map((n) => orderLabel(Number(n)))]));
@@ -226,7 +244,7 @@ export class DbOrderStore implements OrderStore {
     const rows = rowsOf(
       await this.db.execute(sql`
         with a as (
-          update orders set customer_name = null, customer_phone = null, address = null, note = null, tx_ref = null, anonymised_at = now()
+          update orders set customer_name = null, customer_phone = null, address = null, note = null, tx_ref = null, tx_ref_norm = null, anonymised_at = now()
           where id in (select id from orders where anonymised_at is null and created_at < ${before.toISOString()} order by created_at limit ${limit})
           returning id
         ),

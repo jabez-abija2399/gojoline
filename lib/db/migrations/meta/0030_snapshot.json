@@ -1,5 +1,5 @@
 {
-  "id": "53d13476-3692-463e-9eec-c91664566d96",
+  "id": "4f938920-3be1-42d3-a4cd-2a357f88ed93",
   "prevId": "d8c1696f-70af-4644-baec-07f9c93b5634",
   "version": "7",
   "dialect": "postgresql",
@@ -1616,6 +1616,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "tx_ref_norm": {
+          "name": "tx_ref_norm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claims": {
+          "name": "claims",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "tx_method": {
           "name": "tx_method",
           "type": "text",
@@ -1776,14 +1789,14 @@
               "nulls": "last"
             },
             {
-              "expression": "tx_ref",
+              "expression": "tx_ref_norm",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
-          "where": "\"orders\".\"tx_ref\" is not null",
+          "where": "\"orders\".\"tx_ref_norm\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -93,7 +93,7 @@ export function OrdersPanel({ t, locale, projectId, initial }: { t: T; locale: L
     const number = open.order.number;
     setBusy(action);
     setNote(null);
-    const res = await fetch(`/api/projects/${projectId}/orders/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action === "confirm" && reusedOk ? { action, reusedOk: true } : { action }) }).catch(() => null);
+    const res = await fetch(`/api/projects/${projectId}/orders/${encodeURIComponent(number)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action === "confirm" ? { action, seenRef: open.order.txRef, ...(reusedOk ? { reusedOk: true } : {}) } : { action }) }).catch(() => null);
     setBusy(null);
     setAsking(false);
     await settle(res, action, number);
