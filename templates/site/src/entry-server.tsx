@@ -203,13 +203,13 @@ function jsonLd(lang: Lang, base: string | undefined): string {
  * The site with only this page's sections: other pages keep their path, title and menu label,
  * and the home page its opening hero (the header shows its main button on every page).
  */
-export function pageData(path: string, lang?: Lang): Site {
+export function pageData(path: string, lang?: Lang, from: Site = site): Site {
   // A card's own page travels whole (with its card), since its source section isn't sent.
-  const card = site.pages.some((p) => p.path === path) ? undefined : allPages(site).find((p) => p.path === path);
+  const card = from.pages.some((p) => p.path === path) ? undefined : allPages(from).find((p) => p.path === path);
   const data: Site = {
-    ...site,
+    ...from,
     pages: [
-      ...site.pages.map((p) => {
+      ...from.pages.map((p) => {
         if (p.path === path) return withSlugsOnly(p);
         const hero = p.path === "/" && p.sections[0]?.type === "hero" ? [p.sections[0]] : [];
         return { path: p.path, title: p.title, nav: p.nav, sections: hero };
@@ -238,7 +238,10 @@ function onlyLanguage(value: unknown, lang: Lang): unknown {
   if (keys.length > 0 && keys.every((k) => k === "en" || k === "am") && keys.every((k) => typeof o[k] === "string")) {
     return o[lang] !== undefined ? { [lang]: o[lang] } : o;
   }
-  return Object.fromEntries(keys.map((k) => [k, k === "languages" ? o[k] : onlyLanguage(o[k], lang)]));
+  // Kept whole, as the page draws them from English in every language: the business's address (the
+  // map card searches for the English one) and a post's title (its link, lib/posts.ts postSlug).
+  const whole = (k: string) => k === "languages" || k === "address" || (k === "title" && typeof o.date === "string");
+  return Object.fromEntries(keys.map((k) => [k, whole(k) ? o[k] : onlyLanguage(o[k], lang)]));
 }
 
 /** Public URL of the published site (set at publish time), if any. */

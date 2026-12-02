@@ -8,15 +8,18 @@ import { App } from "@/templates/site/src/App";
 import RoastSteps from "@/templates/site/test/fixtures/custom-sample";
 import { registerCustom, type CustomComponent } from "@/templates/site/src/lib/custom";
 import { allPages } from "@/templates/site/src/lib/details";
+import { pageData } from "@/templates/site/src/entry-server";
 // Hydrates as published sites do (Preact), and logs any difference from the prerendered markup.
 import { hydrateRoot } from "@/templates/site/src/lib/hydration-check";
 import { withItemKeys } from "@/templates/site/src/lib/items";
+import { reviewsForPage } from "@/templates/site/src/lib/reviews";
 import type { Lang, Site } from "@/templates/site/src/lib/types";
 
 /*
- * Every page of every starter, in both languages, prerendered and then hydrated in a DOM with the
- * renderer published sites use (templates/site/scripts/renderer.ts): no page may hydrate into
- * anything but the markup it arrived with (elements, attributes, styles, text). The same check
+ * Every page of every starter, in both languages, prerendered from the whole site and then hydrated
+ * in a DOM from the page's own data (#site-data: its sections, its language), with the renderer
+ * published sites use (templates/site/scripts/renderer.ts): no page may hydrate into anything but
+ * the markup it arrived with (elements, attributes, styles, text). The same check
  * runs in the browser in the e2e tests (src/lib/hydration-check.ts).
  */
 
@@ -88,7 +91,10 @@ async function hydrateEvery(raw: Site) {
       let root: ReturnType<typeof hydrateRoot> | undefined;
       try {
         await act(async () => {
-          root = hydrateRoot(container, createElement(App, { site, page, lang }));
+          // What the browser gets: the page's data (entry-server), as main.tsx finds the page in it.
+          const data = reviewsForPage(pageData(page.path, lang, site), lang);
+          const own = allPages(data).find((p) => p.path === page.path)!;
+          root = hydrateRoot(container, createElement(App, { site: data, page: own, lang }));
         });
         act(() => root?.unmount());
       } finally {
