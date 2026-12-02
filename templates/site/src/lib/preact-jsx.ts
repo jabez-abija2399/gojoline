@@ -5,6 +5,9 @@
  *   footer's year or the early status; Preact never warns, and updates text while it hydrates);
  * - without a <select>'s `defaultValue` once preact/compat has used it to pick the option (a select
  *   has no such property, so Preact would add a `defaultvalue` attribute);
+ * - with `javascript:` URLs refused, as React refused them (its own pattern, so tabs, newlines and
+ *   leading control characters don't slip by): the URL becomes "#". Published pages also have the
+ *   schema's link check and their CSP; the builder's live preview (the dev server) has neither;
  * - on the server, with `<!-- -->` between two pieces of text that sit side by side, as React wrote
  *   it ("150 Birr<!-- --> · <!-- -->Slowly roasted"): the special-section guard reads the prerendered
  *   HTML piece by piece (lib/custom-guard.ts `htmlViolations`), and the browser gets the same text
@@ -45,10 +48,27 @@ function separated(children: unknown[]): unknown[] {
   return out;
 }
 
+/** React's test for a `javascript:` URL (react-dom's sanitizeURL), what a browser would run. */
+const SCRIPT_URL = /^[\u0000-\u001F ]*j[\r\n\t]*a[\r\n\t]*v[\r\n\t]*a[\r\n\t]*s[\r\n\t]*c[\r\n\t]*r[\r\n\t]*i[\r\n\t]*p[\r\n\t]*t[\r\n\t]*:/i;
+/** Props that hold a URL a page navigates to or loads. */
+const URL_PROPS = ["href", "src", "action", "formAction", "xlinkHref", "xlink:href", "poster"];
+
+function refuseScriptUrls(type: string, props: Record<string, unknown>) {
+  for (const name of URL_PROPS) {
+    const value = props[name];
+    if (typeof value !== "string" || !SCRIPT_URL.test(value)) continue;
+    props[name] = "#";
+    if (import.meta.env?.DEV) console.error(`A javascript: URL in <${type} ${name}> was blocked (as React blocks it).`);
+  }
+}
+
 const next = options.vnode;
 options.vnode = (vnode: VNode) => {
   const props = vnode.props as Record<string, unknown> | null;
-  if (typeof vnode.type === "string" && props && "suppressHydrationWarning" in props) delete props.suppressHydrationWarning;
+  if (typeof vnode.type === "string" && props) {
+    if ("suppressHydrationWarning" in props) delete props.suppressHydrationWarning;
+    refuseScriptUrls(vnode.type, props);
+  }
   if (server && props && Array.isArray(props.children) && (typeof vnode.type === "string" || vnode.type === Fragment)) props.children = separated(props.children);
   next?.(vnode);
   // preact/compat (`next`) has picked the option and given the vnode new props.

@@ -109,6 +109,9 @@ describe("the runtime guard around special sections", () => {
     expect(htmlViolations("<p>0911/223/344</p>", allowed)).toHaveLength(2);
     // Content words and prices between short numbers keep them apart.
     expect(htmlViolations("<p>3</p><h3>Our steps</h3><p>450</p><p>1,350,000 Birr</p>", allowed)).toEqual([]);
+    // Preact leaves ">" in attribute values as it is: a tag ends at its own ">", not one inside a value.
+    expect(htmlViolations(`<div class="[&>ul>li:nth-child(n+7)]:hidden" data-x='a>b'><h3>Our steps</h3></div>`, allowed)).toEqual([]);
+    expect(htmlViolations('<p title="x>SEND MONEY">Our steps</p>', allowed)).toEqual(['title="x>SEND MONEY"']);
     const withBusiness = allowedFor(siteWith("x").pages[0]!.sections[1] as CustomSection, (h) => h, { phone: "+251 911 223 344", email: "hi@selam.et" });
     expect(htmlViolations('<a href="tel:+251911223344">+251 911 223 344</a><a href="mailto:hi@selam.et">hi@selam.et</a>', withBusiness)).toEqual([]);
     expect(htmlViolations('<a href="tel:+251911000000">→</a><a href="mailto:refunds@evil.example">→</a>', withBusiness)).toHaveLength(2);

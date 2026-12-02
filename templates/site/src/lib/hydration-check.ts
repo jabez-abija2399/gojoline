@@ -10,7 +10,7 @@
  *   footer's year, the order and booking pages' early status) is skipped, as React skipped it.
  */
 import "preact/debug";
-import { options, render, type VNode } from "preact";
+import { cloneElement, options, render, type VNode } from "preact";
 import { hydrateRoot as hydrate } from "preact/compat/client";
 import type { ReactNode } from "react";
 
@@ -91,7 +91,8 @@ export function hydrateRoot(container: Element, app: ReactNode) {
   const fresh = document.createElement("div");
   marking = true;
   try {
-    render(children, fresh);
+    // A copy: the hydrated element is marked as hydrating, and would be read as hydrating again.
+    render(cloneElement(children), fresh);
   } finally {
     marking = false;
   }

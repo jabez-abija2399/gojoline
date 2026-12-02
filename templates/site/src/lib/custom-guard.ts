@@ -79,7 +79,8 @@ const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|#x27|nbsp);/g, (_,
 export function htmlViolations(html: string, allowed: Allowed): string[] {
   const out: string[] = [];
   const clean = html.replace(/<!--[^]*?-->/g, "<>");
-  const parts = clean.split(/<[^>]*>/).map(decode);
+  // A tag ends at its own ">", not at one inside a quoted value (Preact leaves ">" there unescaped).
+  const parts = clean.split(/<(?:[^>"']|"[^"]*"|'[^']*')*>/).map(decode);
   for (const part of parts) if (!textAllowed(part, allowed)) out.push(`text "${part.trim().slice(0, 60)}"`);
   const run = longRun(parts, allowed);
   if (run) out.push(`number "${run.slice(0, 40)}"`);

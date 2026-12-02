@@ -63,6 +63,19 @@ describe("the site's renderer", () => {
     expect(imports.get("react")!.size).toBeGreaterThan(10);
   });
 
+  it("never writes a javascript: URL a browser would run (as React refused them; root test/site-script-urls.test.tsx: in the browser)", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const url of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "java\tscript:alert(1)", "\u0001 javascript:alert(1)"]) {
+      const html = renderToString(
+        <a href={url}>
+          <img src={url} alt="" />
+        </a>,
+      );
+      expect(html).not.toContain("alert(1)");
+    }
+    error.mockRestore();
+  });
+
   it("keeps React-only props out of the page", () => {
     const html = renderToString(
       <div>

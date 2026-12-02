@@ -7,7 +7,7 @@ import { rendererAliases } from "./templates/site/scripts/renderer.ts";
  * published sites use (Preact through preact/compat, templates/site/scripts/renderer.ts), not the
  * app's React. Everything else (the app, and template code that only renders to strings) runs with React.
  */
-const SITE_RENDERED = ["lib/reviews/hydration.test.tsx", "lib/custom-section/runtime-guard.test.tsx", "test/site-early-status.test.tsx", "test/site-hydration.test.tsx"];
+const SITE_RENDERED = ["lib/reviews/hydration.test.tsx", "lib/custom-section/runtime-guard.test.tsx", "test/site-early-status.test.tsx", "test/site-hydration.test.tsx", "test/site-script-urls.test.tsx"];
 
 export default defineConfig({
   plugins: [react()],
