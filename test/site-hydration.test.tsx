@@ -8,7 +8,7 @@ import { App } from "@/templates/site/src/App";
 import RoastSteps from "@/templates/site/test/fixtures/custom-sample";
 import { registerCustom, type CustomComponent } from "@/templates/site/src/lib/custom";
 import { allPages } from "@/templates/site/src/lib/details";
-import { pageData } from "@/templates/site/src/entry-server";
+import { pageDataOf } from "@/templates/site/src/lib/page-data";
 // Hydrates as published sites do (Preact), and logs any difference from the prerendered markup.
 import { hydrateRoot } from "@/templates/site/src/lib/hydration-check";
 import { withItemKeys } from "@/templates/site/src/lib/items";
@@ -91,8 +91,8 @@ async function hydrateEvery(raw: Site) {
       let root: ReturnType<typeof hydrateRoot> | undefined;
       try {
         await act(async () => {
-          // What the browser gets: the page's data (entry-server), as main.tsx finds the page in it.
-          const data = reviewsForPage(pageData(page.path, lang, site), lang);
+          // What the browser gets: the page's data (lib/page-data.ts), as main.tsx finds the page in it.
+          const data = reviewsForPage(pageDataOf(site, page.path, lang), lang);
           const own = allPages(data).find((p) => p.path === page.path)!;
           root = hydrateRoot(container, createElement(App, { site: data, page: own, lang }));
         });
