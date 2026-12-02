@@ -13,10 +13,16 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     // TypeScript's compiler and its ES library (the typed pass) for the special-section checker, which a worker thread loads from the
     // template's script at runtime (lib/custom-section/checker.ts), so tracing can't see it.
-    "/**": ["./templates/site/{src,public,scripts,presets}/**/*", "./templates/site/*.{json,ts,html,md}", "./node_modules/typescript/package.json", "./node_modules/typescript/lib/typescript.js", "./node_modules/typescript/lib/lib.{es,decorators}*.d.ts"],
+    "/**": ["./templates/site/{src,scripts,presets}/**/*", "./templates/site/public/*.svg", "./templates/site/public/fonts/*.woff2", "./templates/site/*.{json,ts,html,md}", "./node_modules/typescript/package.json", "./node_modules/typescript/lib/typescript.js", "./node_modules/typescript/lib/lib.{es,decorators}*.d.ts"],
+    // The sample-photo library (templates/site/public/stock, ~20 MB) only where sites are built, previewed, published or
+    // republished (lib/template/files.ts reads it at runtime: sandboxes, publish, project cards); not in the public Data API,
+    // sign-in, billing or the marketing pages. ("*" stands for the [lang] segment: brackets are glob syntax here.)
+    ...Object.fromEntries(
+      ["/*/build", "/*/build/**", "/*/dashboard/**", "/*/admin", "/*/admin/**", "/api/projects", "/api/projects/**", "/api/admin/**", "/api/cron/**", "/api/telegram/**", "/api/test/**", "/api/showcase/**"].map((route) => [route, ["./templates/site/public/stock/**/*"]]),
+    ),
   },
   outputFileTracingExcludes: {
-    "/**": ["./templates/site/node_modules/**", "./templates/site/dist*/**", "./templates/site/test/**"],
+    "/**": ["./templates/site/node_modules/**", "./templates/site/dist*/**", "./templates/site/test/**", "./templates/site/public/stock/**"],
   },
   // Sentry loads its own runtime hooks; bundling it breaks them and triples its size.
   serverExternalPackages: ["@sentry/nextjs", "@sentry/node"],

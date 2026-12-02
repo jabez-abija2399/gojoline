@@ -75,7 +75,9 @@ export function libraryPhoto(file: string): Buffer | null {
   if (!/^[a-z0-9-]+\.webp$/.test(file)) return null;
   let data = photos.get(file);
   if (data === undefined) {
-    const full = join(TEMPLATE_ROOT, "public", "stock", file);
+    // Not traced from here (it would put the whole library into every route that imports this file):
+    // next.config.ts includes it only for the routes that build, preview and publish sites.
+    const full = join(/* turbopackIgnore: true */ TEMPLATE_ROOT, "public", "stock", file);
     data = existsSync(full) ? readFileSync(full) : null;
     photos.set(file, data);
   }
