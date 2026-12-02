@@ -126,7 +126,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     const dropSoldOut = () => {
       const gone = store.get().filter((l) => l.item && soldOutNow().has(l.item));
       if (!gone.length) return;
-      const said = gone.map((l) => orderText("soldOutRemoved", lang).replace("{item}", l.name)).join(". ");
+      const said = gone.map((l) => orderText("soldOutRemoved", lang).replace("{item}", () => l.name)).join(". ");
       store.dispatch({ type: "drop", items: soldOutNow() }, said);
       setNotice(said);
       clearTimeout(noticeTimer);
@@ -192,7 +192,7 @@ function Announcer() {
 
 export function summary(lines: OrderLine[], lang: Lang): string {
   const n = itemCount(lines);
-  return n === 0 ? orderText("orderEmptyShort", lang) : `${n === 1 ? orderText("oneItem", lang) : orderText("itemsInOrder", lang).replace("{n}", String(n))}, ${formatTotals(lines, lang)}`;
+  return n === 0 ? orderText("orderEmptyShort", lang) : `${n === 1 ? orderText("oneItem", lang) : orderText("itemsInOrder", lang).replace("{n}", () => String(n))}, ${formatTotals(lines, lang)}`;
 }
 
 /**
@@ -222,7 +222,7 @@ export function AddToOrder({ name, price, item, at, className = "" }: { name: Te
         </button>
       </span>
     );
-  const set = (n: number) => store.dispatch({ type: "set", key, qty: n }, n <= 0 ? orderText("removedItem", lang).replace("{item}", label) : `${label}: ${Math.min(n, 99)}`);
+  const set = (n: number) => store.dispatch({ type: "set", key, qty: n }, n <= 0 ? orderText("removedItem", lang).replace("{item}", () => label) : `${label}: ${Math.min(n, 99)}`);
   // Once the slot has re-rendered: the new + after Add, Add again after the last one goes.
   const focusAfter = (selector: string) => requestAnimationFrame(() => slot.current?.querySelector<HTMLElement>(selector)?.focus());
   return (
@@ -243,10 +243,10 @@ export function AddToOrder({ name, price, item, at, className = "" }: { name: Te
           type="button"
           className="order-add"
           onClick={() => {
-            store.dispatch({ type: "add", line: { key, ...(item ? { item } : {}), name: label, price } }, orderText("addedItem", lang).replace("{item}", label));
+            store.dispatch({ type: "add", line: { key, ...(item ? { item } : {}), name: label, price } }, orderText("addedItem", lang).replace("{item}", () => label));
             focusAfter("[data-more]");
           }}
-          aria-label={orderText("addItem", lang).replace("{add}", orderText("add", lang)).replace("{item}", label)}
+          aria-label={orderText("addItem", lang).replace("{add}", () => orderText("add", lang)).replace("{item}", () => label)}
         >
           <UiIcon name="plus" className="size-4" />
           <span aria-hidden="true">{orderText("add", lang)}</span>
@@ -259,11 +259,11 @@ export function AddToOrder({ name, price, item, at, className = "" }: { name: Te
 export function Stepper({ name, qty, lang, onLess, onMore }: { name: string; qty: number; lang: Lang; onLess: () => void; onMore: () => void }) {
   return (
     <span role="group" aria-label={name} className="order-stepper">
-      <button type="button" onClick={onLess} aria-label={orderText("less", lang).replace("{item}", name)}>
+      <button type="button" onClick={onLess} aria-label={orderText("less", lang).replace("{item}", () => name)}>
         <UiIcon name="minus" className="size-4" />
       </button>
       <span className="tabular-nums">{qty}</span>
-      <button type="button" data-more onClick={onMore} aria-label={orderText("more", lang).replace("{item}", name)}>
+      <button type="button" data-more onClick={onMore} aria-label={orderText("more", lang).replace("{item}", () => name)}>
         <UiIcon name="plus" className="size-4" />
       </button>
     </span>
@@ -284,7 +284,7 @@ function OrderBar() {
           {n}
         </span>
         <span className="flex-1 text-start">{orderText("viewOrder", lang)}</span>
-        <span className="sr-only">, {n === 1 ? orderText("oneItem", lang) : orderText("itemsInOrder", lang).replace("{n}", String(n))}, </span>
+        <span className="sr-only">, {n === 1 ? orderText("oneItem", lang) : orderText("itemsInOrder", lang).replace("{n}", () => String(n))}, </span>
         <span className="tabular-nums">{formatTotals(lines, lang)}</span>
       </button>
     </div>

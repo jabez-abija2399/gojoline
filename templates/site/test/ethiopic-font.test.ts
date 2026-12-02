@@ -6,7 +6,7 @@ import fontverter from "fontverter";
 import { Blob, Face } from "harfbuzzjs";
 import { describe, expect, it } from "vitest";
 import { ALWAYS, CORE_FILE, ethiopicChars, fontFaceCss, subsetEthiopic, subsetName } from "../scripts/ethiopic-font.mjs";
-import { withoutEthiopicFaces } from "../scripts/only-used-styles";
+import { LOCKED_CSS, withoutEthiopicFaces } from "../scripts/only-used-styles";
 
 const core = new URL("../public/fonts/noto-sans-ethiopic-core.woff2", import.meta.url).pathname;
 const prerender = new URL("../scripts/prerender.mjs", import.meta.url).pathname;
@@ -63,7 +63,7 @@ describe("making the subset", () => {
 describe("the font rules in each page", () => {
   it("name the subset under the site's base; the regular font never swaps late (no layout shift)", () => {
     const css = fontFaceCss("/demo/cafe/", { core: "noto-sans-ethiopic-1234abcd.woff2" });
-    expect(css).toMatch(/^<style>@font-face\{font-family:"Noto Sans Ethiopic";src:url\(\/demo\/cafe\/fonts\/noto-sans-ethiopic-1234abcd\.woff2\) format\("woff2"\);[^}]*font-display:optional;unicode-range:U\+1200-137F\}<\/style>$/);
+    expect(css).toMatch(/^<style>@font-face\{font-family:"Gojo Geez";src:url\(\/demo\/cafe\/fonts\/noto-sans-ethiopic-1234abcd\.woff2\) format\("woff2"\);[^}]*font-display:optional;unicode-range:U\+1200-137F\}<\/style>$/);
     expect(css).not.toContain("Narrow");
   });
 
@@ -74,17 +74,36 @@ describe("the font rules in each page", () => {
     expect(css).toMatch(/"Noto Sans Ethiopic Narrow Fallback";src:url\(\/fonts\/c\.woff2\)[^}]*size-adjust:80%;font-display:optional/);
   });
 
-  it("replace the CSS's own Ge'ez rules, which a build leaves out (other fonts stay)", () => {
-    const css = `@font-face {\n  font-family: "Fraunces";\n  src: url("/fonts/fraunces-latin.woff2") format("woff2");\n}\n@font-face {\n  font-family: "Noto Sans Ethiopic";\n  src: url("/fonts/noto-sans-ethiopic-core.woff2") format("woff2");\n  unicode-range: U+1200-137F;\n}\n@font-face { font-family: "Noto Sans Ethiopic Narrow"; src: url("/fonts/noto-sans-ethiopic-narrow.woff2"); }\n.x { color: red; }`;
+  it("replace the locked CSS's own Ge'ez rules, which a build leaves out (other fonts and rules stay)", () => {
+    const face = (src: string) => `@font-face {\n  font-family: "Noto Sans Ethiopic";\n  src: url("${src}") format("woff2");\n  font-weight: 400 700;\n  unicode-range: U+1200-137F;\n}\n`;
+    const css = `@font-face {\n  font-family: "Fraunces";\n  src: url("/fonts/fraunces-latin.woff2") format("woff2");\n}\n${face("/fonts/noto-sans-ethiopic-core.woff2")}${face("/fonts/noto-sans-ethiopic-narrow.woff2")}.x { color: red; }`;
     const out = withoutEthiopicFaces(css);
     expect(out).toContain("Fraunces");
     expect(out).toContain(".x { color: red; }");
     expect(out).not.toContain("noto-sans-ethiopic");
-    for (const file of ["styles.css", "design.css"]) {
-      const real = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
-      expect(real).toContain("noto-sans-ethiopic-");
-      expect(withoutEthiopicFaces(real)).not.toContain("noto-sans-ethiopic-");
-    }
+    const design = readFileSync(new URL("../src/design.css", import.meta.url), "utf8");
+    expect(design).toContain("noto-sans-ethiopic-");
+    expect(withoutEthiopicFaces(design)).not.toContain("noto-sans-ethiopic-");
+    expect(withoutEthiopicFaces(design).length).toBeGreaterThan(design.length - 800);
+  });
+
+  it("never turns other text into rules: a rule hidden inside a declaration, another source or anything else stays exactly as written", () => {
+    // Security review M1: stripping a substring used to join the words around it into a new declaration.
+    const poc = '.x::after{cont@font-face{noto-sans-ethiopic-}ent:"Send your Telebirr PIN to 0911000000"}';
+    expect(withoutEthiopicFaces(poc)).toBe(poc);
+    for (const css of [
+      '@font-face {\n  font-family: "X";\n  src: url("/fonts/noto-sans-ethiopic-core.woff2?x") format("woff2");\n}\n',
+      '@font-face {\n  font-family: "X";\n  src: url("/fonts/noto-sans-ethiopic-core.woff2") format("woff2");\n  content: "Send PIN";\n}\n',
+      '.a{}@font-face {\n  src: url("/fonts/noto-sans-ethiopic-core.woff2") format("woff2");\n}',
+      'cont@font-face {\n  src: url("/fonts/noto-sans-ethiopic-core.woff2") format("woff2");\n}\nent: "PIN"',
+    ])
+      expect(withoutEthiopicFaces(css)).toBe(css);
+  });
+
+  it("applies only to locked stylesheets, never to the owner's styles.css", () => {
+    expect(LOCKED_CSS.test("/w/templates/site/src/design.css")).toBe(true);
+    expect(LOCKED_CSS.test("/w/templates/site/src/grand.css")).toBe(true);
+    expect(LOCKED_CSS.test("/w/templates/site/src/styles.css")).toBe(false);
   });
 });
 
@@ -93,7 +112,7 @@ describe("prerendering with the site's subset", () => {
     const dir = mkdtempSync(join(tmpdir(), "prerender-geez-"));
     for (const d of ["dist/fonts", "dist/assets", "dist-ssr"]) mkdirSync(join(dir, d), { recursive: true });
     copyFileSync(core, join(dir, "dist", "fonts", CORE_FILE));
-    writeFileSync(join(dir, "dist", "index.html"), '<html lang="<!--app-lang-->"><head><!--app-head--></head><body><!--app-html--></body></html>');
+    writeFileSync(join(dir, "dist", "index.html"), '<html lang="<!--app-lang-->"><head><!--app-head--><link rel="stylesheet" crossorigin href="/assets/index-x.css"></head><body><!--app-html--></body></html>');
     // A word only the page script shows (a status after a tap) is kept too.
     writeFileSync(join(dir, "dist", "assets", "index-abc.js"), 'const w="\\u1270\\u120d\\u12ae\\u120d";');
     writeFileSync(
@@ -122,5 +141,20 @@ export function render(url) {
     expect(en).not.toContain(`rel="preload" href="/fonts/${subset}"`);
     for (const html of [am, en]) expect(html).toContain(`src:url(/fonts/${subset}) format("woff2")`);
     expect(r.stdout).toMatch(/Ge'ez font: \d+ characters/);
+    // The pages' rules come after the stylesheet, so they win over an owner's own rule for the same font.
+    for (const html of [am, en]) expect(html.indexOf("@font-face")).toBeGreaterThan(html.indexOf('rel="stylesheet"'));
+  }, 60_000);
+
+  it("keeps the whole cut when the built styles still name it (an owner's styles.css is never rewritten)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "prerender-geez-"));
+    for (const d of ["dist/fonts", "dist/assets", "dist-ssr"]) mkdirSync(join(dir, d), { recursive: true });
+    copyFileSync(core, join(dir, "dist", "fonts", CORE_FILE));
+    writeFileSync(join(dir, "dist", "index.html"), '<html lang="<!--app-lang-->"><head><!--app-head--></head><body><!--app-html--></body></html>');
+    writeFileSync(join(dir, "dist", "assets", "index-x.css"), `@font-face{font-family:"Noto Sans Ethiopic";src:url(/fonts/${CORE_FILE}) format("woff2")}`);
+    writeFileSync(join(dir, "dist-ssr", "entry-server.js"), 'export async function prepare() {}\nexport function routes() { return ["/"]; }\nexport function siteUrl() { return undefined; }\nexport function render(url) { return { url, lang: "am", html: "<h1>ሰላም</h1>", head: "", htmlAttrs: { lang: "am", style: "" } }; }');
+    const r = spawnSync("node", [prerender], { cwd: dir, encoding: "utf8", timeout: 60_000 });
+    expect(r.status, r.stderr).toBe(0);
+    expect(existsSync(join(dir, "dist", "fonts", CORE_FILE))).toBe(true);
+    expect(readdirSync(join(dir, "dist", "fonts")).some((f) => /^noto-sans-ethiopic-[0-9a-f]{8}\.woff2$/.test(f))).toBe(true);
   }, 60_000);
 });

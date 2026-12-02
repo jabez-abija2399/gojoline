@@ -17,7 +17,7 @@ const words = {
  */
 export function orderMessage(lines: OrderLine[], details: OrderDetails & { phone?: string }, siteName: string, lang: Lang, placed?: { number: string; pageUrl: string }): string {
   const w = words[lang];
-  const out = [placed ? w.placed.replace("{name}", siteName).replace("{number}", placed.number) : w.hello.replace("{name}", siteName)];
+  const out = [placed ? w.placed.replace("{name}", () => siteName).replace("{number}", () => placed.number) : w.hello.replace("{name}", () => siteName)];
   for (const l of lines) out.push(`• ${l.qty} × ${l.name} — ${formatPrice({ ...l.price, amountMinor: l.price.amountMinor * l.qty }, lang)}`);
   out.push(`${w.total}: ${formatTotals(lines, lang)}`);
   out.push("");

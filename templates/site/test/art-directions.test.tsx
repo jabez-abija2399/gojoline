@@ -21,7 +21,7 @@ describe("art directions (luxe, swiss, bento)", () => {
     const garage = preset("garage");
     expect(themeVariables(garage.theme, "am")["--site-font-heading"]).toMatch(/^"Noto Sans Ethiopic Narrow"/);
     expect(themeVariables(garage.theme, "en")["--site-font-heading"]).toMatch(/^"Archivo"/);
-    expect(themeVariables(preset("fashion").theme, "am")["--site-font-heading"]).toMatch(/^"Noto Sans Ethiopic", system-ui/);
+    expect(themeVariables(preset("fashion").theme, "am")["--site-font-heading"]).toMatch(/^"Gojo Geez", system-ui/);
   });
 
   it("the highlight colour gets readable text on it, and falls back when a theme has none", () => {

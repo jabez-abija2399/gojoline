@@ -158,7 +158,7 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
         const rows = listRef.current?.querySelectorAll<HTMLElement>(".order-stepper button:first-child");
         (rows?.[Math.min(row, (rows?.length ?? 1) - 1)] ?? headingRef.current)?.focus();
       });
-    store.dispatch({ type: "set", key, qty }, qty <= 0 ? orderText("removedItem", lang).replace("{item}", name) : `${name}: ${Math.min(qty, 99)}`);
+    store.dispatch({ type: "set", key, qty }, qty <= 0 ? orderText("removedItem", lang).replace("{item}", () => name) : `${name}: ${Math.min(qty, 99)}`);
   };
 
   // The message and links are worked out only while the sheet is open.
@@ -425,7 +425,7 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
                     {!links.telegram && !links.whatsapp &&
                       (site.business.phone ? (
                         <a className="btn btn-outline" href={`tel:${site.business.phone.replace(/[^\d+]/g, "")}`}>
-                          {say("callToOrder", lang).replace("{phone}", site.business.phone)}
+                          {say("callToOrder", lang).replace("{phone}", () => site.business.phone ?? "")}
                         </a>
                       ) : (
                         !api && <p className="text-center text-muted">{say("exampleOrder", lang)}</p>

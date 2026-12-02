@@ -69,6 +69,14 @@ describe("the browser build's section table", () => {
     expect(code).toContain("export const loadSections = table.loadSections;");
   });
 
+  it("keeps special sections' wrapper (the runtime guard and fallback) in the page script, whatever its size or page", () => {
+    const site = preset("cafe");
+    site.pages[1]!.sections.push({ type: "custom", id: "x", name: "x", content: {} } as unknown as CustomSection);
+    const code = lazySectionsModule(JSON.stringify(site));
+    expect(code).toContain('import { Custom } from "./Custom.tsx";');
+    expect(code).not.toContain('import("./Custom.tsx")');
+  });
+
   it("keeps every section in when site.json can't be read", () => {
     const code = lazySectionsModule('{"type": "hero", broken');
     expect(code).toContain('import { Hero } from "./Hero.tsx";');

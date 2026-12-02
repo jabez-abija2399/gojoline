@@ -82,7 +82,7 @@ export async function subsetEthiopic(dist, texts, { narrow = false } = {}) {
  */
 export function fontFaceCss(base, files) {
   const url = (f) => `url(${base}fonts/${f}) format("woff2")`;
-  const rules = [`@font-face{font-family:"Noto Sans Ethiopic";src:${url(files.core)};font-weight:400 700;font-display:optional;unicode-range:U+1200-137F}`];
+  const rules = [`@font-face{font-family:"Gojo Geez";src:${url(files.core)};font-weight:400 700;font-display:optional;unicode-range:U+1200-137F}`];
   if (files.narrow) {
     rules.push(`@font-face{font-family:"Noto Sans Ethiopic Narrow";src:${url(files.narrow)};font-weight:700 900;font-display:swap;unicode-range:U+1200-137F}`);
     rules.push(`@font-face{font-family:"Noto Sans Ethiopic Narrow Fallback";src:${url(files.core)};font-weight:400 700;size-adjust:80%;font-display:optional;unicode-range:U+1200-137F}`);

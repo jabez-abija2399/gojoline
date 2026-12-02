@@ -15,7 +15,10 @@ import { CORE_FILE, fontFaceCss, NARROW_FILE, subsetEthiopic } from "./ethiopic-
 export const PAGE_MS = 10_000;
 /** Most memory the renderer may use. */
 export const RENDER_MB = 256;
-/** Where each page's Ge'ez @font-face rules go (once the site's subset is made). */
+/**
+ * Where each page's Ge'ez @font-face rules go (once the site's subset is made): the end of the head,
+ * after the stylesheet, so they win over the same rules in an owner's styles.css (left untouched).
+ */
 const FONT_MARK = "<!--ethiopic-font-->";
 
 if (!isMainThread) {
@@ -175,7 +178,8 @@ async function main() {
     const scripts = page.preload ? [] : pageScripts(page);
     const html = head
       .replace(`lang="<!--app-lang-->"`, `lang="${page.htmlAttrs.lang}" style="${escapeAttr(page.htmlAttrs.style)}"`)
-      .replace("<!--app-head-->", () => (extra ? `${page.head}\n    ${extra}` : page.head) + preloads(scripts) + FONT_MARK)
+      .replace("<!--app-head-->", () => (extra ? `${page.head}\n    ${extra}` : page.head) + preloads(scripts))
+      .replace("</head>", () => `${FONT_MARK}</head>`)
       .replace("<!--app-html-->", () => page.html);
     pages.push({ url, html, scripts, content: !page.preload, narrow: page.htmlAttrs.style.includes("Noto Sans Ethiopic Narrow") });
   }
@@ -196,9 +200,11 @@ async function main() {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, html.replace(FONT_MARK, () => faces).replaceAll(wholeCut, `href="${assetBase}fonts/${font.core.file}"`));
   }
-  // The whole cuts aren't published once the site has its own subset.
-  if (font.core.subset) rmSync(join(dist, "fonts", CORE_FILE), { force: true });
-  if (font.narrow?.subset) rmSync(join(dist, "fonts", NARROW_FILE), { force: true });
+  // The whole cuts aren't published once the site has its own subset, unless the built styles still
+  // name one (an owner's styles.css keeps its own rule; the pages' later rules win, so it isn't fetched).
+  const cssNames = built.filter((t) => t.includes("noto-sans-ethiopic-")).join("\n");
+  if (font.core.subset && !cssNames.includes(CORE_FILE)) rmSync(join(dist, "fonts", CORE_FILE), { force: true });
+  if (font.narrow?.subset && !cssNames.includes(NARROW_FILE)) rmSync(join(dist, "fonts", NARROW_FILE), { force: true });
 
   /*
    * First-load JavaScript per kind of page, gzip -9 (the CI budget reads this file, written next to

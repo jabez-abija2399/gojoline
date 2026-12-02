@@ -170,7 +170,7 @@ export default function OrderTrack() {
 
   return (
     <>
-      <h1 className="font-heading text-3xl font-bold tabular-nums">{w.order.replace("{number}", which.number)}</h1>
+      <h1 className="font-heading text-3xl font-bold tabular-nums">{w.order.replace("{number}", () => which.number)}</h1>
       {!o && state.loading && (
         <div role="status" className="order-track-skeleton">
           <span className="sr-only">{w.loading}</span>
@@ -190,7 +190,7 @@ export default function OrderTrack() {
           </button>
           {/* Read out after each refresh: the time and what comes next now. */}
           <p role="status" className="text-sm text-muted">
-            {state.loading ? w.loading : state.at && o ? w.checked.replace("{time}", time(state.at)).replace("{status}", nextText(o, lang)) : ""}
+            {state.loading ? w.loading : state.at && o ? w.checked.replace("{time}", () => time(state.at!)).replace("{status}", () => nextText(o, lang)) : ""}
           </p>
         </div>
       )}
@@ -264,7 +264,7 @@ function Account({ label, account, holder, lang }: { label: string; account: str
       <span className="min-w-0 flex-1">
         <span className="block text-sm text-muted">{label}</span>
         <span className="block font-semibold tabular-nums [overflow-wrap:anywhere]">{account}</span>
-        <span className="block text-sm">{w.holder.replace("{name}", holder)}</span>
+        <span className="block text-sm">{w.holder.replace("{name}", () => holder)}</span>
       </span>
       <button
         type="button"

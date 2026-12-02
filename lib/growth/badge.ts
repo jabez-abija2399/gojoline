@@ -1,3 +1,4 @@
+import { decodeCssEscapes } from "@/lib/publish/scan";
 /**
  * The "Made with Gojoline" badge on Free sites links back to Gojoline itself (never a domain we
  * don't own), tagged so sign-ups from it are counted: ?ref=site_<slug> plus utm tags.
@@ -85,7 +86,13 @@ export function addBadge(files: { path: string; data: Buffer }[], appUrl: string
   });
 }
 
-/** The site's own styles may not target the badge (it stays visible on Free plans). */
-export function badgeIssues(styles: string | undefined): { file: string; rule: string; detail: string }[] {
-  return styles && /gojoline-badge/i.test(styles) ? [{ file: "src/styles.css", rule: "badge-hidden", detail: "Styles may not change the Made with Gojoline badge" }] : [];
+/**
+ * The site's own styles may not target the badge (it stays visible on Free plans): neither the
+ * source nor the built stylesheets, read as the browser reads them (escapes decoded, comments gone).
+ */
+export function badgeIssues(styles: string | undefined, built: { path: string; data: Buffer }[] = []): { file: string; rule: string; detail: string }[] {
+  const issue = (file: string) => ({ file, rule: "badge-hidden", detail: "Styles may not change the Made with Gojoline badge" });
+  if (styles && /gojoline-badge/i.test(decodeCssEscapes(styles))) return [issue("src/styles.css")];
+  const css = built.filter((f) => /^assets\/[\w.-]+\.css$/.test(f.path)).find((f) => /gojoline-badge/i.test(decodeCssEscapes(f.data.toString("utf8"))));
+  return css ? [issue(css.path)] : [];
 }

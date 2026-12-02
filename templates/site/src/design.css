@@ -47,6 +47,15 @@
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
 }
+/* The site's Ge'ez font (lib/theme.ts). Published pages carry their own rule for it, naming the
+   site's subset (scripts/ethiopic-font.mjs); the build leaves this one out, the live preview uses it. */
+@font-face {
+  font-family: "Gojo Geez";
+  src: url("/fonts/noto-sans-ethiopic-core.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+1200-137F;
+}
 /* Narrow heavy Ge'ez for headings of condensed sites only (font: condensed). Not preloaded (one
    Ge'ez preload per page is enough for the 2 s budget); its fallback below holds the layout. */
 @font-face {

@@ -48,8 +48,8 @@ export interface OrderStatusWords {
 export function orderNextText(o: OrderStatusData, w: OrderStatusWords, lang: Lang, price: (p: { amountMinor: number; currency: "ETB" }, lang: Lang) => string): string {
   const say = (t: Say) => (t && (t[lang] || t.en || t.am)) || "";
   const total = price({ amountMinor: o.totalMinor, currency: o.currency as "ETB" }, lang);
-  if (o.next === "pay") return o.pay.length === 1 ? w.pay.replace("{total}", total).replace("{holder}", say(o.pay[0]!.holder)) : w.payMany.replace("{total}", total);
-  if (o.next === "wait_confirm") return w.wait_confirm.replace("{ref}", o.txRef ?? "");
+  if (o.next === "pay") return o.pay.length === 1 ? w.pay.replace("{total}", () => total).replace("{holder}", () => say(o.pay[0]!.holder)) : w.payMany.replace("{total}", () => total);
+  if (o.next === "wait_confirm") return w.wait_confirm.replace("{ref}", () => o.txRef ?? "");
   if (o.next === "ready") return o.method === "delivery" ? w.readyDelivery : w.readyPickup;
   if (o.next === "preparing" && !o.txRef) return w.preparingNoPay;
   return w[o.next];
@@ -88,7 +88,7 @@ export function paintOrder(
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  h1.textContent = w.order.replace("{number}", o.number);
+  h1.textContent = w.order.replace("{number}", () => o.number);
   h1.classList.add("tabular-nums");
   const s = steps(o, w);
   if (o.status !== "cancelled") {
@@ -129,7 +129,7 @@ export interface BookingStatusWords {
 /** What the booking page says about the booking now ({business} is the site's name). */
 export function bookingNextText(b: BookingStatusData, w: BookingStatusWords, business: string): string {
   const next = b.status === "cancelled" ? (b.cancelledBy === "customer" ? w.next.cancelledCustomer : w.next.cancelledOwner) : w.next[b.status];
-  return next.replace(/\{business\}/g, business);
+  return next.replace(/\{business\}/g, () => business);
 }
 
 /**
@@ -152,7 +152,7 @@ export function addisMomentText(iso: string, lang: Lang): string {
 
 /** What the booking page says about an unconfirmed request's hold (none otherwise). */
 export function bookingExpiryText(b: BookingStatusData, w: BookingStatusWords, lang: Lang, moment: typeof addisMomentText): string | null {
-  return b.status === "requested" && b.expiresAt ? w.expiry.replace("{when}", moment(b.expiresAt, lang)) : null;
+  return b.status === "requested" && b.expiresAt ? w.expiry.replace("{when}", () => moment(b.expiresAt!, lang)) : null;
 }
 
 /** The booking page's counterpart of paintOrder: the number, the status and what it means. */
@@ -175,7 +175,7 @@ export function paintBooking(
     e.textContent = text;
     return e;
   };
-  h1.textContent = w.booking.replace("{number}", b.number);
+  h1.textContent = w.booking.replace("{number}", () => b.number);
   h1.classList.add("tabular-nums");
   const status = el("p", "booking-status", w.status[b.status]);
   status.setAttribute("data-status", b.status);
