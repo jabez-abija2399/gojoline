@@ -8,6 +8,7 @@ import { withBase } from "./lib/base";
 import { withItemKeys } from "./lib/items";
 import { site as source } from "./site";
 import { allPages, findBuiltPage, type BuiltPage } from "./lib/details";
+import { pageDataOf } from "./lib/page-data";
 import { bookingOn } from "./lib/booking";
 import { prepareCustom } from "./lib/custom";
 import { bakedLive } from "./lib/live";
@@ -199,47 +200,6 @@ function jsonLd(lang: Lang, base: string | undefined): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
-/**
- * The site with only this page's sections: other pages keep their path, title and menu label,
- * and the home page its opening hero (the header shows its main button on every page).
- */
-export function pageData(path: string, lang?: Lang): Site {
-  // A card's own page travels whole (with its card), since its source section isn't sent.
-  const card = site.pages.some((p) => p.path === path) ? undefined : allPages(site).find((p) => p.path === path);
-  const data: Site = {
-    ...site,
-    pages: [
-      ...site.pages.map((p) => {
-        if (p.path === path) return withSlugsOnly(p);
-        const hero = p.path === "/" && p.sections[0]?.type === "hero" ? [p.sections[0]] : [];
-        return { path: p.path, title: p.title, nav: p.nav, sections: hero };
-      }),
-      ...(card ? [card] : []),
-    ],
-  };
-  return lang ? (onlyLanguage(data, lang) as Site) : data;
-}
-
-/** A list page needs only each card's slug to link to its page: the stories stay on their own pages. */
-function withSlugsOnly(page: Site["pages"][number]): Site["pages"][number] {
-  if (!page.sections.some((s) => s.type === "cards" && s.items.some((it) => it.detail))) return page;
-  return {
-    ...page,
-    sections: page.sections.map((s) => (s.type === "cards" ? { ...s, items: s.items.map((it) => (it.detail ? { ...it, detail: { slug: it.detail.slug } } : it)) } : s)),
-  };
-}
-
-/** Keeps one language of every text ({ en, am } → { am }): a page only shows its own language. */
-function onlyLanguage(value: unknown, lang: Lang): unknown {
-  if (Array.isArray(value)) return value.map((v) => onlyLanguage(v, lang));
-  if (!value || typeof value !== "object") return value;
-  const o = value as Record<string, unknown>;
-  const keys = Object.keys(o);
-  if (keys.length > 0 && keys.every((k) => k === "en" || k === "am") && keys.every((k) => typeof o[k] === "string")) {
-    return o[lang] !== undefined ? { [lang]: o[lang] } : o;
-  }
-  return Object.fromEntries(keys.map((k) => [k, k === "languages" ? o[k] : onlyLanguage(o[k], lang)]));
-}
 
 /** Public URL of the published site (set at publish time), if any. */
 export function siteUrl(): string | undefined {
@@ -247,3 +207,8 @@ export function siteUrl(): string | undefined {
 }
 
 export { site };
+
+/** This site's data for one page (lib/page-data.ts). */
+export function pageData(path: string, lang?: Lang): Site {
+  return pageDataOf(site, path, lang);
+}

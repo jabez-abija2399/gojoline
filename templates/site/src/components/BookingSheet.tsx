@@ -239,7 +239,7 @@ export default function BookingSheet({ open, service, section, onClose }: { open
           ) : (
             <form className="grid gap-5" noValidate onSubmit={(e) => void submit(e)}>
               {(data ? data.services.length > 1 : (section.services?.length ?? 0) > 1) && (
-                <fieldset className="grid gap-2" disabled={!data || undefined}>
+                <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2" disabled={!data || undefined}>
                   <legend className="booking-legend">{w.service}</legend>
                   <div className="booking-choices">
                     {/* While the times load, the page's own list (same names) holds the place. */}
@@ -289,7 +289,7 @@ export default function BookingSheet({ open, service, section, onClose }: { open
                 </span>
               )}
 
-              <fieldset className="grid gap-2">
+              <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
                 <legend className="booking-legend">{w.day}</legend>
                 <div className="flex items-center gap-1">
                   <button type="button" className="booking-icon-button booking-scroll" onClick={() => scrollDays(-1)} aria-label={w.earlier}>
@@ -337,7 +337,7 @@ export default function BookingSheet({ open, service, section, onClose }: { open
                 </div>
               </fieldset>
 
-              <fieldset className="grid gap-2" aria-describedby={errors.time ? `${titleId}-time-error` : undefined}>
+              <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2" aria-describedby={errors.time ? `${titleId}-time-error` : undefined}>
                 <legend id={`${titleId}-time`} tabIndex={-1} className="booking-legend focus:outline-none">
                   {w.time}
                 </legend>

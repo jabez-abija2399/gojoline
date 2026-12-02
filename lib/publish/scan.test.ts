@@ -18,6 +18,19 @@ describe("scanBuiltSite", () => {
     ["external-script", `<script src="https://evil.example/x.js"></script>`],
     ["iframe-tag", `<iframe src="https://bank.example"></iframe>`],
     ["script-url", `<a href="javascript:alert(1)">x</a>`],
+    // What browsers still run: tabs and newlines inside the scheme, control characters and spaces
+    // before it, character references, any case, other URL attributes (security review 2026-12-02).
+    ["script-url", `<a href="java\tscript:alert(1)">x</a>`],
+    ["script-url", `<a href="java\nscr\ript:alert(1)">x</a>`],
+    ["script-url", `<a href="\x01 javascript:alert(1)">x</a>`],
+    ["script-url", `<a href="java&#x09;script:alert(1)">x</a>`],
+    ["script-url", `<a href="&#106;avascript:alert(1)">x</a>`],
+    ["script-url", `<a href="JaVaScRiPt:alert(1)">x</a>`],
+    ["script-url", `<a href=javascript:alert(1)>x</a>`],
+    ["script-url", `<svg><a xlink:href="javascript:alert(1)">x</a></svg>`],
+    ["script-url", `<video poster="javascript:alert(1)"></video>`],
+    ["script-url", `<button formaction="vbscript:x">x</button>`],
+    ["script-url", `<a href=" data:text/html,<b>x</b>">x</a>`],
     ["meta-refresh", `<meta http-equiv="refresh" content="0;url=https://evil.example">`],
     ["inline-handler", `<img src="/a.png" onerror="alert(1)">`],
     ["password-field", `<input type="password" name="pin">`],
@@ -54,6 +67,17 @@ describe("scanBuiltSite", () => {
   it.each(["vercel.json", "api/x.js", "middleware.js", ".vercel/output/config.json", "data.json", "assets/../x.js", "sub/page.js"])("only allows known file paths: rejects %s", (path) => {
     const rules = scanBuiltSite([f("index.html", good), f(path, "{}")]).map((i) => i.rule);
     expect(rules).toContain(path.includes("..") ? "bad-path" : "file-type");
+  });
+
+  it("lets ordinary links through the script-URL check", () => {
+    const html = good.replace("<body>", `<body><a href="/javascript-tips">x</a><a href="https://example.com/?q=javascript:">y</a><img src="/stock/a.webp" alt="javascript: a talk">`);
+    expect(scanBuiltSite([f("index.html", html)])).toEqual([]);
+  });
+
+  it("refuses a test build's hydration check (it must never be published)", () => {
+    for (const js of [`console.error(\`Hydration mismatch: \${p}\`)`, `throw new Error("Undefined component passed to createElement()")`]) {
+      expect(scanBuiltSite([f("index.html", good), f("assets/index-AbC1.js", js)]).map((i) => i.rule)).toContain("test-build");
+    }
   });
 
   it("does not mistake comparisons for redirects", () => {

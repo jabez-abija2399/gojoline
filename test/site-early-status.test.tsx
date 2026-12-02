@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
-import { hydrateRoot } from "react-dom/client";
+import { act } from "preact/test-utils";
+import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { App } from "@/templates/site/src/App";
+// Hydrates as published sites do (Preact), and logs any difference from the prerendered markup.
+import { hydrateRoot } from "@/templates/site/src/lib/hydration-check";
 import { allPages } from "@/templates/site/src/lib/details";
 import { bookingEarlyCode, orderEarlyCode } from "@/templates/site/src/lib/early-scripts";
 import { withItemKeys } from "@/templates/site/src/lib/items";
@@ -51,7 +53,6 @@ function preset(name: string, booking = false): Site {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function open(site: Site, path: string, lang: Lang, hash: string, code: string, answer: unknown) {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   window.matchMedia ??= (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
   const page = allPages(site).find((p) => p.path === path)!;
   history.replaceState(null, "", `${lang === "am" ? "/am" : ""}${path}#${hash}`);
@@ -69,20 +70,22 @@ async function open(site: Site, path: string, lang: Lang, hash: string, code: st
 }
 
 async function hydrate(site: Site, page: ReturnType<typeof allPages>[number], lang: Lang, root: HTMLElement) {
-  const problems: unknown[] = [];
   const errors: unknown[] = [];
   const log = console.error;
   console.error = (...a: unknown[]) => void errors.push(a);
+  // The heading as hydration leaves it, before the page's own chunk draws the status.
+  let hydrated: string | null | undefined;
   try {
     await act(async () => {
-      hydrateRoot(root, createElement(App, { site, page, lang }), { onRecoverableError: (e) => void problems.push(e) });
+      hydrateRoot(root, createElement(App, { site, page, lang }));
+      hydrated = root.querySelector("h1")?.textContent;
     });
     // The page's own chunk arrives and takes over.
     for (let i = 0; i < 20 && root.querySelector("[data-early]"); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
   } finally {
     console.error = log;
   }
-  return { problems, errors: errors.filter((e) => /hydrat|did not match/i.test(String(e))) };
+  return { hydrated, errors: errors.filter((e) => /hydrat|did not match|Expected a DOM node/i.test(String(e))) };
 }
 
 afterEach(() => {
@@ -110,9 +113,10 @@ describe("the order page's status before its script", () => {
     expect(accounts.querySelector("button")).toBeNull();
     const heading = root.querySelector(".order-track h1");
 
-    const { problems, errors } = await hydrate(site, page, lang, root);
-    expect(problems).toEqual([]);
+    const { errors, hydrated } = await hydrate(site, page, lang, root);
     expect(errors).toEqual([]);
+    // Hydrating keeps what the early script wrote (lib/painted.ts): no flash of the page's title.
+    expect(hydrated).toBe(early.h1);
     // The page's script drew the same status where the early one was, with the rest of the page, and no skeleton.
     expect(root.querySelector("[data-early]")).toBeNull();
     expect(root.querySelector(".order-track-skeleton")).toBeNull();
@@ -158,9 +162,10 @@ describe("the booking page's status before its script", () => {
     expect(early.next).toContain(business[lang]);
 
     const heading = root.querySelector(".booking-track h1");
-    const { problems, errors } = await hydrate(site, page, lang, root);
-    expect(problems).toEqual([]);
+    const { errors, hydrated } = await hydrate(site, page, lang, root);
     expect(errors).toEqual([]);
+    // Hydrating keeps what the early script wrote (lib/painted.ts): no flash of the page's title.
+    expect(hydrated).toBe(early.h1);
     expect(root.querySelector("[data-early]")).toBeNull();
     expect(root.querySelector(".booking-track-skeleton")).toBeNull();
     expect(root.querySelectorAll("h1")).toHaveLength(1);

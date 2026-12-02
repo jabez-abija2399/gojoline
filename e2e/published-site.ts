@@ -43,7 +43,9 @@ export async function serveSite(context: BrowserContext, info: TestInfo, site: {
   symlinkSync(join(template, "node_modules"), join(work, "node_modules"), "dir");
   writeFileSync(join(work, "src", "site.json"), site.siteJson);
   // The approved reviews the last publish baked in (as publishing passes them to the build).
-  const env = { ...process.env, VITE_DATA_API_URL: String(info.project.use.baseURL), VITE_SITE_ID: site.projectId, VITE_SITE_KEY: site.siteKey, VITE_SITE_URL: site.origin, ...(site.reviews ? { VITE_REVIEWS: site.reviews } : {}) };
+  // GOJO_HYDRATION_CHECK: the pages hydrate with the template's check (src/lib/hydration-check.ts),
+  // which logs any difference between a page's markup and what hydrates; nothing else changes.
+  const env = { ...process.env, GOJO_HYDRATION_CHECK: "1", VITE_DATA_API_URL: String(info.project.use.baseURL), VITE_SITE_ID: site.projectId, VITE_SITE_KEY: site.siteKey, VITE_SITE_URL: site.origin, ...(site.reviews ? { VITE_REVIEWS: site.reviews } : {}) };
   // The client, the order and booking pages' own small script and the server bundle, as `npm run build` builds them.
   execFileSync("node", ["scripts/vite-builds.mjs"], { cwd: work, env, stdio: "pipe" });
   execFileSync("node", ["scripts/prerender.mjs"], { cwd: work, env, stdio: "pipe" });
@@ -57,12 +59,14 @@ export async function serveSite(context: BrowserContext, info: TestInfo, site: {
     return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
   });
   // The site's pages must hydrate what was prerendered (each page loads only its own sections'
-  // scripts, and the order and booking pages are written to before they hydrate): React's
-  // hydration errors on any of its pages fail the test when it cleans up.
+  // scripts, and the order and booking pages are written to before they hydrate): hydration
+  // differences on any of its pages fail the test when it cleans up. Preact's ("Hydration
+  // mismatch: …" from the check, "Expected a DOM node of type …" from preact/debug) and, for a
+  // React build (GOJO_SITE_RENDERER=react, the rollback), React's.
   const hydration: string[] = [];
   const watch = (p: Page) => {
     const note = (text: string) => {
-      if (p.url().startsWith(site.origin) && /hydrat|Minified React error #(418|419|421|422|423|425)\b/i.test(text)) hydration.push(`${p.url()}: ${text.slice(0, 300)}`);
+      if (p.url().startsWith(site.origin) && /hydrat|Expected a DOM node|Minified React error #(418|419|421|422|423|425)\b/i.test(text)) hydration.push(`${p.url()}: ${text.slice(0, 300)}`);
     };
     p.on("console", (m) => m.type() === "error" && note(m.text()));
     p.on("pageerror", (e) => note(String(e)));

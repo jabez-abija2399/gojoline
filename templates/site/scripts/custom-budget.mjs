@@ -6,7 +6,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
-import { MAX_CUSTOM_CHUNK_GZIP, MAX_PAGE_JS_GZIP } from "./custom-rules.ts";
+import { MAX_CUSTOM_CHUNK_GZIP, MAX_PAGE_JS_GZIP, MAX_PAGE_JS_GZIP_REACT } from "./custom-rules.ts";
+import { siteRenderer } from "./renderer.ts";
 
 /** Problems with a build's special-section scripts, one line each for the AI to fix. */
 export function budgetProblems(dist, limits = { chunk: MAX_CUSTOM_CHUNK_GZIP, page: MAX_PAGE_JS_GZIP }) {
@@ -40,7 +41,9 @@ export function budgetProblems(dist, limits = { chunk: MAX_CUSTOM_CHUNK_GZIP, pa
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const problems = budgetProblems(join(process.cwd(), "dist"));
+  // The page budget of the renderer this build used (React's when it is the rollback).
+  const page = siteRenderer() === "react" ? MAX_PAGE_JS_GZIP_REACT : MAX_PAGE_JS_GZIP;
+  const problems = budgetProblems(join(process.cwd(), "dist"), { chunk: MAX_CUSTOM_CHUNK_GZIP, page });
   for (const p of problems) console.error(p);
   if (problems.length) process.exit(1);
 }

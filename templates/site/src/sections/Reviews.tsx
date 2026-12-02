@@ -85,6 +85,9 @@ export function Reviews({ section }: { section: ReviewsSection }) {
   const shown = section.shown ?? { items: [], count: 0, rated: 0, average: null };
   const business = text(site.name);
   const [open, setOpen] = useState(false);
+  // Whether the form (its own script) has arrived and taken focus: until then the button stays,
+  // busy, so focus never falls to the page while the form loads.
+  const [formIn, setFormIn] = useState(false);
   const [all, setAll] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -96,8 +99,8 @@ export function Reviews({ section }: { section: ReviewsSection }) {
   let list: ReactNode = null;
   if (shown.items.length) list = <div ref={wrap} data-reviews-list className={capped}><ReviewList items={shown.items} w={w} lang={lang} business={business} /></div>;
   else if (total) list = <div ref={wrap} data-reviews-list className={capped} dangerouslySetInnerHTML={{ __html: prerenderedList(sectionId, lang) }} suppressHydrationWarning />;
-  const writeButton = !open && (
-    <button ref={opener} type="button" className="btn btn-outline" onClick={() => setOpen(true)} onPointerEnter={() => void loadForm()}>
+  const writeButton = !formIn && (
+    <button ref={opener} type="button" className="btn btn-outline" onClick={() => setOpen(true)} onPointerEnter={() => void loadForm()} {...(open ? { "aria-disabled": true, "aria-busy": true } : {})}>
       {w.write}
     </button>
   );
@@ -131,7 +134,7 @@ export function Reviews({ section }: { section: ReviewsSection }) {
             )}
           </>
         ) : (
-          !open && (
+          !formIn && (
             <div className="flex max-w-xl flex-col items-start gap-4 rounded-site border border-line bg-surface p-6">
               <p>{w.none}</p>
               {writeButton}
@@ -143,8 +146,9 @@ export function Reviews({ section }: { section: ReviewsSection }) {
           {total > 0 && writeButton}
           {open && (
             <Suspense fallback={<p role="status" className="text-muted">{w.loading}</p>}>
-              <ReviewForm business={business} onClose={() => {
+              <ReviewForm business={business} onReady={() => setFormIn(true)} onClose={() => {
                 setOpen(false);
+                setFormIn(false);
                 requestAnimationFrame(() => opener.current?.focus());
               }} />
             </Suspense>

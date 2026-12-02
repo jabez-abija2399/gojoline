@@ -167,6 +167,10 @@ function attributes(attrs: string): { map: Map<string, string>; repeated: boolea
   return { map, repeated };
 }
 
+/** Attributes that hold a URL a browser may navigate to or run. */
+const URL_ATTRS = new Set(["href", "src", "action", "formaction", "xlink:href", "poster", "data", "background", "cite"]);
+const SCRIPT_URL = /^(?:javascript|vbscript):|^data:text\/html/i;
+
 function scanHtml(file: string, html: string, opts: ScanOptions, issues: ScanIssue[]) {
   const add = (rule: string, index: number) => issues.push({ file, rule, detail: snippet(html, index) });
   let dataBlocks = 0;
@@ -196,7 +200,14 @@ function scanHtml(file: string, html: string, opts: ScanOptions, issues: ScanIss
   for (const tag of ["iframe", "frame", "object", "embed", "applet", "base"]) {
     for (const m of html.matchAll(new RegExp(`<${tag}\\b`, "gi"))) add(`${tag}-tag`, m.index!);
   }
-  for (const m of html.matchAll(/\b(?:href|src|action|formaction)\s*=\s*["']\s*(?:javascript|vbscript|data:text\/html)/gi)) add("script-url", m.index!);
+  // URL attributes read as the browser reads them (htmlTags: quoted or not, character references
+  // decoded), with the characters a browser ignores in a scheme taken out: leading control characters
+  // and spaces, tabs and newlines anywhere ("java\tscript:" runs).
+  for (const tag of htmlTags(html)) {
+    for (const [name, value] of tag.attrs) {
+      if (URL_ATTRS.has(name) && SCRIPT_URL.test(value.replace(/[\u0000-\u0020]/g, ""))) add("script-url", tag.index);
+    }
+  }
   for (const m of html.matchAll(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh/gi)) add("meta-refresh", m.index!);
   for (const m of html.matchAll(/\son[a-z]+\s*=\s*["']/gi)) add("inline-handler", m.index!);
   for (const m of html.matchAll(/<input\b[^>]*type\s*=\s*["']?password/gi)) add("password-field", m.index!);
@@ -230,6 +241,9 @@ function scanJs(file: string, js: string, issues: ScanIssue[]) {
     ["redirect", /\blocation\s*(?:\.\s*href)?\s*=(?!=)|\blocation\.(?:assign|replace)\(|\bwindow\.open\(/],
     // Sites share a parent domain with others (and the app): no cookies at all from site code.
     ["cookie", /\bdocument\s*\.\s*cookie\b|\bcookieStore\b/],
+    // A test build of the site template (GOJO_HYDRATION_CHECK=1: its hydration check and Preact's
+    // debug checks) is never published.
+    ["test-build", /Hydration mismatch|Undefined component passed to createElement/],
   ];
   for (const [rule, re] of rules) {
     const m = re.exec(js);

@@ -29,9 +29,15 @@ export function Form({ section }: { section: FormSection }) {
   const live = Boolean(publishMeta.dataApiUrl && publishMeta.siteId && publishMeta.siteKey);
   const idPrefix = `f-${section.id}`;
 
+  // "Use another email" brings the form back: focus goes to its email field, not the page.
+  const again = useRef(false);
   useEffect(() => {
     if (status === "sent" || status === "confirm") doneRef.current?.focus();
-  }, [status]);
+    else if (status === "idle" && again.current) {
+      again.current = false;
+      formRef.current?.querySelector<HTMLElement>(`#${idPrefix}-${section.fields[0]!.name}`)?.focus();
+    }
+  }, [status, idPrefix, section.fields]);
 
   function validate(data: FormData): Record<string, UiKey> {
     const found: Record<string, UiKey> = {};
@@ -99,7 +105,10 @@ export function Form({ section }: { section: FormSection }) {
               {uiText("formConfirmEmail", lang).split("{email}").map((part, i) => (i ? [<strong key={i} className="break-all">{sentTo}</strong>, part] : part))}
             </p>
             <p className="text-muted">{uiText("formConfirmListed", lang)}</p>
-            <button type="button" className="btn btn-outline w-fit" onClick={() => setStatus("idle")}>
+            <button type="button" className="btn btn-outline w-fit" onClick={() => {
+                again.current = true;
+                setStatus("idle");
+              }}>
               {uiText("formUseOther", lang)}
             </button>
           </div>

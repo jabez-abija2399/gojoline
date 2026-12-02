@@ -107,7 +107,11 @@ export function paintOrder(
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  h1.textContent = w.order.replace("{number}", () => o.number);
+  // The heading's own text node, changed in place: the page may already have hydrated and still
+  // hold it (replacing it would leave the page drawing into a node no longer on screen).
+  const heading = h1.firstChild?.nodeType === 3 && h1.childNodes.length === 1 ? h1.firstChild : null;
+  if (heading) heading.nodeValue = w.order.replace("{number}", () => o.number);
+  else h1.textContent = w.order.replace("{number}", () => o.number);
   h1.classList.add("tabular-nums");
   const s = steps(o, w);
   if (o.status !== "cancelled") {
@@ -210,7 +214,11 @@ export function paintBooking(
     e.textContent = text;
     return e;
   };
-  h1.textContent = w.booking.replace("{number}", () => b.number);
+  // The heading's own text node, changed in place: the page may already have hydrated and still
+  // hold it (replacing it would leave the page drawing into a node no longer on screen).
+  const heading = h1.firstChild?.nodeType === 3 && h1.childNodes.length === 1 ? h1.firstChild : null;
+  if (heading) heading.nodeValue = w.booking.replace("{number}", () => b.number);
+  else h1.textContent = w.booking.replace("{number}", () => b.number);
   h1.classList.add("tabular-nums");
   const status = el("p", "booking-status", w.status[b.status]);
   status.setAttribute("data-status", b.status);

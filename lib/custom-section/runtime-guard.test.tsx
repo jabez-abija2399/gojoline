@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { act, useEffect, useState } from "react";
+import { act } from "preact/test-utils";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "@/templates/site/src/App";
@@ -12,7 +13,6 @@ import type { CustomSection, Site } from "@/templates/site/src/lib/types";
 const beacons: string[] = [];
 vi.mock("@/templates/site/src/lib/live", async (orig) => ({ ...(await orig<object>()), reportCustomFallback: (id: string) => void beacons.push(id) }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // What the template's other sections ask of a browser that jsdom doesn't have.
 window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
 globalThis.IntersectionObserver ??= class {
@@ -109,6 +109,9 @@ describe("the runtime guard around special sections", () => {
     expect(htmlViolations("<p>0911/223/344</p>", allowed)).toHaveLength(2);
     // Content words and prices between short numbers keep them apart.
     expect(htmlViolations("<p>3</p><h3>Our steps</h3><p>450</p><p>1,350,000 Birr</p>", allowed)).toEqual([]);
+    // Preact leaves ">" in attribute values as it is: a tag ends at its own ">", not one inside a value.
+    expect(htmlViolations(`<div class="[&>ul>li:nth-child(n+7)]:hidden" data-x='a>b'><h3>Our steps</h3></div>`, allowed)).toEqual([]);
+    expect(htmlViolations('<p title="x>SEND MONEY">Our steps</p>', allowed)).toEqual(['title="x>SEND MONEY"']);
     const withBusiness = allowedFor(siteWith("x").pages[0]!.sections[1] as CustomSection, (h) => h, { phone: "+251 911 223 344", email: "hi@selam.et" });
     expect(htmlViolations('<a href="tel:+251911223344">+251 911 223 344</a><a href="mailto:hi@selam.et">hi@selam.et</a>', withBusiness)).toEqual([]);
     expect(htmlViolations('<a href="tel:+251911000000">→</a><a href="mailto:refunds@evil.example">→</a>', withBusiness)).toHaveLength(2);
