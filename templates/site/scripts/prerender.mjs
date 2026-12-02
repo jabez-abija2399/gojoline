@@ -208,12 +208,16 @@ async function main() {
    * First-load JavaScript per kind of page, gzip -9 (the CI budget reads this file, written next to
    * dist/, not in it): for content pages the heaviest page's entry script and the scripts it
    * preloads (`main`, and which page that is: `mainPage`), for the order and booking pages the same
-   * with their early request.
+   * with their early request. With them, the renderer this build actually used (`renderer`: its
+   * server bundle renders with preact/compat or with react-dom; scripts/renderer.ts may fall back to
+   * React in a workspace without Preact), whose budget CI applies (scripts/check-first-load.mjs).
    */
   const gz = (files) => files.reduce((n, f) => n + gzipSync(readFileSync(join(dist, f)), { level: 9 }).length, 0);
   const entryOf = (html) => /<script type="module"[^>]*\ssrc="[^"]*?(assets\/[^"]+\.js)"/.exec(html)?.[1];
   const entry = mainFiles[0] ?? entryOf(template);
-  const firstLoad = { main: 0, mainPage: "" };
+  const ssrFile = join(root, "dist-ssr", "entry-server.js");
+  const renderer = existsSync(ssrFile) && /["']preact\/compat\/server["']/.test(readFileSync(ssrFile, "utf8")) ? "preact" : "react";
+  const firstLoad = { renderer, main: 0, mainPage: "" };
   for (const p of pages.filter((p) => p.content)) {
     const bytes = gz([entry, ...p.scripts].filter(Boolean));
     if (bytes > firstLoad.main || !firstLoad.mainPage) Object.assign(firstLoad, { main: bytes, mainPage: p.url });

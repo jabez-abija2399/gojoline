@@ -8,16 +8,20 @@ import { gzipSync } from "node:zlib";
 
 /**
  * Budgets in bytes, gzip. Preact (scripts/renderer.ts, decision 2026-12-02): 50 KB; the heaviest
- * page CI builds loads 41.8 KB. A build with GOJO_SITE_RENDERER=react (the rollback) keeps React's
+ * page CI builds loads 42.0 KB. A build with GOJO_SITE_RENDERER=react (the rollback) keeps React's
  * 100 KB.
  */
 export const BUDGETS = { preact: { budget: 51_200, warn: 47_104 }, react: { budget: 102_400, warn: 100_352 } };
 
-/** The budget for this build's renderer (only GOJO_SITE_RENDERER=react builds with React in CI). */
-export const budgetFor = (env = process.env) => BUDGETS[env.GOJO_SITE_RENDERER === "react" ? "react" : "preact"];
+/**
+ * The budget for the renderer a build used: first-load.json's `renderer` (written by the prerender
+ * from the build itself, so a build that fell back to React is held to React's budget), else
+ * GOJO_SITE_RENDERER.
+ */
+export const budgetFor = (first = {}, env = process.env) => BUDGETS[(first.renderer ?? env.GOJO_SITE_RENDERER) === "react" ? "react" : "preact"];
 
 /** Problems and warnings for a build's first-load sizes and page script size. */
-export function firstLoadReport(first, indexBytes, label = "", { budget, warn } = budgetFor()) {
+export function firstLoadReport(first, indexBytes, label = "", { budget, warn } = budgetFor(first)) {
   const problems = [];
   const warnings = [];
   const sizes = [...["main", "order", "booking"].filter((k) => first[k] !== undefined).map((k) => [k, first[k]]), ["page script", indexBytes]];

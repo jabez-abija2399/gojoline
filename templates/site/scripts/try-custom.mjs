@@ -48,7 +48,7 @@ try {
   if (!en.includes("From bean to cup") || !am.includes("ከፍሬ እስከ ስኒ")) throw new Error("custom section missing from the prerendered pages");
   if (!en.includes('<link rel="canonical" href="https://try.example/">')) throw new Error("publish settings (VITE_*) missing from the prerendered page");
   if (!/<link rel="modulepreload" crossorigin href="\/assets\/custom-roast-steps-[\w-]{8}\.js">/.test(en)) throw new Error("no modulepreload for the custom chunk");
-  if (custom.length !== 1 || index > budgetFor().budget) throw new Error("custom section not in its own chunk, or index over budget");
+  if (custom.length !== 1 || index > budgetFor(JSON.parse(readFileSync("first-load.json", "utf8"))).budget) throw new Error("custom section not in its own chunk, or index over budget");
   console.log("custom section prerendered in en and am, in its own chunk");
 } finally {
   writeFileSync("src/site.json", site);

@@ -76,6 +76,10 @@ describe("the site's renderer", () => {
     error.mockRestore();
   });
 
+  it('writes spellCheck={false} as spellcheck="false", as React does (the payment reference field)', () => {
+    expect(renderToString(<input spellCheck={false} />)).toMatch(/spellcheck="false"/i);
+  });
+
   it("keeps React-only props out of the page", () => {
     const html = renderToString(
       <div>

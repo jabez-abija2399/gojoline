@@ -281,7 +281,12 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
     // and the pill that opened the sheet has gone, so focus goes to the page's heading.
     if (placed) {
       setPlaced(null);
-      requestAnimationFrame(() => (document.querySelector<HTMLElement>("main h1") ?? document.getElementById("main"))?.focus());
+      requestAnimationFrame(() => {
+        // A heading takes focus only when it can (tabindex -1: focusable from code, not by Tab).
+        const heading = document.querySelector<HTMLElement>("main h1") ?? document.getElementById("main");
+        if (heading && !heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+        heading?.focus();
+      });
     }
     setLinkCopied(false);
   };
@@ -368,7 +373,7 @@ export default function OrderSheet({ store, open, onClose }: { store: OrderStore
               </p>
 
               {delivery && (
-                <fieldset className="order-choice">
+                <fieldset className="order-choice min-w-0">
                   <legend className="sr-only">{say("howToGet", lang)}</legend>
                   {(["pickup", "delivery"] as const).map((m) => (
                     <label key={m}>

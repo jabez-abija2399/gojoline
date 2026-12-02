@@ -77,7 +77,7 @@ const FAILED: Record<Exclude<ReviewResult, { ok: true }>["kind"], keyof (typeof 
 /** A field's or the form's problem: words first, never colour alone (as the order and booking forms). */
 const errorStyle = "text-sm font-semibold before:content-['⚠_']";
 
-export default function ReviewForm({ business, onClose }: { business: string; onClose: () => void }) {
+export default function ReviewForm({ business, onClose, onReady }: { business: string; onClose: () => void; onReady?: () => void }) {
   const { lang } = useSite();
   const w = WORDS[lang];
   const [startedAt] = useState(() => Date.now());
@@ -90,7 +90,11 @@ export default function ReviewForm({ business, onClose }: { business: string; on
   const doneRef = useRef<HTMLParagraphElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  useEffect(() => titleRef.current?.focus(), []);
+  // Focus moves into the form, then the section's button (which held it while this loaded) goes.
+  useEffect(() => {
+    titleRef.current?.focus();
+    onReady?.();
+  }, []);
   useEffect(() => {
     if (status === "sent") doneRef.current?.focus();
   }, [status]);

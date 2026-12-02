@@ -5,6 +5,7 @@
  *   footer's year or the early status; Preact never warns, and updates text while it hydrates);
  * - without a <select>'s `defaultValue` once preact/compat has used it to pick the option (a select
  *   has no such property, so Preact would add a `defaultvalue` attribute);
+ * - with `spellCheck={false}` written as spellcheck="false", as React wrote it;
  * - with `javascript:` URLs refused, as React refused them (its own pattern, so tabs, newlines and
  *   leading control characters don't slip by): the URL becomes "#". Published pages also have the
  *   schema's link check and their CSP; the builder's live preview (the dev server) has neither;
@@ -67,6 +68,8 @@ options.vnode = (vnode: VNode) => {
   const props = vnode.props as Record<string, unknown> | null;
   if (typeof vnode.type === "string" && props) {
     if ("suppressHydrationWarning" in props) delete props.suppressHydrationWarning;
+    // React writes spellcheck="false"; Preact's server would leave a `false` out altogether.
+    if (typeof props.spellCheck === "boolean") props.spellCheck = String(props.spellCheck);
     refuseScriptUrls(vnode.type, props);
   }
   if (server && props && Array.isArray(props.children) && (typeof vnode.type === "string" || vnode.type === Fragment)) props.children = separated(props.children);
