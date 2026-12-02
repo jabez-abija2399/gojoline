@@ -32,8 +32,8 @@ export type SectionProps<S extends Section> = { section: S; first: boolean; eage
 
 /**
  * The component for each section type (the rest of a section's definition is in ./registry.ts,
- * which never reaches the browser). Posts, Pay and Custom are swapped for empty stand-ins in sites without
- * them (scripts/only-used-styles.ts).
+ * which never reaches the browser). Sections a site doesn't use are swapped for empty stand-ins, and
+ * in the browser build each one it uses is its own small script (scripts/only-used-styles.ts).
  */
 export const sectionComponents: { [K in SectionType]: ComponentType<SectionProps<Extract<Section, { type: K }>>> } = {
   hero: Hero,
@@ -62,3 +62,12 @@ export const sectionComponents: { [K in SectionType]: ComponentType<SectionProps
   reviews: Reviews,
   custom: Custom,
 };
+
+/**
+ * Loads these section types' code before a page hydrates. Here every section is already in (the
+ * server render, tests and the dev server); the browser build replaces this file with one that
+ * loads each section's own script (scripts/only-used-styles.ts) and says which couldn't load.
+ */
+export async function loadSections(_types: readonly string[]): Promise<string[]> {
+  return [];
+}

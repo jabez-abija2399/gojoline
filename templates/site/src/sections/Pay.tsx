@@ -22,7 +22,7 @@ const BANKS = {
 /** Where to send money, each account with a copy button, then where to send the receipt. */
 export function Pay({ section }: { section: PaySection }) {
   const { site, text, lang } = useSite();
-  const receipt = orderLinks(site.business, uiText("receiptMessage", lang).replace("{name}", text(site.name)));
+  const receipt = orderLinks(site.business, uiText("receiptMessage", lang).replace("{name}", () => text(site.name)));
   return (
     <section id={section.id ?? "pay"} className="section">
       <div className="container-site flex flex-col gap-8 md:gap-10">

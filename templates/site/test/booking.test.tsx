@@ -142,7 +142,7 @@ describe("booking page", () => {
 
   it("prerenders a shell that keeps its room, in English and Amharic", () => {
     const site = salon();
-    expect(page(site, BOOKING_PATH)).toContain('<section class="booking-track"><h1 class="font-heading text-3xl font-bold">Your booking</h1><div aria-hidden="true" class="booking-track-skeleton">');
+    expect(page(site, BOOKING_PATH)).toContain('<section class="booking-track"><h1 class="font-heading text-3xl font-bold tabular-nums">Your booking</h1><div aria-hidden="true" class="booking-track-skeleton" data-early=""></div></section>');
     expect(page(site, BOOKING_PATH, "am")).toContain(">ቀጠሮዎ</h1>");
   });
 

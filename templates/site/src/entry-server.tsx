@@ -14,6 +14,9 @@ import { bakedLive } from "./lib/live";
 import { reviewsForPage } from "./lib/reviews";
 import { allowedFor, htmlViolations } from "./lib/custom-guard";
 import { siteHref } from "./lib/context";
+import { sectionModules } from "./sections/files";
+import { orderingOn } from "./lib/order";
+import { bookingEarlyCode, orderEarlyCode } from "./lib/early-scripts";
 
 /** The site as pages render it: every priced item carries its stable key (lib/items.ts) for "sold out". */
 const site = withItemKeys(source);
@@ -28,6 +31,8 @@ export interface RenderedPage {
   noindex?: boolean;
   /** Which page's own chunks and early request its HTML preloads (scripts/prerender.mjs). */
   preload?: "order" | "booking";
+  /** The modules of the sections the page draws: their scripts are preloaded with the page. */
+  sections: string[];
 }
 
 /** The Data API's origin (the order and booking pages connect to it early), or null. */
@@ -40,27 +45,24 @@ export function dataApiOrigin(): string | null {
 }
 
 /**
- * The booking page's first request, as its own tiny script (like the order page's): it asks for
- * the booking in the link while the page's main script is still loading; the secret goes in a
- * header. Null without a Data API or without a booking section.
+ * The booking page's early script (lib/early-scripts.ts): its request and, when the answer comes,
+ * its status written into the page. Null without a Data API or without a booking section.
  */
 export function bookingEarlyScript(): string | null {
   const { dataApiUrl, siteId, siteKey } = publishMeta;
   if (!dataApiUrl || !siteId || !siteKey || !bookingOn(site)) return null;
-  const api = JSON.stringify(`${dataApiUrl}/api/public/sites/${siteId}/bookings/`);
-  return `(function(){try{var p=new URLSearchParams(location.hash.slice(1)),n=(p.get("n")||"").toUpperCase(),t=p.get("t")||"";if(/^B-\\d{4,6}$/.test(n)&&/^[\\w-]{43}$/.test(t))window.__gojoBooking={n:n,r:fetch(${api}+n,{headers:{"X-Site-Key":${JSON.stringify(siteKey)},"X-Booking-Token":t},cache:"no-store"}).catch(function(){return null})}}catch(e){}})();\n`;
+  const business = Object.fromEntries(site.languages.map((l) => [l, t(site.name, l, site)]));
+  return bookingEarlyCode({ api: `${dataApiUrl}/api/public/sites/${siteId}/bookings/`, siteKey, languages: site.languages, business });
 }
 
 /**
- * The order page's first request, as its own tiny script (sites' CSP allows no inline scripts): it
- * asks for the order in the link while the page's main script is still loading. The secret goes in
- * a header, never the address. Null without a Data API (previews and demos).
+ * The order page's early script (lib/early-scripts.ts). Null without a Data API (previews and
+ * demos) or for a site that doesn't take orders.
  */
 export function orderEarlyScript(): string | null {
   const { dataApiUrl, siteId, siteKey } = publishMeta;
-  if (!dataApiUrl || !siteId || !siteKey) return null;
-  const api = JSON.stringify(`${dataApiUrl}/api/public/sites/${siteId}/orders/`);
-  return `(function(){try{var p=new URLSearchParams(location.hash.slice(1)),n=(p.get("n")||"").toUpperCase(),t=p.get("t")||"";if(/^[A-Z]-\\d{4}$/.test(n)&&/^[\\w-]{43}$/.test(t))window.__gojoOrder={n:n,r:fetch(${api}+n,{headers:{"X-Site-Key":${JSON.stringify(siteKey)},"X-Order-Token":t},cache:"no-store"}).catch(function(){return null})}}catch(e){}})();\n`;
+  if (!dataApiUrl || !siteId || !siteKey || !orderingOn(site)) return null;
+  return orderEarlyCode({ api: `${dataApiUrl}/api/public/sites/${siteId}/orders/`, siteKey, languages: site.languages });
 }
 
 function escapeHtml(s: string): string {
@@ -150,6 +152,7 @@ export function render(url: string): RenderedPage | null {
     html,
     head,
     htmlAttrs: { lang, style: styleString(themeVariables(site.theme, lang)) },
+    sections: page.track || page.myBooking ? [] : sectionModules(page.sections),
     ...(page.track ? { noindex: true, preload: "order" as const } : {}),
     ...(page.myBooking ? { noindex: true, preload: "booking" as const } : {}),
   };

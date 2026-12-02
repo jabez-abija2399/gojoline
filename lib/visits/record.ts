@@ -17,6 +17,8 @@ export const visitBody = z
     key: z.string().max(64).optional(),
     /** A special section that fell back to its standard section in this visitor's browser (not a view). */
     custom: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/).optional(),
+    /** A section type whose own script couldn't load, so the page stayed as prerendered (not a view). */
+    script: z.string().regex(/^[a-z]{2,20}$/).optional(),
   })
   .strict();
 
@@ -80,6 +82,13 @@ export async function recordVisit(deps: VisitDeps, input: VisitInput): Promise<{
   if (body.data.custom) {
     const reported = await deps.limiter.hit(`custom-fell-back:${site.projectId}`, 10, 3_600_000);
     if (reported.allowed) reportError("special section fell back", new Error("custom section guard"), { projectId: site.projectId, section: body.data.custom, path: body.data.path });
+    return { status: 204, allowOrigin };
+  }
+
+  // A section's script couldn't load in a visitor's browser (the page didn't hydrate): reported the same way.
+  if (body.data.script) {
+    const reported = await deps.limiter.hit(`section-script-failed:${site.projectId}`, 10, 3_600_000);
+    if (reported.allowed) reportError("site section script failed to load", new Error("section script"), { projectId: site.projectId, section: body.data.script, path: body.data.path });
     return { status: 204, allowOrigin };
   }
 

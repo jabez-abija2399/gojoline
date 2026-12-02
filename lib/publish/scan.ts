@@ -237,6 +237,39 @@ function scanJs(file: string, js: string, issues: ScanIssue[]) {
   }
 }
 
+/**
+ * CSS as the browser reads it: comments dropped and escapes decoded (`\50\49\4e` is "PIN", `con\74ent`
+ * is `content`), so checks see what the page would draw. An escape that stands for a quote or a
+ * backslash stays escaped, so strings still end where the browser ends them.
+ */
+export function decodeCssEscapes(css: string): string {
+  return css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "").replace(/\\(?:([0-9a-fA-F]{1,6})[ \t\n\f]?|\r\n|([\s\S]))/g, (m, hex: string | undefined, ch: string | undefined) => {
+    if (hex === undefined) return ch === undefined || ch === "\n" || ch === "\f" ? "" : ch === '"' || ch === "'" || ch === "\\" ? m : ch;
+    const code = parseInt(hex, 16);
+    const c = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : "�";
+    return c === '"' || c === "'" || c === "\\" ? `\\${c}` : c;
+  });
+}
+
+/** The strings a stylesheet draws with `content:` (and `--x-content:`), escapes decoded. */
+export function cssContentWords(css: string): string[] {
+  const decoded = decodeCssEscapes(css);
+  return [...decoded.matchAll(/content\s*:\s*(?:"((?:[^"\\]|\\[\s\S]){0,500})"|'((?:[^'\\]|\\[\s\S]){0,500})')/gi)].map((m) => (m[1] ?? m[2] ?? "").replace(/\\([\s\S])/g, "$1"));
+}
+
+/** What the built stylesheets (assets/*.css) would draw with `content:`, as the browser reads them. */
+export function builtCssContentStrings(files: { path: string; data: Buffer }[]): string[] {
+  return files.filter((f) => /^assets\/[\w.-]+\.css$/.test(f.path)).flatMap((f) => cssContentWords(f.data.toString("utf8")));
+}
+
+/** The built stylesheets as the browser reads them (for checks on what they target). */
+export function builtCss(files: { path: string; data: Buffer }[]): string {
+  return files
+    .filter((f) => /^assets\/[\w.-]+\.css$/.test(f.path))
+    .map((f) => decodeCssEscapes(f.data.toString("utf8")))
+    .join("\n");
+}
+
 export function scanBuiltSite(files: { path: string; data: Buffer }[], opts: ScanOptions = {}): ScanIssue[] {
   const issues: ScanIssue[] = [];
   let total = 0;

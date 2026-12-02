@@ -37,7 +37,7 @@ describe("order tracking page", () => {
 
   it("prerenders a shell with its heading and a box that keeps its room, in English and Amharic", () => {
     const en = page(cafe, TRACK_PATH);
-    expect(en).toContain('<section class="order-track"><h1 class="font-heading text-3xl font-bold">Your order</h1><div aria-hidden="true" class="order-track-skeleton">');
+    expect(en).toContain('<section class="order-track"><h1 class="font-heading text-3xl font-bold tabular-nums">Your order</h1><div aria-hidden="true" class="order-track-skeleton" data-early=""></div></section>');
     const am = page(cafe, TRACK_PATH, "am");
     expect(am).toContain(">ትዕዛዝዎ</h1>");
     // Not a menu page: no Add buttons, no sections.

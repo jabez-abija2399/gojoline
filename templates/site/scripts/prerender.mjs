@@ -6,13 +6,20 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
+import { CORE_FILE, fontFaceCss, subsetEthiopic } from "./ethiopic-font.mjs";
 
 /** Longest one page (or loading the special sections) may take to render. */
 export const PAGE_MS = 10_000;
 /** Most memory the renderer may use. */
 export const RENDER_MB = 256;
+/**
+ * Where each page's Ge'ez @font-face rules go (once the site's subset is made): the end of the head,
+ * after the stylesheet, so they win over the same rules in an owner's styles.css (left untouched).
+ */
+const FONT_MARK = "<!--ethiopic-font-->";
 
 if (!isMainThread) {
   // The renderer: timers never fire while pages render (prerendering must end), then the bundle.
@@ -120,31 +127,44 @@ async function main() {
    * A utility page's head additions: its first request (own small file, made by the renderer from the
    * site's own data; no inline scripts under the sites' CSP), its chunks, the API connection.
    */
-  const utilityHead = (earlyName, earlyCode, keys) => {
-    if (earlyCode) writeFileSync(join(dist, earlyName), earlyCode);
+  const utilityHead = (kind, earlyCode, keys) => {
+    // In assets/ (the only scripts a published page may load) under a name that changes with its
+    // content (assets are cached for a year), written only for a page that uses it.
+    const earlyName = earlyCode ? `assets/${kind}-early-${createHash("sha256").update(earlyCode).digest("hex").slice(0, 8)}.js` : null;
+    if (earlyName) writeFileSync(join(dist, earlyName), earlyCode);
     // The page script's own imports too (preloaded, not found one after the other).
     const chunks = [...new Set([...pageEntryFiles.slice(1), ...keys.flatMap((k) => chunkFiles(k))])];
     return {
-      head: preconnect + (earlyCode ? `<script async fetchpriority="high" src="${assetBase}${earlyName}"></script>` : "") + chunks.map((f) => `<link rel="modulepreload" crossorigin href="${assetBase}${f}">`).join(""),
-      files: [...(earlyCode ? [earlyName] : []), ...chunks],
+      head: preconnect + (earlyName ? `<script async fetchpriority="high" src="${assetBase}${earlyName}"></script>` : "") + chunks.map((f) => `<link rel="modulepreload" crossorigin href="${assetBase}${f}">`).join(""),
+      files: [...(earlyName ? [earlyName] : []), ...chunks],
     };
   };
-  const pageHeads = {
-    order: utilityHead("order-early.js", early, ["src/components/OrderTrack.tsx", "src/lib/order-api.ts"]),
-    booking: utilityHead("booking-early.js", bookingEarly, ["src/components/MyBooking.tsx", "src/lib/booking-api.ts"]),
-  };
+  const heads = {};
+  const pageHead = (kind) =>
+    (heads[kind] ??=
+      kind === "order"
+        ? utilityHead("order", early, ["src/components/OrderTrack.tsx", "src/lib/order-api.ts"])
+        : utilityHead("booking", bookingEarly, ["src/components/MyBooking.tsx", "src/lib/booking-api.ts"]));
   // Pages kept out of the sitemap (the order tracking page, the booking page).
   const unlisted = new Set();
   // A page with special sections fetches their scripts alongside the page's own, not after it.
   const assetsDir = /<script type="module" crossorigin src="([^"]*\/)index-[\w-]+\.js"/.exec(template)?.[1] ?? "/assets/";
   const customChunks = existsSync(join(dist, "assets")) ? readdirSync(join(dist, "assets")).filter((f) => /^custom-[a-z0-9-]+-[\w-]+\.js$/.test(f)) : [];
-  const customPreloads = (html) =>
+  const customFiles = (html) =>
     [...new Set([...html.matchAll(/data-custom="([a-z][a-z0-9-]{1,40})"/g)].map((m) => m[1]))]
       // Chunk names end in an 8-character hash (which may hold "-"): custom-<id>-<hash>.js.
       .flatMap((id) => customChunks.filter((f) => f.length === `custom-${id}-`.length + 11 && f.startsWith(`custom-${id}-`)))
-      .map((f) => `<link rel="modulepreload" crossorigin href="${assetsDir}${f}">`)
-      .join("");
+      .map((f) => `${assetsDir.slice(assetBase.length)}${f}`);
+  /*
+   * A content page's scripts besides its entry, all fetched with the page instead of one after
+   * another: the entry's own imports, the sections the page draws (each its own script in the
+   * browser build, with what they share) and its special sections.
+   */
+  const mainFiles = entryFiles(mainManifest, "index.html");
+  const pageScripts = (page) => [...new Set([...mainFiles.slice(1), ...(page.sections ?? []).flatMap((k) => chunkFiles(k, mainManifest)), ...customFiles(page.html)])].filter((f) => f !== mainFiles[0]);
+  const preloads = (files) => files.map((f) => `<link rel="modulepreload" crossorigin href="${assetBase}${f}">`).join("");
   const kinds = new Set();
+  const pages = [];
   for (const url of urls) {
     const page = await ask({ kind: "render", url }, `The page ${url}`);
     if (!page) throw new Error(`No page for ${url}`);
@@ -154,27 +174,51 @@ async function main() {
     const own = page.preload ? pageTemplate : template;
     // The owner's own tab icon (dashboard → Settings) replaces the default one.
     const head = page.head.includes('rel="icon"') ? own.replace(/<link rel="icon" href="\/favicon\.svg"[^>]*>\s*/, "") : own;
-    const extra = page.preload ? pageHeads[page.preload].head : "";
+    const extra = page.preload ? pageHead(page.preload).head : "";
+    const scripts = page.preload ? [] : pageScripts(page);
     const html = head
       .replace(`lang="<!--app-lang-->"`, `lang="${page.htmlAttrs.lang}" style="${escapeAttr(page.htmlAttrs.style)}"`)
-      .replace("<!--app-head-->", () => (extra ? `${page.head}\n    ${extra}` : page.head) + customPreloads(page.html))
+      .replace("<!--app-head-->", () => (extra ? `${page.head}\n    ${extra}` : page.head) + preloads(scripts))
+      .replace("</head>", () => `${FONT_MARK}</head>`)
       .replace("<!--app-html-->", () => page.html);
-    const file = url === "/" ? join(dist, "index.html") : join(dist, url.slice(1), "index.html");
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, html);
+    pages.push({ url, html, scripts, content: !page.preload, narrow: page.htmlAttrs.style.includes("Noto Sans Ethiopic Narrow") });
   }
   await worker.terminate();
 
   /*
+   * The Ge'ez font: a subset with only the characters these pages and the site's scripts and styles
+   * show (scripts/ethiopic-font.mjs), named by a hash of its bytes. Every page carries its
+   * @font-face rules, and Amharic pages' one font preload names the subset instead of the whole cut.
+   */
+  const assetsPath = join(dist, "assets");
+  const built = existsSync(assetsPath) ? readdirSync(assetsPath).filter((f) => /\.(js|css)$/.test(f)).map((f) => readFileSync(join(assetsPath, f), "utf8")) : [];
+  // Made subsets are kept with the workspace's packages (never published), by letters and source font.
+  const cacheDir = existsSync(join(root, "node_modules")) ? join(root, "node_modules", ".cache", "gojoline", "ethiopic") : undefined;
+  const font = await subsetEthiopic(dist, [...pages.map((p) => p.html), ...built], { narrow: pages.some((p) => p.narrow), cacheDir });
+  const faces = fontFaceCss(assetBase, { core: font.core, ...(font.narrow ? { narrow: font.narrow } : {}) });
+  const wholeCut = `href="${assetBase}fonts/${CORE_FILE}"`;
+  for (const { url, html } of pages) {
+    const file = url === "/" ? join(dist, "index.html") : join(dist, url.slice(1), "index.html");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, html.replace(FONT_MARK, () => faces).replaceAll(wholeCut, `href="${assetBase}fonts/${font.core.file}"`));
+  }
+  // The whole cuts stay published: the pages' rules use them for any Ge'ez letter the subset lacks.
+
+  /*
    * First-load JavaScript per kind of page, gzip -9 (the CI budget reads this file, written next to
-   * dist/, not in it): the page's entry script, plus for the order and booking pages the chunks they
-   * preload and their early request.
+   * dist/, not in it): for content pages the heaviest page's entry script and the scripts it
+   * preloads (`main`, and which page that is: `mainPage`), for the order and booking pages the same
+   * with their early request.
    */
   const gz = (files) => files.reduce((n, f) => n + gzipSync(readFileSync(join(dist, f)), { level: 9 }).length, 0);
   const entryOf = (html) => /<script type="module"[^>]*\ssrc="[^"]*?(assets\/[^"]+\.js)"/.exec(html)?.[1];
-  const mainFiles = entryFiles(mainManifest, "index.html");
-  const firstLoad = { main: gz(mainFiles.length ? [...new Set(mainFiles)] : [entryOf(template)].filter(Boolean)) };
-  for (const kind of kinds) firstLoad[kind] = gz([...new Set([entryOf(pageTemplate), ...pageHeads[kind].files].filter(Boolean))]);
+  const entry = mainFiles[0] ?? entryOf(template);
+  const firstLoad = { main: 0, mainPage: "" };
+  for (const p of pages.filter((p) => p.content)) {
+    const bytes = gz([entry, ...p.scripts].filter(Boolean));
+    if (bytes > firstLoad.main || !firstLoad.mainPage) Object.assign(firstLoad, { main: bytes, mainPage: p.url });
+  }
+  for (const kind of kinds) firstLoad[kind] = gz([...new Set([entryOf(pageTemplate), ...pageHead(kind).files].filter(Boolean))]);
   writeFileSync(join(root, "first-load.json"), JSON.stringify(firstLoad, null, 2) + "\n");
 
   if (base) {
@@ -194,5 +238,5 @@ async function main() {
   }
 
   rmSync(join(root, "dist-ssr"), { recursive: true, force: true });
-  console.log(`Prerendered ${urls.length} page(s).`);
+  console.log(`Prerendered ${urls.length} page(s). Ge'ez font: ${font.core.subset ? `${font.chars} characters, ${font.core.bytes} B` : "the whole cut"}.`);
 }

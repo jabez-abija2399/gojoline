@@ -61,7 +61,7 @@ export function Booking({ section }: { section: BookingSection }) {
                       {s.price && <span className="font-semibold text-[var(--site-text)]"> · {formatPrice(s.price, lang)}</span>}
                     </p>
                   </div>
-                  <button type="button" className="btn btn-outline booking-book" onClick={(e) => start(serviceKey(s), e.currentTarget, i)} onPointerEnter={() => void loadSheet()} aria-label={pending === i ? w.loading : w.bookService.replace("{service}", name)} aria-haspopup="dialog" {...busy(i)}>
+                  <button type="button" className="btn btn-outline booking-book" onClick={(e) => start(serviceKey(s), e.currentTarget, i)} onPointerEnter={() => void loadSheet()} aria-label={pending === i ? w.loading : w.bookService.replace("{service}", () => name)} aria-haspopup="dialog" {...busy(i)}>
                     {pending === i ? w.loading : w.book}
                   </button>
                 </li>

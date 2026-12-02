@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { onSoldOut, soldOutNow, useSoldOut } from "../lib/availability";
 import { BASE } from "../lib/base";
 import { useSite } from "../lib/context";
@@ -21,7 +21,7 @@ export const ORDER_FORM_ID = "web-order";
 // Each lazy part and the order API code it uses are fetched together, not one after the other.
 const loadSheet = () => Promise.all([import("./OrderSheet"), import("../lib/order-api")]).then(([m]) => m);
 const OrderSheet = lazy(loadSheet);
-const OrderTrack = lazy(() => Promise.all([import("./OrderTrack"), import("../lib/order-api")]).then(([m]) => m));
+const loadTrack = () => Promise.all([import("./OrderTrack"), import("../lib/order-api")]).then(([m]) => m.default);
 
 // On the order page, its status request starts as this file loads, before the page hydrates (on a
 // slow phone hydrating alone takes a second), alongside the page's own chunk.
@@ -30,22 +30,29 @@ if (typeof location !== "undefined" && location.pathname.replace(/\/+$/, "").end
 /**
  * The order tracking page ("/track-order"): a prerendered shell (heading, a box that keeps its
  * room) and, once the page is in the browser, the status from the Data API in its own small chunk.
+ * The page's early script writes the status into the shell as soon as it has it, before this
+ * script runs (lib/status-paint.ts): the shell keeps what it wrote (React leaves the heading's
+ * text and the box's content alone) until the chunk has arrived and draws the same in its place.
  */
 export function OrderTrackPage() {
   const { page, text } = useSite();
-  const [mounted, setMounted] = useState(false);
+  const [Track, setTrack] = useState<ComponentType<{ onHeading: (text: string | null) => void }> | null>(null);
+  // One heading for the page's whole life (screen readers keep their place): the page's title, then
+  // what the early script or the live part says (the order's number).
+  const [heading, setHeading] = useState<string | null>(null);
   useEffect(() => {
     // Already started when this file loaded (below); a no-op then.
     startOrderFetch(location.hash);
-    setMounted(true);
+    void loadTrack().then((c) => setTrack(() => c), () => undefined);
   }, []);
-  const shell = (
-    <>
-      <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>
-      <div aria-hidden="true" className="order-track-skeleton" />
-    </>
+  return (
+    <section className="order-track">
+      <h1 className="font-heading text-3xl font-bold tabular-nums" suppressHydrationWarning>
+        {heading ?? text(page.title)}
+      </h1>
+      {Track ? <Track onHeading={setHeading} /> : <div aria-hidden="true" className="order-track-skeleton" data-early="" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "" }} />}
+    </section>
   );
-  return <section className="order-track">{mounted ? <Suspense fallback={shell}><OrderTrack /></Suspense> : shell}</section>;
 }
 
 export interface OrderStore {
@@ -116,7 +123,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     const dropSoldOut = () => {
       const gone = store.get().filter((l) => l.item && soldOutNow().has(l.item));
       if (!gone.length) return;
-      const said = gone.map((l) => orderText("soldOutRemoved", lang).replace("{item}", l.name)).join(". ");
+      const said = gone.map((l) => orderText("soldOutRemoved", lang).replace("{item}", () => l.name)).join(". ");
       store.dispatch({ type: "drop", items: soldOutNow() }, said);
       setNotice(said);
       clearTimeout(noticeTimer);
@@ -212,7 +219,7 @@ export function AddToOrder({ name, price, item, at, className = "" }: { name: Te
         </button>
       </span>
     );
-  const set = (n: number) => store.dispatch({ type: "set", key, qty: n }, n <= 0 ? orderText("removedItem", lang).replace("{item}", label) : `${label}: ${Math.min(n, 99)}`);
+  const set = (n: number) => store.dispatch({ type: "set", key, qty: n }, n <= 0 ? orderText("removedItem", lang).replace("{item}", () => label) : `${label}: ${Math.min(n, 99)}`);
   // Once the slot has re-rendered: the new + after Add, Add again after the last one goes.
   const focusAfter = (selector: string) => requestAnimationFrame(() => slot.current?.querySelector<HTMLElement>(selector)?.focus());
   return (
@@ -233,10 +240,10 @@ export function AddToOrder({ name, price, item, at, className = "" }: { name: Te
           type="button"
           className="order-add"
           onClick={() => {
-            store.dispatch({ type: "add", line: { key, ...(item ? { item } : {}), name: label, price } }, orderText("addedItem", lang).replace("{item}", label));
+            store.dispatch({ type: "add", line: { key, ...(item ? { item } : {}), name: label, price } }, orderText("addedItem", lang).replace("{item}", () => label));
             focusAfter("[data-more]");
           }}
-          aria-label={orderText("addItem", lang).replace("{add}", orderText("add", lang)).replace("{item}", label)}
+          aria-label={orderText("addItem", lang).replace("{add}", () => orderText("add", lang)).replace("{item}", () => label)}
         >
           <UiIcon name="plus" className="size-4" />
           <span aria-hidden="true">{orderText("add", lang)}</span>
@@ -249,11 +256,11 @@ export function AddToOrder({ name, price, item, at, className = "" }: { name: Te
 export function Stepper({ name, qty, lang, onLess, onMore }: { name: string; qty: number; lang: Lang; onLess: () => void; onMore: () => void }) {
   return (
     <span role="group" aria-label={name} className="order-stepper">
-      <button type="button" onClick={onLess} aria-label={orderText("less", lang).replace("{item}", name)}>
+      <button type="button" onClick={onLess} aria-label={orderText("less", lang).replace("{item}", () => name)}>
         <UiIcon name="minus" className="size-4" />
       </button>
       <span className="tabular-nums">{qty}</span>
-      <button type="button" data-more onClick={onMore} aria-label={orderText("more", lang).replace("{item}", name)}>
+      <button type="button" data-more onClick={onMore} aria-label={orderText("more", lang).replace("{item}", () => name)}>
         <UiIcon name="plus" className="size-4" />
       </button>
     </span>

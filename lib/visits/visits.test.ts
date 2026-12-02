@@ -71,6 +71,13 @@ describe("recordVisit", () => {
     expect(await counter.day(PROJECT, "2026-11-16")).toBeNull();
   });
 
+  it("takes a section script failure report without counting a view, and refuses a bad section type", async () => {
+    const { visit, counter } = setup();
+    expect(await visit({ raw: JSON.stringify({ path: "/menu", ref: "", script: "gallery" }) })).toBe(204);
+    expect(await visit({ raw: JSON.stringify({ path: "/", ref: "", script: "Gallery-x.js" }) })).toBe(400);
+    expect(await counter.day(PROJECT, "2026-11-16")).toBeNull();
+  });
+
   it("counts a person once a day however many pages they open, and the source on their first visit", async () => {
     const { visit, counter } = setup();
     expect(await visit({ ref: "https://t.me/" })).toBe(204);

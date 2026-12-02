@@ -17,7 +17,7 @@ export function CardPhotos({ photos, sizes, title }: { photos: Image[]; sizes: s
   };
   return (
     <div className="card-photos relative">
-      <div ref={ref} tabIndex={0} role="group" aria-label={uiText("photosOf", lang).replace("{title}", title).replace("{i}", String(at + 1)).replace("{n}", String(photos.length))} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))} className="card-photos-strip">
+      <div ref={ref} tabIndex={0} role="group" aria-label={uiText("photosOf", lang).replace("{title}", () => title).replace("{i}", String(at + 1)).replace("{n}", String(photos.length))} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))} className="card-photos-strip">
         {photos.map((p, i) => (
           <Picture key={i} image={p} sizes={sizes} className="aspect-[4/3] w-full flex-none snap-start" />
         ))}

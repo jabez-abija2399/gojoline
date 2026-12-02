@@ -1,5 +1,6 @@
 import { BOOKING_NUMBER, BOOKING_TOKEN } from "./booking";
 import { publishMeta } from "./meta";
+import type { TrackedBooking } from "./booking-api";
 
 /*
  * Locked: the booking page's status request, started as soon as the page's script runs (and, on
@@ -9,8 +10,10 @@ import { publishMeta } from "./meta";
 
 let early: { number: string; res: Promise<Response | null> } | null = null;
 
-type Started = { n: string; r: Promise<Response | null> };
+/** What the page's own tiny script started, and the booking it already read (and showed: lib/status-paint.ts). */
+type Started = { n: string; r: Promise<Response | null>; d?: TrackedBooking };
 const fromPage = (): Started | undefined => (typeof window !== "undefined" ? (window as unknown as { __gojoBooking?: Started }).__gojoBooking : undefined);
+
 
 /** The link's #n=…&t=… (the fragment never reaches a server). */
 export function linkBooking(hash: string): { number: string; token: string } | null {

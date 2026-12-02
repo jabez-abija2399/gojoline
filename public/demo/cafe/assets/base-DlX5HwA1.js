@@ -1,0 +1,1 @@
+var e=`/demo/cafe/`.replace(/\/$/,``);function t(t){return e&&t.startsWith(`/`)&&!t.startsWith(`//`)?`${e}${t}`:t}export{t as n,e as t};

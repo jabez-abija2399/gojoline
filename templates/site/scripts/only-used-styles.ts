@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
+import { SECTION_FILES, sectionTypesOf } from "../src/sections/files.ts";
 
 const siteJson = fileURLToPath(new URL("../src/site.json", import.meta.url));
 const srcDir = fileURLToPath(new URL("../src/", import.meta.url));
@@ -43,14 +44,65 @@ export function keepUsedScenes(source: string, used: Set<string>): string {
 }
 
 /** Each section file in src/sections and the section type it draws (sections/components.ts). */
-export const SECTION_FILES: Record<string, string> = {
-  About: "about", Booking: "booking", Cards: "cards", Contact: "contact", Cta: "cta", Faq: "faq", Form: "form", Gallery: "gallery", Give: "give", Hero: "hero",
-  MapEmbed: "map", Marquee: "marquee", Menu: "menu", Pay: "pay", Posts: "posts", Quote: "quote", Reviews: "reviews", Schedule: "schedule", Services: "services",
-  Stats: "stats", Steps: "steps", Tabs: "tabs", Testimonials: "testimonials", Timeline: "timeline", Custom: "custom",
-};
+export { SECTION_FILES };
 
 /** Whether site.json has a section of this type (a stray match only keeps code, never drops it). */
 export const usesSection = (siteJson: string, type: string) => new RegExp(`"type"\\s*:\\s*"${type}"`).test(siteJson);
+
+/**
+ * What the browser build gets for src/sections/components.ts: the same table, but the sections only
+ * other pages show are each their own small script, loaded before such a page hydrates
+ * (src/main.tsx) and preloaded by the pages that show them (scripts/prerender.mjs), so the home
+ * page doesn't carry their code. The home page's sections stay in the page script: splitting those
+ * too measured heavier (each small script compresses on its own; café home page 94.4 → 97.9 KB), and
+ * so do small sections (under SMALL_SECTION_BYTES of source), which stay in too.
+ * The server render, the tests and the dev server use the real file (all sections in). A type whose
+ * code isn't loaded draws nothing; main.tsx never hydrates then.
+ */
+export function lazySectionsModule(siteJson: string): string {
+  const home = homeSectionTypes(siteJson);
+  const used = Object.entries(SECTION_FILES).filter(([, type]) => usesSection(siteJson, type));
+  // A small section costs more as a script of its own (its own request, its own compression) than it saves.
+  const small = (file: string) => ALWAYS_EAGER.includes(file) || sourceSize(file) < SMALL_SECTION_BYTES;
+  const eager = used.filter(([file, type]) => !home || home.has(type) || small(file));
+  const lazy = used.filter(([file, type]) => home && !home.has(type) && !small(file));
+  return `import { lazySections } from "./lazy.ts";
+${eager.map(([file]) => `import { ${file} } from "./${file}.tsx";`).join("\n")}
+const table = lazySections({
+${lazy.map(([file, type]) => `  ${JSON.stringify(type)}: () => import("./${file}.tsx").then((m) => m.${file}),`).join("\n")}
+}, { ${eager.map(([file, type]) => `${JSON.stringify(type)}: ${file}`).join(", ")} });
+export const sectionComponents = table.sectionComponents;
+export const loadSections = table.loadSections;
+`;
+}
+
+/**
+ * Always in the page script: special sections (their wrapper runs the runtime guard and the
+ * fallback, which must be there whenever a special section's own script is).
+ */
+export const ALWAYS_EAGER = ["Custom"];
+
+/** Sections whose source is smaller than this stay in the page script (About, Faq, Quote, Steps, MapEmbed...). */
+export const SMALL_SECTION_BYTES = 4000;
+
+function sourceSize(file: string): number {
+  try {
+    return readFileSync(join(srcDir, "sections", `${file}.tsx`), "utf8").length;
+  } catch {
+    return 0;
+  }
+}
+
+/** The section types the home page draws (null if site.json can't be read: then every section stays in). */
+export function homeSectionTypes(siteJson: string): Set<string> | null {
+  try {
+    const site = JSON.parse(siteJson) as { pages?: { path?: string; sections?: { type: string; fallback?: { type: string } }[] }[] };
+    const home = site.pages?.find((p) => p.path === "/") ?? site.pages?.[0];
+    return home?.sections ? new Set(sectionTypesOf(home.sections)) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Icon names the code draws by name (`<Icon name="phone"`, and `?? "check"` fallbacks), plus every
@@ -92,6 +144,26 @@ export const SOLD_OUT = { en: "Sold out", am: "አልቋል" };
 export const soldOutMark = () => ({});
 export const SoldOutLabel = () => null;`;
 
+/**
+ * A locked stylesheet without its own Ge'ez @font-face rules: each page carries them inline instead
+ * (after the stylesheet, so they win), naming the site's own subset (scripts/ethiopic-font.mjs,
+ * written by scripts/prerender.mjs). Only whole top-level rules whose source is exactly a bundled
+ * Ge'ez file and that hold nothing but font descriptors go; nothing else in the text changes. The
+ * owner's styles.css is never transformed (`LOCKED_CSS`), and the dev server keeps every rule.
+ */
+export function withoutEthiopicFaces(css: string): string {
+  return css.replace(/(^|\n)@font-face \{\n((?: {2}[a-z-]+: [^;{}\n]+;\n)+)\}(?=\n|$)/g, (rule, start: string, body: string) => {
+    const lines = body.trimEnd().split("\n").map((l) => l.trim());
+    const ours =
+      lines.some((l) => /^src: url\("\/fonts\/noto-sans-ethiopic-(?:core|narrow)\.woff2"\) format\("woff2"\);$/.test(l)) &&
+      lines.every((l) => /^(?:font-family|src|font-weight|font-display|size-adjust|unicode-range): /.test(l));
+    return ours ? start : rule;
+  });
+}
+
+/** Template stylesheets the agent can't change (only src/styles.css is the owner's). */
+export const LOCKED_CSS = /\/src\/(?!styles\.css$)[\w-]+\.css$/;
+
 /** Styles that ship in their own file: only a site that uses one gets its CSS (it blocks the first paint), and only avant sites get the pointer script. */
 export function onlyUsedStyles(): Plugin {
   const own = /\/src\/(grand|avant|precise|monochrome|drafting|noir|folio|estate|voyage|museum)\.css$/;
@@ -116,10 +188,19 @@ export function onlyUsedStyles(): Plugin {
       return false;
     }
   };
+  let building = false;
   return {
     name: "gojoline-only-used-styles",
     enforce: "pre",
-    load(id) {
+    configResolved(config) {
+      building = config.command === "build";
+    },
+    load(id, options) {
+      // The browser build: each section's code on its own (see lazySectionsModule).
+      if (building && !options?.ssr && /\/src\/sections\/components\.ts$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return lazySectionsModule(readSite());
+      }
       // The avant pointer: other sites get an empty stand-in, so its code costs them nothing.
       if (/\/src\/components\/pointer\.ts$/.test(id.split("?")[0]!)) {
         this.addWatchFile(siteJson);
@@ -185,6 +266,8 @@ export function onlyUsedStyles(): Plugin {
       return style() === m[1] ? readFileSync(id.split("?")[0]!, "utf8") : "";
     },
     transform(code, id) {
+      // The Ge'ez font rules go into the pages instead (the site's own subset).
+      if (building && LOCKED_CSS.test(id.split("?")[0]!) && code.includes("noto-sans-ethiopic-")) return { code: withoutEthiopicFaces(code), map: null };
       // Only the icons this site draws.
       if (/\/src\/components\/Icon\.tsx$/.test(id.split("?")[0]!)) {
         this.addWatchFile(siteJson);

@@ -2,11 +2,14 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import { useSite } from "../lib/context";
 import { formatPrice, localePath } from "../lib/i18n";
 import { claimOrder, fetchOrder, orderFromLocation, TX_REF, type TrackedOrder } from "../lib/order-api";
+import { takeEarly } from "../lib/order-early";
+import { accountLabel, earlyAnswer, orderNextText, orderSteps } from "../lib/status-paint";
 import type { Lang, Text } from "../lib/types";
 
 /* The order tracking page's live part: loaded in its own chunk on that page only. */
 
-const words = {
+/** The page's words (also written into the page's early script by entry-server, for its status). */
+export const orderPageWords = {
   en: {
     order: "Order {number}",
     steps: ["Order placed", "Payment sent", "Payment confirmed", "Ready", "Delivered"],
@@ -97,27 +100,26 @@ const words = {
   },
 } as const;
 
-/** How far along each status is on the steps (cancelled shows its own note). Without pay-by-transfer there is no payment step. */
-const STEP: Record<TrackedOrder["status"], number> = { placed: 0, payment_claimed: 1, confirmed: 2, paid: 2, ready: 3, delivered: 4, cancelled: -1 };
-const STEP_NO_PAY: Record<TrackedOrder["status"], number> = { placed: 0, payment_claimed: 0, confirmed: 1, paid: 1, ready: 2, delivered: 3, cancelled: -1 };
+const words = orderPageWords;
 
-/** What the page says comes next (also read out after a refresh). */
+/** What the page says comes next (also read out after a refresh; the early script says the same, lib/status-paint.ts). */
 export function nextText(o: TrackedOrder, lang: Lang): string {
-  const w = words[lang];
-  const say = (t: Text | undefined) => t?.[lang] || t?.en || t?.am || "";
-  const total = formatPrice({ amountMinor: o.totalMinor, currency: o.currency as "ETB" }, lang);
-  if (o.next === "pay") return o.pay.length === 1 ? w.pay.replace("{total}", total).replace("{holder}", say(o.pay[0]!.holder)) : w.payMany.replace("{total}", total);
-  if (o.next === "wait_confirm") return w.wait_confirm.replace("{ref}", o.txRef ?? "");
-  if (o.next === "ready") return o.method === "delivery" ? w.readyDelivery : w.readyPickup;
-  if (o.next === "preparing" && !o.txRef) return w.preparingNoPay;
-  return w[o.next];
+  return orderNextText(o, words[lang], lang, formatPrice);
 }
 
-export default function OrderTrack() {
+/** The order page's live part. Its heading is the page's (components/Order.tsx keeps one h1): this says what it reads. */
+export default function OrderTrack({ onHeading }: { onHeading: (text: string | null) => void }) {
   const { site, lang, page, text } = useSite();
   const w = words[lang];
   const [which, setWhich] = useState(() => orderFromLocation(window.location));
-  const [state, setState] = useState<{ order?: TrackedOrder; error?: "not_found" | "down"; at?: Date; loading: boolean }>({ loading: Boolean(which) });
+  // The page's early script may already have the answer (and shown it): start from it, no reload.
+  const [state, setState] = useState<{ order?: TrackedOrder; error?: "not_found" | "down"; at?: Date; loading: boolean }>(() => {
+    const order = which ? earlyAnswer<TrackedOrder>("__gojoOrder", which.number) : undefined;
+    return order ? { order, at: new Date(), loading: false } : { loading: Boolean(which) };
+  });
+  const fromEarly = useRef(Boolean(state.order));
+  // The page's heading: the order's number, or the page's title without a link.
+  useEffect(() => onHeading(which ? w.order.replace("{number}", () => which.number) : null), [which, w, onHeading]);
   const nextRef = useRef<HTMLParagraphElement>(null);
 
   // Another order's link opened in the same tab.
@@ -135,8 +137,14 @@ export default function OrderTrack() {
   }, [which]);
 
   useEffect(() => {
+    if (fromEarly.current && which) {
+      // Already answered: the request it came from is used up.
+      fromEarly.current = false;
+      void takeEarly(which.number);
+      return;
+    }
     void load();
-  }, [load]);
+  }, [load, which]);
 
   const time = (d: Date) => new Intl.DateTimeFormat(lang === "am" ? "am-ET" : "en-GB", { timeStyle: "short" }).format(d);
   const o = state.order;
@@ -157,7 +165,6 @@ export default function OrderTrack() {
   if (!which)
     return (
       <>
-        <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>
         <p>{w.none}</p>
         {ways}
       </>
@@ -165,7 +172,6 @@ export default function OrderTrack() {
 
   return (
     <>
-      <h1 className="font-heading text-3xl font-bold tabular-nums">{w.order.replace("{number}", which.number)}</h1>
       {!o && state.loading && (
         <div role="status" className="order-track-skeleton">
           <span className="sr-only">{w.loading}</span>
@@ -185,7 +191,7 @@ export default function OrderTrack() {
           </button>
           {/* Read out after each refresh: the time and what comes next now. */}
           <p role="status" className="text-sm text-muted">
-            {state.loading ? w.loading : state.at && o ? w.checked.replace("{time}", time(state.at)).replace("{status}", nextText(o, lang)) : ""}
+            {state.loading ? w.loading : state.at && o ? w.checked.replace("{time}", () => time(state.at!)).replace("{status}", () => nextText(o, lang)) : ""}
           </p>
         </div>
       )}
@@ -197,9 +203,7 @@ export function Status({ order: o, lang, token, nextRef, onChange }: { order: Tr
   const w = words[lang];
   const total = formatPrice({ amountMinor: o.totalMinor, currency: o.currency as "ETB" }, lang);
   // Shops paid on delivery or in person have no payment step.
-  const noPay = o.pay.length === 0 && !o.txRef;
-  const step = (noPay ? STEP_NO_PAY : STEP)[o.status];
-  const steps = noPay ? w.stepsNoPay : w.steps;
+  const { labels: steps, step } = orderSteps(o, w);
   const say = (t: Text | undefined) => t?.[lang] || t?.en || t?.am || "";
   return (
     <>
@@ -221,7 +225,7 @@ export function Status({ order: o, lang, token, nextRef, onChange }: { order: Tr
             {o.next === "pay" && (
               <ul className="order-accounts" aria-label={w.payTo}>
                 {o.pay.map((a, i) => (
-                  <Account key={i} label={say(a.name) || w.kinds[a.kind as keyof typeof w.kinds] || w.kinds.other} account={a.account} holder={say(a.holder)} lang={lang} />
+                  <Account key={i} label={accountLabel(a, w, lang)} account={a.account} holder={say(a.holder)} lang={lang} />
                 ))}
               </ul>
             )}
@@ -261,7 +265,7 @@ function Account({ label, account, holder, lang }: { label: string; account: str
       <span className="min-w-0 flex-1">
         <span className="block text-sm text-muted">{label}</span>
         <span className="block font-semibold tabular-nums [overflow-wrap:anywhere]">{account}</span>
-        <span className="block text-sm">{w.holder.replace("{name}", holder)}</span>
+        <span className="block text-sm">{w.holder.replace("{name}", () => holder)}</span>
       </span>
       <button
         type="button"

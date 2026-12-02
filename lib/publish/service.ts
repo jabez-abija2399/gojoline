@@ -281,7 +281,7 @@ async function deployLocked(
     progress.stage("checking");
     // No review or rating markup for search engines at all (lib/reviews/markup.ts); the owner is told where it is.
     const markup = reviewMarkupIssues(build.files);
-    const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...markup, ...(badgeOn ? badgeIssues(latest.files["src/styles.css"]) : [])];
+    const issues = [...scanBuiltSite(build.files, { allowedFormOrigins: [apiOrigin] }), ...markup, ...(badgeOn ? badgeIssues(latest.files["src/styles.css"], build.files) : [])];
     if (issues.length) {
       if (markup.length) await deps.audit?.({ actorId: user.id, action: "publish.blocked", targetType: "project", targetId: projectId, data: { reasons: ["review_markup"], where: markup.slice(0, 5).map((i) => `${i.page ?? ""}#${i.section ?? ""} ${i.detail}`), version: latest.number } }).catch(() => undefined);
       return { ok: false, error: markup.length === issues.length ? "review_markup" : "blocked", issues };

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { bookingFromLocation, cancelBooking, fetchBooking, type TrackedBooking } from "../lib/booking-api";
-import { addisMoment, formatDay, formatDuration, formatTime, timeLines, toMin } from "../lib/booking-time";
+import { takeEarlyBooking } from "../lib/booking-early";
+import { addisMomentText, bookingExpiryText, bookingNextText, earlyAnswer } from "../lib/status-paint";
+import { formatDay, formatDuration, formatTime, timeLines, toMin } from "../lib/booking-time";
 import { fill, pageWords, type PageWords } from "../lib/booking-page-text";
 import { useSite } from "../lib/context";
 import { formatPrice, localePath } from "../lib/i18n";
@@ -8,21 +10,28 @@ import type { Lang, Text } from "../lib/types";
 
 /* The booking page's live part: loaded in its own chunk on that page only. */
 
-/** What the page says about the booking now (also read out after a refresh). */
+/** What the page says about the booking now (also read out after a refresh; the early script says the same, lib/status-paint.ts). */
 export function bookingNext(b: TrackedBooking, w: PageWords, business: string): string {
-  const next = b.status === "cancelled" ? (b.cancelledBy === "customer" ? w.next.cancelledCustomer : w.next.cancelledOwner) : w.next[b.status];
-  return fill(next, { business });
+  return bookingNextText(b, w, business);
 }
 
 /** While a request waits for the business, the page looks again every minute it is on screen. */
 const POLL_MS = 60_000;
 
-export default function MyBooking() {
+/** The booking page's live part. Its heading is the page's (components/Booking.tsx keeps one h1): this says what it reads. */
+export default function MyBooking({ onHeading }: { onHeading: (text: string | null) => void }) {
   const { site, lang, page, text } = useSite();
   const w = pageWords(lang);
   const business = text(site.name);
   const [which, setWhich] = useState(() => bookingFromLocation(window.location));
-  const [state, setState] = useState<{ booking?: TrackedBooking; error?: "not_found" | "down"; at?: Date; loading: boolean }>({ loading: Boolean(which) });
+  // The page's early script may already have the answer (and shown it): start from it, no reload.
+  const [state, setState] = useState<{ booking?: TrackedBooking; error?: "not_found" | "down"; at?: Date; loading: boolean }>(() => {
+    const booking = which ? earlyAnswer<TrackedBooking>("__gojoBooking", which.number) : undefined;
+    return booking ? { booking, at: new Date(), loading: false } : { loading: Boolean(which) };
+  });
+  const fromEarly = useRef(Boolean(state.booking));
+  // The page's heading: the booking's number, or the page's title without a link.
+  useEffect(() => onHeading(which ? fill(w.booking, { number: which.number }) : null), [which, w, onHeading]);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<{ text: string; alert?: boolean } | null>(null);
   const nextRef = useRef<HTMLParagraphElement>(null);
@@ -42,8 +51,14 @@ export default function MyBooking() {
   }, [which]);
 
   useEffect(() => {
+    if (fromEarly.current && which) {
+      // Already answered: the request it came from is used up.
+      fromEarly.current = false;
+      void takeEarlyBooking(which.number);
+      return;
+    }
     void load();
-  }, [load]);
+  }, [load, which]);
 
   // Waiting to be confirmed: look again every minute while the page is visible.
   const waiting = state.booking?.status === "requested";
@@ -89,7 +104,6 @@ export default function MyBooking() {
   if (!which)
     return (
       <>
-        <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>
         <p>{w.none}</p>
         {ways}
       </>
@@ -98,7 +112,6 @@ export default function MyBooking() {
   const open = b && (b.status === "requested" || b.status === "confirmed");
   return (
     <>
-      <h1 className="font-heading text-3xl font-bold tabular-nums">{fill(w.booking, { number: which.number })}</h1>
       {!b && state.loading && (
         <div role="status" className="booking-track-skeleton">
           <span className="sr-only">{w.loading}</span>
@@ -179,7 +192,7 @@ function Details({ booking: b, lang, w, business, nextRef }: { booking: TrackedB
         <p ref={nextRef} tabIndex={-1} className="booking-next-text font-semibold focus:outline-none">
           {bookingNext(b, w, business)}
         </p>
-        {b.status === "requested" && b.expiresAt && <p>{fill(w.expiry, { when: addisMoment(b.expiresAt, lang) })}</p>}
+        {bookingExpiryText(b, w, lang, addisMomentText) && <p>{bookingExpiryText(b, w, lang, addisMomentText)}</p>}
       </div>
       <dl className="booking-facts" data-past={!open || undefined}>
         <dt>{w.when}</dt>

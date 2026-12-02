@@ -56,7 +56,7 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
     <article className="detail-page">
       <div className="container-site pt-6 md:pt-10">
         <a href={`${href(parent.path)}#${cardAnchor(detail.slug)}`} className="detail-back w-fit">
-          <span aria-hidden="true">←</span> {words.back.replace("{name}", backName)}
+          <span aria-hidden="true">←</span> {words.back.replace("{name}", () => backName)}
         </a>
       </div>
       <div className="flex flex-col">

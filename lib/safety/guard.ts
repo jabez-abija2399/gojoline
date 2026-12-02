@@ -4,6 +4,9 @@ import type { ContentClassifier } from "./classifier";
 import { keywordCheck } from "./keywords";
 import { paymentContext, payImpersonation } from "./payments";
 import type { SafetyReason } from "./reasons";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { builtCssContentStrings, cssContentWords } from "@/lib/publish/scan";
 
 /** Removes tricks that hide words from the checks: look-alike forms and invisible characters. */
 const CONFUSABLES: Record<string, string> = {
@@ -123,10 +126,34 @@ export function sourceText(source: Record<string, string>): string {
   return normalizeText(out.join("\n"));
 }
 
-/** Strings a stylesheet would draw on the page with `content:` (CSS can add visible words). */
+/** Strings a stylesheet would draw on the page with `content:` (CSS can add visible words), escapes decoded. */
 export function cssContentStrings(source: Record<string, string>): string[] {
-  const css = source["src/styles.css"] ?? "";
-  return [...css.matchAll(/content\s*:\s*(?:"((?:[^"\\]|\\.){0,500})"|'((?:[^'\\]|\\.){0,500})')/gi)].map((m) => normalizeText(m[1] ?? m[2] ?? "")).filter(Boolean);
+  return cssContentWords(source["src/styles.css"] ?? "").map(normalizeText).filter(Boolean);
+}
+
+let templateStrings: Set<string> | null = null;
+/** What the template's own locked stylesheets draw with `content:` (bullets, quote marks, "Nº"). */
+function templateCssStrings(): Set<string> {
+  if (!templateStrings) {
+    const dir = join(process.cwd(), "templates", "site", "src");
+    let css = "";
+    try {
+      css = readdirSync(dir).filter((f) => f.endsWith(".css") && f !== "styles.css").map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+    } catch {
+      /* no template here: nothing is the template's own */
+    }
+    templateStrings = new Set(cssContentWords(css).map(normalizeText));
+  }
+  return templateStrings;
+}
+
+/**
+ * What the built stylesheets draw with `content:` beyond the template's own strings: whatever
+ * the build made of the owner's styles, read as the browser reads it.
+ */
+export function builtCssStrings(files: PublishFile[]): string[] {
+  const own = templateCssStrings();
+  return builtCssContentStrings(files).map(normalizeText).filter((s) => s && !own.has(s));
 }
 
 const CREDENTIAL_FIELD = /\b(pin|otp|password|passcode|passwd|cvv|cvc|card[\s_-]?number|secret[\s_-]?code)\b|ፒን|የይለፍ\s?ቃል|ሚስጥር\s?ቁጥር/i;
@@ -148,7 +175,8 @@ export class ContentGuard implements PublishGuard {
   constructor(private readonly classifier: ContentClassifier | null) {}
 
   async check(input: { files: PublishFile[]; source: Record<string, string>; projectId: string; ownerId: string }) {
-    const css = cssContentStrings(input.source);
+    // The owner's styles as written and as built (a build must never turn them into new words).
+    const css = [...new Set([...cssContentStrings(input.source), ...builtCssStrings(input.files)])];
     const source = [sourceText(input.source), ...css].filter(Boolean).join("\n");
     const text = [visibleText(input.files), source].filter(Boolean).join("\n");
     const reasons = new Set<SafetyReason>(keywordCheck(text));

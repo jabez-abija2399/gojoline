@@ -274,6 +274,13 @@
     border-radius: calc(var(--site-radius) + 0.25rem);
     background: var(--site-primary-soft);
   }
+  /* The status the early script wrote into the box (lib/status-paint.ts): laid out as the page draws it. */
+  .booking-track-early {
+    display: grid;
+    align-content: start;
+    gap: 1.25rem;
+    min-height: 20rem;
+  }
   .booking-status {
     justify-self: start;
     border: 1.5px solid currentColor;

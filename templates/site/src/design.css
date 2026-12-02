@@ -47,8 +47,41 @@
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
 }
+/* The site's Ge'ez fonts (lib/theme.ts). Published pages carry their own rules for the web font,
+   naming the site's subset (scripts/ethiopic-font.mjs); the build leaves these two out, the live
+   preview uses them. */
+@font-face {
+  font-family: "Gojo Ethiopic";
+  src: url("/fonts/noto-sans-ethiopic-core.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+1200-137F;
+}
+@font-face {
+  font-family: "Gojo Ethiopic Swap";
+  src: url("/fonts/noto-sans-ethiopic-core.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+1200-137F;
+}
+/* The device's own Ge'ez font, by its local names, for Ge'ez letters only (Ebrima and Nyala also
+   have Latin letters; an owner's styles.css may define a web font named "Noto Sans Ethiopic").
+   Kept in every build. */
+@font-face {
+  font-family: "Gojo Ethiopic Local";
+  src: local("Noto Sans Ethiopic"), local("Noto Sans Ethiopic Regular"), local("NotoSansEthiopic-Regular"), local("Kefa Regular"), local("Kefa-Regular"), local("Ebrima"), local("Nyala"), local("Nyala-Regular"), local("Abyssinica SIL"), local("AbyssinicaSIL-Regular");
+  font-weight: 400;
+  unicode-range: U+1200-137F;
+}
+@font-face {
+  font-family: "Gojo Ethiopic Local";
+  src: local("Noto Sans Ethiopic Bold"), local("NotoSansEthiopic-Bold"), local("Kefa Bold"), local("Kefa-Bold"), local("Ebrima Bold"), local("Ebrima-Bold"), local("Nyala"), local("Abyssinica SIL");
+  font-weight: 700;
+  unicode-range: U+1200-137F;
+}
 /* Narrow heavy Ge'ez for headings of condensed sites only (font: condensed). Not preloaded (one
-   Ge'ez preload per page is enough for the 2 s budget); its fallback below holds the layout. */
+   Ge'ez preload per page is enough for the 2 s budget); its fallback below (the regular cut at 91%,
+   the narrow cut's width measured over Amharic headings) holds the line breaks. */
 @font-face {
   font-family: "Noto Sans Ethiopic Narrow";
   src: url("/fonts/noto-sans-ethiopic-narrow.woff2") format("woff2");
@@ -60,7 +93,7 @@
   font-family: "Noto Sans Ethiopic Narrow Fallback";
   src: url("/fonts/noto-sans-ethiopic-core.woff2") format("woff2");
   font-weight: 400 700;
-  size-adjust: 80%;
+  size-adjust: 91%;
   font-display: swap;
   unicode-range: U+1200-137F;
 }

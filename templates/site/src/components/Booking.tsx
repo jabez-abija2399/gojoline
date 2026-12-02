@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { BOOKING_PATH } from "../lib/booking";
 import { startBookingFetch } from "../lib/booking-early";
 import { useSite } from "../lib/context";
@@ -10,23 +10,30 @@ import { useSite } from "../lib/context";
  * (scripts/only-used-styles.ts).
  */
 
-const MyBooking = lazy(() => Promise.all([import("./MyBooking"), import("../lib/booking-api")]).then(([m]) => m));
+const loadMyBooking = () => Promise.all([import("./MyBooking"), import("../lib/booking-api")]).then(([m]) => m.default);
 
 // On the booking page, its status request starts as this file loads, before the page hydrates.
 if (typeof location !== "undefined" && location.pathname.replace(/\/+$/, "").endsWith(BOOKING_PATH)) startBookingFetch(location.hash);
 
+/**
+ * The booking page: as the order page (components/Order.tsx), the early script writes the status
+ * into the shell when it has it, and the shell keeps that until the page's chunk draws it.
+ */
 export function MyBookingPage() {
   const { page, text } = useSite();
-  const [mounted, setMounted] = useState(false);
+  const [Track, setTrack] = useState<ComponentType<{ onHeading: (text: string | null) => void }> | null>(null);
+  // One heading for the page's whole life (screen readers keep their place), as on the order page.
+  const [heading, setHeading] = useState<string | null>(null);
   useEffect(() => {
     startBookingFetch(location.hash);
-    setMounted(true);
+    void loadMyBooking().then((c) => setTrack(() => c), () => undefined);
   }, []);
-  const shell = (
-    <>
-      <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>
-      <div aria-hidden="true" className="booking-track-skeleton" />
-    </>
+  return (
+    <section className="booking-track">
+      <h1 className="font-heading text-3xl font-bold tabular-nums" suppressHydrationWarning>
+        {heading ?? text(page.title)}
+      </h1>
+      {Track ? <Track onHeading={setHeading} /> : <div aria-hidden="true" className="booking-track-skeleton" data-early="" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "" }} />}
+    </section>
   );
-  return <section className="booking-track">{mounted ? <Suspense fallback={shell}><MyBooking /></Suspense> : shell}</section>;
 }
