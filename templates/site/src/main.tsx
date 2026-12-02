@@ -10,6 +10,8 @@ import { styleString, themeVariables } from "./lib/theme";
 import type { Lang, Site } from "./lib/types";
 import type { BuiltPage } from "./lib/details";
 import { whenCustomReady } from "./lib/custom";
+import { loadSections } from "./sections/components";
+import { sectionTypesOf } from "./sections/files";
 // Every site's styles (one list for this page script and the order and booking pages' own, src/utility.tsx).
 import "./site-styles";
 
@@ -87,8 +89,12 @@ if (container.firstElementChild && data) {
   // Published page: its own content is in the page, so the script doesn't carry the whole site.
   // With the owner's details as they were at publish (`live`): never in the page script.
   const { live, ...site } = JSON.parse(data) as Site & { live?: LiveInfo };
-  // This page's special sections (their own small scripts) first, so it renders what was prerendered.
-  whenCustomReady(site.pages, () => start(site, true, live ?? {}));
+  // This page's sections and special sections (their own small scripts, preloaded by the page)
+  // first, so it renders what was prerendered. If a section's script can't load, the page stays
+  // as it was prerendered (as when the page script itself can't load) instead of losing it.
+  const page = findPage(site, parsePath(window.location.pathname, site).path) ?? site.pages[0];
+  const sections = loadSections(sectionTypesOf(page?.sections ?? []));
+  whenCustomReady(site.pages, () => void sections.then((ok) => ok && start(site, true, live ?? {})));
   if (document.readyState === "complete") countVisit();
   else addEventListener("load", countVisit, { once: true });
 } else if (import.meta.env.DEV) {

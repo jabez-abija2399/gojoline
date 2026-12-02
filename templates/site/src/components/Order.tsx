@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { onSoldOut, soldOutNow, useSoldOut } from "../lib/availability";
 import { BASE } from "../lib/base";
 import { useSite } from "../lib/context";
@@ -21,7 +21,7 @@ export const ORDER_FORM_ID = "web-order";
 // Each lazy part and the order API code it uses are fetched together, not one after the other.
 const loadSheet = () => Promise.all([import("./OrderSheet"), import("../lib/order-api")]).then(([m]) => m);
 const OrderSheet = lazy(loadSheet);
-const OrderTrack = lazy(() => Promise.all([import("./OrderTrack"), import("../lib/order-api")]).then(([m]) => m));
+const loadTrack = () => Promise.all([import("./OrderTrack"), import("../lib/order-api")]).then(([m]) => m.default);
 
 // On the order page, its status request starts as this file loads, before the page hydrates (on a
 // slow phone hydrating alone takes a second), alongside the page's own chunk.
@@ -30,22 +30,32 @@ if (typeof location !== "undefined" && location.pathname.replace(/\/+$/, "").end
 /**
  * The order tracking page ("/track-order"): a prerendered shell (heading, a box that keeps its
  * room) and, once the page is in the browser, the status from the Data API in its own small chunk.
+ * The page's early script writes the status into the shell as soon as it has it, before this
+ * script runs (lib/status-paint.ts): the shell keeps what it wrote (React leaves the heading's
+ * text and the box's content alone) until the chunk has arrived and draws the same in its place.
  */
 export function OrderTrackPage() {
   const { page, text } = useSite();
-  const [mounted, setMounted] = useState(false);
+  const [Track, setTrack] = useState<ComponentType | null>(null);
   useEffect(() => {
     // Already started when this file loaded (below); a no-op then.
     startOrderFetch(location.hash);
-    setMounted(true);
+    void loadTrack().then((c) => setTrack(() => c), () => undefined);
   }, []);
-  const shell = (
-    <>
-      <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>
-      <div aria-hidden="true" className="order-track-skeleton" />
-    </>
+  return (
+    <section className="order-track">
+      {Track ? (
+        <Track />
+      ) : (
+        <>
+          <h1 className="font-heading text-3xl font-bold" suppressHydrationWarning>
+            {text(page.title)}
+          </h1>
+          <div aria-hidden="true" className="order-track-skeleton" data-early="" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "" }} />
+        </>
+      )}
+    </section>
   );
-  return <section className="order-track">{mounted ? <Suspense fallback={shell}><OrderTrack /></Suspense> : shell}</section>;
 }
 
 export interface OrderStore {

@@ -1,4 +1,5 @@
 import { publishMeta } from "./meta";
+import type { TrackedOrder } from "./order-api";
 
 /*
  * Locked: the order page's status request, started as soon as the page's script runs, before the
@@ -8,9 +9,18 @@ import { publishMeta } from "./meta";
 
 let early: { number: string; res: Promise<Response | null> } | null = null;
 
-/** What the order page's own tiny script (`order-early.js`, scripts/prerender.mjs) started, if it ran first. */
-type Started = { n: string; r: Promise<Response | null> };
+/**
+ * What the order page's own tiny script (`order-early.js`, scripts/prerender.mjs) started, if it
+ * ran first, and the order it already read (and showed: lib/status-paint.ts) once it came.
+ */
+type Started = { n: string; r: Promise<Response | null>; d?: TrackedOrder };
 const fromPage = (): Started | undefined => (typeof window !== "undefined" ? (window as unknown as { __gojoOrder?: Started }).__gojoOrder : undefined);
+
+/** The order the early script already read for this number, if it has. */
+export function earlyOrder(number: string): TrackedOrder | undefined {
+  const started = fromPage();
+  return started?.n === number && started.d?.number === number ? started.d : undefined;
+}
 
 /** The link's #n=…&t=… (the fragment never reaches a server). */
 export function linkOrder(hash: string): { number: string; token: string } | null {
