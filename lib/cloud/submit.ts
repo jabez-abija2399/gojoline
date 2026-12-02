@@ -96,7 +96,10 @@ export async function handleSubmission(deps: SubmitDeps, input: SubmitInput): Pr
   // The sold-out note is written here only, never taken from the visitor.
   const answers = order && body.answers && typeof body.answers === "object" ? { ...(body.answers as Record<string, unknown>), sold_out: undefined } : body.answers;
   const checked = checkSubmission(form, answers);
-  if (!checked.ok) return { status: 422, body: { error: "invalid", field: checked.field }, allowOrigin };
+  if (!checked.ok) {
+    const why = { field: checked.field, ...(checked.reason ? { reason: checked.reason, min: checked.min, max: checked.max } : {}) };
+    return { status: 422, body: { error: "invalid", ...why }, allowOrigin };
+  }
   if (plan) {
     // One sender can use at most a tenth of the site's monthly answers, so nobody can
     // switch off a site's forms by filling its allowance with junk.

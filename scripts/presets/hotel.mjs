@@ -45,7 +45,7 @@ const bookingForm = {
     { name: "name", label: t("Your name", "ስምዎ"), type: "text", required: true },
     { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
     { name: "arrival", label: t("Arrival date", "የሚገቡበት ቀን"), type: "date", required: true },
-    { name: "nights", label: t("Nights", "የአዳር ብዛት"), type: "number", required: true },
+    { name: "nights", label: t("Nights", "የአዳር ብዛት"), type: "number", required: true, min: 1, max: 30 },
     { name: "room", label: t("Room", "ክፍል"), type: "select", options: [t("Garden Room", "የአትክልት ክፍል"), t("Lake View Room", "የሐይቅ እይታ ክፍል"), t("Tana Family Suite", "የጣና የቤተሰብ ስዊት")] },
   ],
   submitLabel: t("Send request", "ጥያቄውን ላክ"),

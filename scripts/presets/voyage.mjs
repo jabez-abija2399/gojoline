@@ -166,7 +166,7 @@ save("voyage", {
             { name: "phone", label: t("Phone or WhatsApp", "ስልክ ወይም ዋትስአፕ"), type: "tel", required: true },
             { name: "email", label: t("Email", "ኢሜይል"), type: "email" },
             { name: "when", label: t("When would you like to travel?", "መቼ መጓዝ ይፈልጋሉ?"), type: "date" },
-            { name: "travellers", label: t("How many travellers?", "ስንት ተጓዦች?"), type: "number" },
+            { name: "travellers", label: t("How many travellers?", "ስንት ተጓዦች?"), type: "number", min: 1, max: 50 },
             { name: "dream", label: t("Where do you dream of going?", "ወዴት ለመሄድ ያልማሉ?"), type: "textarea" },
           ],
           submitLabel: t("Send", "ላክ"),

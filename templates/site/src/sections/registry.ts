@@ -87,9 +87,14 @@ export const formFieldSchema = z
     type: z.enum(["text", "email", "tel", "date", "time", "number", "select", "textarea"]),
     required: z.boolean().optional(),
     options: z.array(text).min(1).max(30).optional(),
+    /** For "number": the smallest and largest answer accepted (checked in the browser and on the server). */
+    min: z.number().int().min(-999_999_999).max(999_999_999).optional(),
+    max: z.number().int().min(-999_999_999).max(999_999_999).optional(),
   })
   .strict()
-  .refine((f) => f.type !== "select" || (f.options?.length ?? 0) > 0, "A select field needs options");
+  .refine((f) => f.type !== "select" || (f.options?.length ?? 0) > 0, "A select field needs options")
+  .refine((f) => f.type === "number" || (f.min === undefined && f.max === undefined), "min and max are for number fields only")
+  .refine((f) => f.min === undefined || f.max === undefined || f.min <= f.max, "min must not be more than max");
 
 export const formSectionSchema = z
   .object({

@@ -465,7 +465,9 @@
               "name": "nights",
               "label": { "en": "Nights", "am": "የአዳር ብዛት" },
               "type": "number",
-              "required": true
+              "required": true,
+              "min": 1,
+              "max": 30
             },
             {
               "name": "suite",

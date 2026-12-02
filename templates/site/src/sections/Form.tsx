@@ -3,6 +3,7 @@ import { SectionTitle } from "../components/SectionTitle";
 import { uiText, type UiKey } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import { publishMeta } from "../lib/meta";
+import { rangeProblem, withRange } from "../lib/form-range";
 import type { FormField, FormSection } from "../lib/types";
 
 type Status = "idle" | "sending" | "sent" | "error";
@@ -38,6 +39,10 @@ export function Form({ section }: { section: FormSection }) {
       }
       const c = checks[f.type];
       if (c && !c.re.test(v)) found[f.name] = c.message;
+      else {
+        const range = rangeProblem(f, v);
+        if (range) found[f.name] = range;
+      }
     }
     return found;
   }
@@ -119,13 +124,15 @@ export function Form({ section }: { section: FormSection }) {
                       {...common}
                       type={f.type}
                       maxLength={f.type === "number" ? undefined : 300}
+                      min={f.type === "number" ? f.min : undefined}
+                      max={f.type === "number" ? f.max : undefined}
                       autoComplete={f.type === "email" ? "email" : f.type === "tel" ? "tel" : f.name === "name" ? "name" : undefined}
                       inputMode={f.type === "tel" ? "tel" : f.type === "number" ? "decimal" : undefined}
                     />
                   )}
                   {err && (
                     <p id={`${id}-error`} className="font-medium">
-                      {uiText(err, lang)}
+                      {withRange(uiText(err, lang), f)}
                     </p>
                   )}
                 </div>

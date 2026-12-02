@@ -201,6 +201,9 @@ Site layers: components → AI composition → custom code → export (`docs/ARC
   - Human check: the owner isn't told when an admin decides (they press Publish again); send the decision by email/Telegram like payments. Previews show no photos or fonts (the frame loads nothing); show the owner's photos from storage if admins need them. The admin's note on a rejection stays in the audit log; show it to the owner if useful.
   - Owners change or remove a custom section only by asking the AI; staff see its code read-only in Admin → Sites (the code view shows every saved file).
 
+## Launch safety (2026-12-02)
+- [x] Form number fields take an optional `min`/`max` (whole numbers, number fields only, min ≤ max): shown on the input, checked in the browser and refused by the server (`checkSubmission`, 422 `{ field, reason: "range", min, max }`; one shared check, `templates/site/src/lib/form-range.ts`). Starter defaults: guests 1–20, cake size 1–200, nights 1–30, age 1–120 (school 2–18), travellers 1–50, branches 1–1000, giving amount ≥ 1. Live sites get the limits on the input at their next publish; the server checks them from the form saved at publish.
+
 ## Later (postponed by the founder)
 - [ ] Chapa: `PaymentProvider` implementation (sandbox) + Chapa button in templates
 
@@ -265,7 +268,6 @@ Site layers: components → AI composition → custom code → export (`docs/ARC
 - Amharic in the motion-kit additions (tabs, giving boxes, ribbons, announcements, prayer and service times, stamps) needs the native-speaker review with the rest of the templates.
 - Generated-site LCP (performance review, 2026-11-20): with compressed files, Lighthouse slow 4G gives 2.1 to 2.4 s on both hotel and resort (budget 2.0 s); about 1.7 s is render delay from the blocking stylesheet and fonts. Next steps: inline the first screen's CSS and load the rest without blocking, and split every art direction into its own file the way `grand.css` is (about 4 to 5 KB gzip less blocking CSS per site). Lighthouse CI must serve files compressed or it reports about 3.9 s.
 - Resort photos are heavier than the hotel's (hero 480 px 28 KB vs 16 KB, about photo 34 KB): re-encode those stock files or pick lighter ones when real luxury-hotel photos are added to the library.
-- Form `number` fields have no minimum or maximum: a booking can ask for 0, -3 or 999999999 guests (`lib/cloud/forms.ts` checks the format only). Add optional `min`/`max` to `formFieldSchema`, render them, enforce them in `checkSubmission`, and set 1 to 20 on booking guest fields (security review, 2026-11-20).
 - Amharic in the `voyage` template (`scripts/presets/voyage.mjs`, 2026-11-20) and its gallery strings (`voyage` style name "ታሪክ ተራኪ") needs the same native-speaker review.
 - Amharic in the `estate` template (`scripts/presets/estate.mjs`, 2026-11-20) and its gallery strings (`estate` style name "መጽሔት") needs the same native-speaker review.
 - Amharic in the `folio` template (`scripts/presets/folio.mjs`, 2026-11-20) and its gallery strings (`folio` style name "ማስታወሻ ደብተር") needs the same native-speaker review.

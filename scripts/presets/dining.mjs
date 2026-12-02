@@ -164,7 +164,7 @@ save("dining", {
             { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
             { name: "date", label: t("Evening", "ምሽት"), type: "date", required: true },
             { name: "time", label: t("Time", "ሰዓት"), type: "time", required: true },
-            { name: "guests", label: t("Guests", "የእንግዶች ብዛት"), type: "number", required: true },
+            { name: "guests", label: t("Guests", "የእንግዶች ብዛት"), type: "number", required: true, min: 1, max: 20 },
             { name: "notes", label: t("Fasting, allergies or an occasion?", "ጾም፣ አለርጂ ወይም ልዩ ቀን?"), type: "textarea" },
           ],
           submitLabel: t("Request the table", "ጠረጴዛውን ጠይቅ"),

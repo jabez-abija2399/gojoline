@@ -267,7 +267,8 @@
               "name": "amount",
               "label": { "en": "Amount in Birr", "am": "መጠን በብር" },
               "type": "number",
-              "required": true
+              "required": true,
+              "min": 1
             },
             {
               "name": "frequency",

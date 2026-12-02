@@ -308,7 +308,9 @@
             {
               "name": "travellers",
               "label": { "en": "How many travellers?", "am": "ስንት ተጓዦች?" },
-              "type": "number"
+              "type": "number",
+              "min": 1,
+              "max": 50
             },
             {
               "name": "dream",

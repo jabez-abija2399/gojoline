@@ -435,6 +435,9 @@ export interface FormField {
   required?: boolean;
   /** For "select": the choices. */
   options?: Text[];
+  /** For "number": the smallest and largest answer accepted (whole numbers), e.g. guests 1 to 20. */
+  min?: number;
+  max?: number;
 }
 
 /** A form visitors fill in; answers go to the owner's dashboard and Telegram. */

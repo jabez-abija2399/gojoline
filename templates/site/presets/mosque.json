@@ -747,7 +747,9 @@
               "name": "age",
               "label": { "en": "Age", "am": "ዕድሜ" },
               "type": "number",
-              "required": true
+              "required": true,
+              "min": 1,
+              "max": 120
             },
             {
               "name": "parent",

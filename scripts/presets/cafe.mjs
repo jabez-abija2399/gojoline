@@ -92,7 +92,7 @@ const bookingForm = {
     { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
     { name: "date", label: t("Date", "ቀን"), type: "date", required: true },
     { name: "time", label: t("Time", "ሰዓት"), type: "time" },
-    { name: "guests", label: t("Number of people", "የሰው ብዛት"), type: "number", required: true },
+    { name: "guests", label: t("Number of people", "የሰው ብዛት"), type: "number", required: true, min: 1, max: 20 },
     { name: "occasion", label: t("What for?", "ለምን ጉዳይ?"), type: "select", options: [t("Full coffee ceremony", "ሙሉ የቡና ሥነ ሥርዓት"), t("Group table", "የቡድን ጠረጴዛ"), t("Birthday or family gathering", "ልደት ወይም የቤተሰብ ዝግጅት")] },
   ],
   submitLabel: t("Send request", "ጥያቄውን ላክ"),

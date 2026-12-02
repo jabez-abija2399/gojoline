@@ -373,7 +373,7 @@ save("mosque", {
           intro: t("Enrol yourself or your child. We will call to arrange a meeting with the teacher.", "ራስዎን ወይም ልጅዎን ያስመዝግቡ። ከአስተማሪው ጋር የሚገናኙበትን ቀን ደውለን እናሳውቃለን።"),
           fields: [
             { name: "student", label: t("Student's name", "የተማሪው ስም"), type: "text", required: true },
-            { name: "age", label: t("Age", "ዕድሜ"), type: "number", required: true },
+            { name: "age", label: t("Age", "ዕድሜ"), type: "number", required: true, min: 1, max: 120 },
             { name: "parent", label: t("Parent's name (for children)", "የወላጅ ስም (ለልጆች)"), type: "text" },
             { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
             { name: "class", label: t("Class", "ክፍል"), type: "select", required: true, options: [t("Children's weekend madrasa", "የልጆች መድረሳ"), t("Hifz circle", "የሂፍዝ ሐለቃ"), t("Adults' reading and tajwid", "የአዋቂዎች ንባብና ተጅዊድ"), t("Sisters' circle", "የእህቶች ሐለቃ")] },
