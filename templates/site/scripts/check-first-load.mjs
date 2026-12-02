@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 
 /**
  * Budgets in bytes, gzip. Preact (scripts/renderer.ts, decision 2026-12-02): 50 KB; the heaviest
- * page CI builds loads 41.5 KB. A build with GOJO_SITE_RENDERER=react (the rollback) keeps React's
+ * page CI builds loads 41.8 KB. A build with GOJO_SITE_RENDERER=react (the rollback) keeps React's
  * 100 KB.
  */
 export const BUDGETS = { preact: { budget: 51_200, warn: 47_104 }, react: { budget: 102_400, warn: 100_352 } };
