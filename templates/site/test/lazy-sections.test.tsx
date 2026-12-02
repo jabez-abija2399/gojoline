@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { lazySectionsModule, SECTION_FILES } from "../scripts/only-used-styles";
 import { lazySections } from "../src/sections/lazy";
-import { FILE_OF_TYPE, sectionModules, sectionTypesOf } from "../src/sections/files";
+import { fileOfType, sectionModules, sectionTypesOf } from "../src/sections/files";
 import type { CustomSection, Site } from "../src/lib/types";
 
 /*
@@ -58,7 +58,10 @@ describe("the browser build's section table", () => {
     expect(code).toContain('"map": MapEmbed');
     // Only on /menu, /story or /visit.
     expect(code).toContain('"menu": () => import("./Menu.tsx").then((m) => m.Menu),');
-    expect(code).toContain('"faq": () => import("./Faq.tsx").then((m) => m.Faq),');
+    expect(code).toContain('"gallery": () => import("./Gallery.tsx").then((m) => m.Gallery),');
+    // Small sections stay in the page script even if only another page shows them (a script of their own costs more).
+    expect(code).toContain('import { Faq } from "./Faq.tsx";');
+    expect(code).toContain('import { About } from "./About.tsx";');
     expect(code).not.toContain('import("./Hero.tsx")');
     // Not used at all.
     expect(code).not.toContain("Posts");
@@ -85,7 +88,7 @@ describe("the sections a page loads", () => {
     const sections = [{ type: "hero" }, { type: "custom", fallback: { type: "steps" } }, { type: "hero" }, { type: "faq" }];
     expect(sectionTypesOf(sections)).toEqual(["hero", "custom", "steps", "faq"]);
     expect(sectionModules(sections)).toEqual(["src/sections/Hero.tsx", "src/sections/Custom.tsx", "src/sections/Steps.tsx", "src/sections/Faq.tsx"]);
-    for (const [file, type] of Object.entries(SECTION_FILES)) expect(FILE_OF_TYPE[type]).toBe(file);
+    for (const [file, type] of Object.entries(SECTION_FILES)) expect(fileOfType(type)).toBe(file);
   });
 
   /*

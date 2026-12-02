@@ -54,15 +54,18 @@ export const usesSection = (siteJson: string, type: string) => new RegExp(`"type
  * other pages show are each their own small script, loaded before such a page hydrates
  * (src/main.tsx) and preloaded by the pages that show them (scripts/prerender.mjs), so the home
  * page doesn't carry their code. The home page's sections stay in the page script: splitting those
- * too measured heavier (each small script compresses on its own; café home page 94.4 → 97.9 KB).
+ * too measured heavier (each small script compresses on its own; café home page 94.4 → 97.9 KB), and
+ * so do small sections (under SMALL_SECTION_BYTES of source), which stay in too.
  * The server render, the tests and the dev server use the real file (all sections in). A type whose
  * code isn't loaded draws nothing; main.tsx never hydrates then.
  */
 export function lazySectionsModule(siteJson: string): string {
   const home = homeSectionTypes(siteJson);
   const used = Object.entries(SECTION_FILES).filter(([, type]) => usesSection(siteJson, type));
-  const eager = used.filter(([, type]) => !home || home.has(type));
-  const lazy = used.filter(([, type]) => home && !home.has(type));
+  // A small section costs more as a script of its own (its own request, its own compression) than it saves.
+  const small = (file: string) => sourceSize(file) < SMALL_SECTION_BYTES;
+  const eager = used.filter(([file, type]) => !home || home.has(type) || small(file));
+  const lazy = used.filter(([file, type]) => home && !home.has(type) && !small(file));
   return `import { lazySections } from "./lazy.ts";
 ${eager.map(([file]) => `import { ${file} } from "./${file}.tsx";`).join("\n")}
 const table = lazySections({
@@ -71,6 +74,17 @@ ${lazy.map(([file, type]) => `  ${JSON.stringify(type)}: () => import("./${file}
 export const sectionComponents = table.sectionComponents;
 export const loadSections = table.loadSections;
 `;
+}
+
+/** Sections whose source is smaller than this stay in the page script (About, Faq, Quote, Steps, MapEmbed...). */
+export const SMALL_SECTION_BYTES = 4000;
+
+function sourceSize(file: string): number {
+  try {
+    return readFileSync(join(srcDir, "sections", `${file}.tsx`), "utf8").length;
+  } catch {
+    return 0;
+  }
 }
 
 /** The section types the home page draws (null if site.json can't be read: then every section stays in). */
