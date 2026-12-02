@@ -1,0 +1,20 @@
+/** The page a site's email-list links open (confirm, unsubscribe), 2026-12-02. */
+export const subscriptionEn = {
+  metaTitle: "Your subscription",
+  confirmTitle: "Confirm your subscription",
+  confirmBody: "Press the button to get news from {site} by email. You can stop at any time with the link in their emails or in the one we sent you.",
+  confirmButton: "Yes, subscribe me",
+  leaveTitle: "Unsubscribe",
+  leaveBody: "Press the button to take your email off the list of {site}.",
+  leaveButton: "Unsubscribe me",
+  confirmedTitle: "You're subscribed",
+  confirmed: "Thanks! You'll get news from {site}.",
+  leftTitle: "You're unsubscribed",
+  left: "Your email is off the list of {site}. You won't get more news from it through Gojoline.",
+  deadTitle: "This link doesn't work any more",
+  dead: "It was already used, or it is more than 7 days old. To subscribe, fill in the form on the site again.",
+  tooManyTitle: "Please wait a little",
+  tooMany: "Too many tries from your network. Please try again in a minute.",
+  aSite: "this site",
+  footnote: "Gojoline hosts this site's list. We only use your email for this list.",
+};

@@ -1,0 +1,32 @@
+import { z } from "zod";
+import { ipAllowed } from "@/lib/cloud/ip-limit";
+import { confirmSignup, leaveList } from "@/lib/cloud/newsletter";
+import { reportError } from "@/lib/observability/report";
+import { clientIp } from "@/lib/server/request";
+import { newsletterDeps, services } from "@/lib/server/services";
+
+const form = z.object({ a: z.enum(["confirm", "leave"]), t: z.string().max(100), lang: z.enum(["en", "am"]) }).strict();
+
+/**
+ * The button on /[lang]/subscription (a plain form, no script): confirms a sign-up to a site's email
+ * list or takes the address off it (lib/cloud/newsletter.ts), then goes back to the page with the
+ * result and the site's address only (never the secret). A press, not the link itself, so mail
+ * scanners that open links don't confirm anything.
+ */
+export async function POST(request: Request) {
+  const data = await request.formData().catch(() => null);
+  const parsed = form.safeParse(data ? Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string")) : null);
+  const lang = parsed.success ? parsed.data.lang : "en";
+  const back = (done: string, site = "") => new Response(null, { status: 303, headers: { location: `/${lang}/subscription?done=${done}${site ? `&s=${encodeURIComponent(site)}` : ""}`, "cache-control": "no-store" } });
+  if (!parsed.success) return back("dead");
+  if (!(await ipAllowed(services().rateLimiter, "newsletter-link", await clientIp(), 20).catch(() => false))) return back("busy");
+  const deps = newsletterDeps();
+  if (!deps) return back("dead");
+  try {
+    const result = parsed.data.a === "confirm" ? await confirmSignup(deps, parsed.data.t) : await leaveList(deps, parsed.data.t);
+    return result.ok ? back(parsed.data.a === "confirm" ? "confirmed" : "left", result.site) : back("dead");
+  } catch (e) {
+    reportError("newsletter link failed", e);
+    return back("dead");
+  }
+}

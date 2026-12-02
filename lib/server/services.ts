@@ -40,6 +40,8 @@ import { e2eCustomPilot } from "@/lib/custom-section/e2e";
 import { MemoryCustomReviewStore } from "@/lib/custom-section/review";
 import { noticeReviewWaiting } from "@/lib/custom-section/review-notify";
 import { adminCheck } from "@/lib/admin/admin-lookup";
+import type { NewsletterDeps } from "@/lib/cloud/newsletter";
+import { DbNewsletterStore, MemoryNewsletterStore, type NewsletterStore } from "@/lib/cloud/newsletter-store";
 import type { AdminTelegramDeps } from "@/lib/admin/telegram-alerts";
 import { MemoryLock, RedisLock, type Lock } from "@/lib/lock";
 import { MemoryWaitlistStore, type WaitlistStore } from "@/lib/waitlist/store";
@@ -260,6 +262,8 @@ interface Services {
   availability: AvailabilityStore;
   /** Orders from live sites' baskets (lib/orders). */
   orders: OrderStore;
+  /** Sign-ups to sites' email lists waiting for or past their confirmation (lib/cloud/newsletter.ts). */
+  newsletter: NewsletterStore;
   /** Bookings with open times (lib/bookings), and the public API's short read cache. */
   bookings: BookingStore;
   bookingReads: BookingReadCache;
@@ -314,6 +318,7 @@ export function services(): Services {
       moderation: null,
       siteSettings: db ? new DbSiteSettingsStore(db) : new MemorySiteSettingsStore(),
       availability: db ? new DbAvailabilityStore(db) : new MemoryAvailabilityStore(),
+      newsletter: db ? new DbNewsletterStore(db) : new MemoryNewsletterStore(),
       // The memory store finds a project's owner through its published site (orders need one).
       orders: db ? new DbOrderStore(db) : new MemoryOrderStore(async (id) => (await globalForServices.gojoServices?.publish?.cloud?.publicSite(id))?.ownerId ?? null),
       bookings: null as unknown as BookingStore,
@@ -517,6 +522,22 @@ function pickPosts(env: Env, svc: Services, store: PostStore, usage: UsageLogger
       const data = /^posts\/[\w/-]+\.mp4$/.test(m.key) ? await files.get(m.key) : null;
       return data ? { kind: "video", data, name: "gojoline.mp4" } : null;
     },
+  };
+}
+
+/** Double opt-in for sites' email lists: the confirmation email, its links and the owner's alert once confirmed. */
+export function newsletterDeps(): NewsletterDeps | null {
+  const svc = services();
+  if (!svc.cloud) return null;
+  const notifier = svc.notifier;
+  return {
+    store: svc.newsletter,
+    cloud: svc.cloud,
+    limiter: svc.rateLimiter,
+    email: emailSender(),
+    appUrl: (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+    // The same rule as other answers: Telegram alerts only on a plan that includes them.
+    notify: notifier ? async (submission, form) => void ((await svc.entitlements(submission.ownerId)).telegramNotify && (await notifier.notify(submission, form))) : undefined,
   };
 }
 

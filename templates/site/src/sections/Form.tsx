@@ -6,7 +6,8 @@ import { publishMeta } from "../lib/meta";
 import { rangeProblem, withRange } from "../lib/form-range";
 import type { FormField, FormSection } from "../lib/types";
 
-type Status = "idle" | "sending" | "sent" | "error";
+/** "confirm": a sign-up list (only an email) waits for the address to confirm from its email. */
+type Status = "idle" | "sending" | "sent" | "confirm" | "error";
 
 const checks: Partial<Record<FormField["type"], { re: RegExp; message: UiKey }>> = {
   email: { re: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, message: "fieldEmail" },
@@ -26,7 +27,7 @@ export function Form({ section }: { section: FormSection }) {
   const idPrefix = `f-${section.id}`;
 
   useEffect(() => {
-    if (status === "sent") doneRef.current?.focus();
+    if (status === "sent" || status === "confirm") doneRef.current?.focus();
   }, [status]);
 
   function validate(data: FormData): Record<string, UiKey> {
@@ -72,7 +73,8 @@ export function Form({ section }: { section: FormSection }) {
         // _hp is a trap field people never see; _ms is how long the form was open (bots are instant).
         body: JSON.stringify({ answers, lang, _hp: String(data.get("_hp") ?? ""), _ms: Date.now() - startedAt }),
       });
-      setStatus(res.ok ? "sent" : "error");
+      const answer = res.ok ? ((await res.json().catch(() => ({}))) as { confirm?: boolean }) : null;
+      setStatus(!answer ? "error" : answer.confirm ? "confirm" : "sent");
     } catch {
       setStatus("error");
     }
@@ -87,9 +89,9 @@ export function Form({ section }: { section: FormSection }) {
           {section.intro && <p className="max-w-[60ch] text-muted">{text(section.intro)}</p>}
           {!live && <p className="text-muted">{uiText("formPreview", lang)}</p>}
         </div>
-        {status === "sent" ? (
+        {status === "sent" || status === "confirm" ? (
           <p ref={doneRef} role="status" tabIndex={-1} className="rounded-site border border-line bg-primary-soft p-6 text-lg font-semibold">
-            {text(section.successMessage)}
+            {status === "confirm" ? uiText("formConfirmEmail", lang) : text(section.successMessage)}
           </p>
         ) : (
           <form ref={formRef} onSubmit={submit} noValidate className="relative flex flex-col gap-4 rounded-site border border-line bg-surface p-6">

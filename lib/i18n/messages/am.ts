@@ -1,3 +1,4 @@
+import { subscriptionAm } from "./subscription-am";
 import { dashboardAm } from "./dashboard-am";
 import type { Messages } from "./en";
 import { errorMessages } from "./errors";
@@ -1685,6 +1686,7 @@ export const am: Messages = {
     report: "ድረ-ገጽ ሪፖርት ያድርጉ",
   },
   feedback: feedbackAm,
+  subscription: subscriptionAm,
   growth: growthAm,
   guide: guideAm,
   errors: errorMessages.am,

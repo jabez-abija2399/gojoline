@@ -3,7 +3,7 @@ import { allowedOrigin, cors } from "@/lib/cloud/cors";
 import { itemNames as liveItemNames } from "@/lib/availability/service";
 import { handleSubmission } from "@/lib/cloud/submit";
 import { clientIp } from "@/lib/server/request";
-import { services } from "@/lib/server/services";
+import { newsletterDeps, services } from "@/lib/server/services";
 
 /** Public Data API: published sites post their form answers here (CORS, per-site key). */
 type Ctx = RouteContext<"/api/public/sites/[siteId]/forms/[formKey]">;
@@ -41,7 +41,7 @@ export async function POST(request: Request, ctx: Ctx) {
     body = null;
   }
   const result = await handleSubmission(
-    { cloud, limiter: services().rateLimiter, notifier: services().notifier ?? undefined, entitlements: services().entitlements, soldOut: soldOutNow, itemNames },
+    { cloud, limiter: services().rateLimiter, notifier: services().notifier ?? undefined, entitlements: services().entitlements, soldOut: soldOutNow, itemNames, newsletter: newsletterDeps() ?? undefined },
     {
       projectId: params.data.siteId,
       formKey: params.data.formKey,

@@ -1,3 +1,4 @@
+import { subscriptionEn } from "./subscription-en";
 import { dashboardEn } from "./dashboard-en";
 import { errorMessages } from "./errors";
 import { feedbackEn } from "./feedback-en";
@@ -1688,6 +1689,7 @@ export const en = {
     report: "Report a site",
   },
   feedback: feedbackEn,
+  subscription: subscriptionEn,
   growth: growthEn,
   guide: guideEn,
   errors: errorMessages.en,
