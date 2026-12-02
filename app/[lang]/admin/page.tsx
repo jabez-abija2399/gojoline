@@ -8,6 +8,7 @@ import { ModerateForm } from "@/components/admin/moderate-form";
 import { ReviewForm } from "@/components/admin/review-form";
 import { SpecialSections } from "@/components/admin/special-sections";
 import { SettingsForm } from "@/components/admin/settings-form";
+import { AdminTelegram } from "@/components/admin/admin-telegram";
 import { currentUser } from "@/lib/auth/session";
 import { isAdmin } from "@/lib/billing/service";
 import { isLocale } from "@/lib/i18n/config";
@@ -922,6 +923,9 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
         <div className="mt-4 flex flex-col gap-2 border-t border-line pt-6">
           <p className="text-ink-muted">{t.admin.settingsIncludesHint}</p>
           <PlanComparison t={{ ...t.plans.compare, title: t.admin.settingsIncludes }} planNames={t.billing.plans} id="admin-compare" features={planFeaturesWith(credits)} />
+        </div>
+        <div className="mt-4 border-t border-line pt-6">
+          <AdminTelegram t={t.admin} locale={lang as "en" | "am"} bot={svc.telegram?.username ?? "gojoline_bot"} />
         </div>
       </section>
     );

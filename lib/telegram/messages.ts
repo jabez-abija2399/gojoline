@@ -3,6 +3,7 @@ export const botText = {
   en: {
     welcome: "Hello! I'm the Gojoline bot. To connect, open your Gojoline dashboard and press “Connect Telegram”.",
     linked: "Connected! You'll get your site's form answers here. You can also send me changes, like “make the macchiato 60 birr”, or a photo.",
+    adminLinked: "Connected for admin alerts: new feedback, payments to check and special sections to check will arrive here. Turn them off in Admin → Settings, or send /stop.",
     badCode: "That link has expired. Please press “Connect Telegram” in your dashboard again.",
     stopped: "Disconnected. You won't get messages here any more.",
     otherAccount: "This chat is already connected to a Gojoline account. Send /stop first if you want to connect a different one.",
@@ -43,6 +44,7 @@ export const botText = {
   am: {
     welcome: "ሰላም! እኔ የጎጆላይን ቦት ነኝ። ለማገናኘት የጎጆላይን ዳሽቦርድዎን ከፍተው «ቴሌግራም ያገናኙ»ን ይጫኑ።",
     linked: "ተገናኝቷል! የድረ-ገጽዎ ቅጽ መልሶች እዚህ ይደርሱዎታል። እንዲሁም ለውጦችን ሊልኩልኝ ይችላሉ፤ ለምሳሌ «ማኪያቶ 60 ብር አድርገው» ወይም ፎቶ።",
+    adminLinked: "ለአስተዳዳሪ ማሳወቂያዎች ተገናኝቷል፦ አዲስ አስተያየት፣ የሚረጋገጡ ክፍያዎችና የሚረጋገጡ ልዩ ክፍሎች እዚህ ይደርሳሉ። በ«አስተዳዳሪ → ቅንብሮች» ያጥፏቸው ወይም /stop ይላኩ።",
     badCode: "ይህ ሊንክ ጊዜው አልፏል። እባክዎ በዳሽቦርድዎ «ቴሌግራም ያገናኙ»ን እንደገና ይጫኑ።",
     otherAccount: "ይህ ውይይት አስቀድሞ ከአንድ የጎጆላይን መለያ ጋር ተገናኝቷል። ሌላ ማገናኘት ከፈለጉ መጀመሪያ /stop ይላኩ።",
     planEdits: "ድረ-ገጽዎን ከቴሌግራም መቀየር የቢዝነስ ዕቅድ አካል ነው። በጎጆላይን «ዕቅድ እና ክፍያ» ውስጥ ማሻሻል ይችላሉ።",

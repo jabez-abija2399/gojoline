@@ -39,6 +39,8 @@ import { DbCustomReviewStore } from "@/lib/custom-section/db-review";
 import { e2eCustomPilot } from "@/lib/custom-section/e2e";
 import { MemoryCustomReviewStore } from "@/lib/custom-section/review";
 import { noticeReviewWaiting } from "@/lib/custom-section/review-notify";
+import { adminCheck } from "@/lib/admin/admin-lookup";
+import type { AdminTelegramDeps } from "@/lib/admin/telegram-alerts";
 import { MemoryLock, RedisLock, type Lock } from "@/lib/lock";
 import { MemoryWaitlistStore, type WaitlistStore } from "@/lib/waitlist/store";
 import type { PublishDeps } from "@/lib/publish/service";
@@ -518,6 +520,14 @@ function pickPosts(env: Env, svc: Services, store: PostStore, usage: UsageLogger
   };
 }
 
+/** Admin alerts on Telegram (admins who linked theirs in Admin → Settings), each checked against the admin list when sending. */
+export function adminTelegram(): AdminTelegramDeps | null {
+  const tg = services().telegram;
+  if (!tg) return null;
+  const accounts = () => ((globalThis as unknown as { gojoAuthMemory?: { user?: { id: string; email: string; emailVerified?: boolean; phoneNumber?: string | null; phoneNumberVerified?: boolean }[] } }).gojoAuthMemory?.user ?? []);
+  return { store: tg.store, client: tg.client, isAdmin: adminCheck(getDb(process.env), accounts) };
+}
+
 /** Who to tell about payments, and how (email via Resend, Telegram when linked). */
 export function paymentNotices(): PaymentNoticeDeps {
   const svc = services();
@@ -528,6 +538,7 @@ export function paymentNotices(): PaymentNoticeDeps {
     adminEmails: list(process.env.ADMIN_EMAILS),
     store: svc.billing.store(),
     telegram: svc.telegram,
+    adminTelegram: adminTelegram(),
   };
 }
 
