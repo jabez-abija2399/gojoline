@@ -129,7 +129,12 @@ export class DbSiteStore implements SiteStore, SiteAdminStore {
 
   async byAddress(candidates: string[]): Promise<Site | null> {
     if (candidates.length === 0) return null;
-    const rows = await this.db.select().from(sites).where(or(inArray(sites.slug, candidates), inArray(sites.customDomain, candidates))).limit(5);
+    // An own domain counts only once verified: anyone can type a domain they don't own.
+    const rows = await this.db
+      .select()
+      .from(sites)
+      .where(or(inArray(sites.slug, candidates), and(inArray(sites.customDomain, candidates), isNotNull(sites.customDomainVerifiedAt))))
+      .limit(5);
     return rows.find((r) => candidates.includes(r.slug)) ?? rows[0] ?? null;
   }
 

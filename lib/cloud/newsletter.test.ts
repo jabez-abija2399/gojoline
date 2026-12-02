@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/db/client";
 import { DbProjectStore } from "@/lib/projects/db-store";
 import { MemoryEmailSender } from "@/lib/providers/notify/email";
@@ -8,7 +8,7 @@ import { makeUser, testDb } from "@/test/db";
 import { toCsv } from "./csv";
 import { DbCloudStore } from "./db-store";
 import { formDef } from "./forms";
-import { beginSignup, describeLink, isSignupForm, LIMITS, mailbox, purgePendingSignups, confirmSignup, leaveList, type NewsletterDeps } from "./newsletter";
+import { BIG_PROVIDERS, beginSignup, describeLink, isSignupForm, LIMITS, mailbox, purgePendingSignups, confirmSignup, leaveList, type NewsletterDeps } from "./newsletter";
 import { resultQuery, resultSite } from "./newsletter-result";
 import { siteOrigins } from "./submit";
 import { eq } from "drizzle-orm";
@@ -134,8 +134,8 @@ describe("email-list sign-ups (double opt-in)", () => {
     // fourth try is refused.
     for (const a of ["same.person@gmail.com", "SamePerson+news@googlemail.com", "sameperson@gmail.com"]) expect((await signUp(a)).status).toBe(201);
     expect(await signUp("s.a.m.e.person+x@gmail.com")).toMatchObject({ status: 429, body: { error: "too_many" } });
-    // The refused try counts for the site too: 4 so far.
-    for (let i = 0; i < LIMITS.perSiteDay - 4; i++) expect((await signUp(`p${i}@example.com`)).status).toBe(201);
+    // The refused try stopped at the address: the site has counted 3.
+    for (let i = 0; i < LIMITS.perSiteDay - 3; i++) expect((await signUp(`p${i}@example.com`)).status).toBe(201);
     expect((await signUp("one-more@example.com")).status).toBe(429);
   });
 
@@ -254,12 +254,16 @@ describe("sign-up abuse limits and link safety (security review 2026-12-02)", ()
     await db.update(sitesTable).set({ customDomain: "selam.example", customDomainClaimedAt: new Date() }).where(eq(sitesTable.projectId, projectId));
     const unverified = (await cloud.publicSite(projectId))!;
     expect(unverified.customDomain).toBeNull();
+    // Abuse reports don't find a site by a domain it never proved either.
+    const siteStore = new DbSiteStore(db);
+    expect(await siteStore.byAddress(["selam.example"])).toBeNull();
     expect(siteOrigins(unverified)).toEqual([ORIGIN]);
     await signUp("who@example.com", "en");
     expect(email.sent.at(-1)!.subject).toContain("selam.gojoline.site");
     expect(email.sent.at(-1)!.text).not.toContain("selam.example");
     await db.update(sitesTable).set({ customDomainVerifiedAt: new Date() }).where(eq(sitesTable.projectId, projectId));
     const verified = (await cloud.publicSite(projectId))!;
+    expect((await siteStore.byAddress(["selam.example"]))?.projectId).toBe(projectId);
     expect(siteOrigins(verified)).toEqual([ORIGIN, "https://selam.example"]);
     expect(await confirmSignup(news, tokenIn("confirm"))).toEqual({ ok: true, site: "selam.example" });
   });
@@ -296,6 +300,62 @@ describe("the confirmation email (design review 2026-12-02)", () => {
   it("shows the visitor a masked address on the link's page", async () => {
     await signUp("reader@example.com", "en");
     expect(await describeLink(news, "confirm", tokenIn("confirm"))).toEqual({ site: "selam.gojoline.site", email: "r•••@example.com" });
+  });
+});
+
+describe("pre-merge check (2026-12-02)", () => {
+  it("one sender can't use up a provider's or a site's share: refused requests count nowhere else", async () => {
+    news = { ...news, store: new MemoryNewsletterStore() };
+    const site = (await cloud.publicSite(projectId))!;
+    const other = () => ({ ...site, siteId: crypto.randomUUID() });
+    // The proof of concept: 300 Gmail sign-ups from one address, to many sites.
+    let sent = 0;
+    for (let i = 0; i < 300; i++) if ((await beginSignup(news, other(), letter, `victim${i}@gmail.com`, "en", "203.0.113.50")).ok) sent++;
+    expect(sent).toBe(LIMITS.perSenderDay);
+    // Honest Gmail sign-ups, from anywhere, still go out; so do this site's.
+    for (let i = 0; i < 20; i++) expect(await beginSignup(news, site, letter, `honest${i}@gmail.com`, "en", `198.18.1.${i}`)).toEqual({ ok: true });
+    // Big providers have no per-domain cap at all; a small domain still has one.
+    expect(BIG_PROVIDERS.has("gmail.com")).toBe(true);
+    expect(LIMITS.perDomainDay).toBeGreaterThanOrEqual(LIMITS.allDay / 2);
+  });
+
+  it("a new and an already-listed address do the same work before the answer", async () => {
+    const before: string[] = [];
+    let answered = false;
+    news.siteName = async () => (before.push(answered ? "after:name" : "before:name"), "Selam");
+    const sender = news.email!;
+    news.email = { send: async (m) => (before.push(answered ? "after:send" : "before:send"), sender.send(m)) };
+    const later: (() => Promise<void>)[] = [];
+    news.defer = (task) => void later.push(task);
+    await signUp("listed@example.com", "en");
+    answered = true;
+    await Promise.all(later.splice(0).map((t) => t()));
+    await confirmSignup({ ...news, defer: undefined }, tokenIn("confirm"));
+    answered = false;
+    before.length = 0;
+    // New address: nothing but the store before the answer; the email waits.
+    await signUp("new@example.com", "en");
+    expect(before).toEqual([]);
+    expect(later).toHaveLength(1);
+    // Listed address: the same, and nothing waits.
+    await signUp("listed@example.com", "en", "198.18.9.9");
+    expect(before).toEqual([]);
+    expect(later).toHaveLength(1);
+    answered = true;
+    await later[0]!();
+    expect(before).toEqual(["after:name", "after:send"]);
+  });
+
+  it("a failing owner alert is reported, not dropped", async () => {
+    const errors: unknown[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => void errors.push(a));
+    news.notify = async () => {
+      throw new Error("telegram down");
+    };
+    await signUp("alert@example.com", "en");
+    expect(await confirmSignup(news, tokenIn("confirm"))).toMatchObject({ ok: true });
+    expect(errors.flat().join(" ")).toContain("newsletter owner alert failed");
+    spy.mockRestore();
   });
 });
 

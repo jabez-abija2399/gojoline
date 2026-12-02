@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { reportError } from "@/lib/observability/report";
 import { simpleEmail, type EmailSender } from "@/lib/providers/notify/email";
 import type { RateLimiter } from "@/lib/rate-limit";
 import type { FormDef } from "./forms";
@@ -19,7 +20,12 @@ import type { CloudStore, PublicSite, Submission } from "./types";
 export const PENDING_DAYS = 7;
 const PENDING_MS = PENDING_DAYS * 86_400_000;
 /** Confirmation emails a day: per site, per address, per recipient domain, per sender network, and in all. */
-export const LIMITS = { perSiteDay: 50, perAddressDay: 3, perDomainDay: 300, perSenderDay: 10, allDay: 1_500 } as const;
+export const LIMITS = { perSiteDay: 50, perAddressDay: 3, perDomainDay: 750, perSenderDay: 10, allDay: 1_500 } as const;
+/**
+ * Free mail providers most visitors use: no per-domain cap for them (the daily total still applies),
+ * so nobody can use up a provider's share and block its honest sign-ups for a day.
+ */
+export const BIG_PROVIDERS = new Set(["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "aol.com", "ymail.com", "mail.com", "gmx.com", "yandex.com", "zoho.com"]);
 const DAY = 86_400_000;
 const CONFIRM = "newsletter-confirm";
 const LEAVE = "newsletter-leave";
@@ -86,13 +92,15 @@ export async function beginSignup(deps: NewsletterDeps, site: PublicSite, form: 
   if (!deps.email) return { ok: false, error: "unavailable" };
   const email = emailRaw.trim().toLowerCase();
   const box = mailbox(email);
-  const hits = await Promise.all([
-    deps.limiter.hit(`newsletter:site:${site.siteId}`, LIMITS.perSiteDay, DAY),
-    deps.limiter.hit(`newsletter:address:${hashed("a", box.address)}`, LIMITS.perAddressDay, DAY),
-    deps.limiter.hit(`newsletter:domain:${hashed("d", box.domain)}`, LIMITS.perDomainDay, DAY),
-    deps.limiter.hit(`newsletter:ip:${hashed("ip", senderBucket(ip))}`, LIMITS.perSenderDay, DAY),
-  ]);
-  if (hits.some((h) => !h.allowed)) return { ok: false, error: "too_many" };
+  // One at a time, narrowest first, stopping at the first refusal: a refused request never counts
+  // against a bucket other people share (the site's, the provider's, the day's).
+  const buckets: [string, number][] = [
+    [`newsletter:ip:${hashed("ip", senderBucket(ip))}`, LIMITS.perSenderDay],
+    [`newsletter:address:${hashed("a", box.address)}`, LIMITS.perAddressDay],
+    [`newsletter:site:${site.siteId}`, LIMITS.perSiteDay],
+    ...(BIG_PROVIDERS.has(box.domain) ? [] : ([[`newsletter:domain:${hashed("d", box.domain)}`, LIMITS.perDomainDay]] as [string, number][])),
+  ];
+  for (const [key, limit] of buckets) if (!(await deps.limiter.hit(key, limit, DAY)).allowed) return { ok: false, error: "too_many" };
   const all = await deps.limiter.hit("newsletter:all", LIMITS.allDay, DAY);
   if (!all.allowed) {
     // Once a day, someone hears about it.
@@ -104,14 +112,17 @@ export async function beginSignup(deps: NewsletterDeps, site: PublicSite, form: 
   const state = await deps.store.begin({ siteId: site.siteId, projectId: site.projectId, ownerId: site.ownerId, formKey: form.id, email, lang, confirmHash: confirm.hash, unsubscribeHash: leave.hash });
   // Already on the list, or just asked: the visitor sees the same answer, and nothing more is sent.
   if (state === "unchanged") return { ok: true };
-  const l = lang ?? "en";
-  const link = (a: "confirm" | "leave", token: string) => `${deps.appUrl}/${l}/subscription?a=${a}&t=${token}`;
-  const host = siteAddress(site);
-  const name = ((await deps.siteName?.(site, l).catch(() => null)) ?? "").trim().slice(0, 80) || host;
-  const leaveUrl = link("leave", leave.token);
-  const body = confirmationEmail({ name, host, confirmUrl: link("confirm", confirm.token), leaveUrl, first: l });
-  const subject = l === "am" ? `ምዝገባዎን ያረጋግጡ (${name}) · Confirm your subscription` : `Confirm your subscription to ${name} · ምዝገባዎን ያረጋግጡ`;
-  const send = () => deps.email!.send({ to: email, subject, ...body });
+  // Everything else (the site's name, the email) happens after the answer, so a new and a listed
+  // address do the same work before the visitor hears back.
+  const send = async () => {
+    const l = lang ?? "en";
+    const link = (a: "confirm" | "leave", token: string) => `${deps.appUrl}/${l}/subscription?a=${a}&t=${token}`;
+    const host = siteAddress(site);
+    const name = ((await deps.siteName?.(site, l).catch(() => null)) ?? "").trim().slice(0, 80) || host;
+    const body = confirmationEmail({ name, host, confirmUrl: link("confirm", confirm.token), leaveUrl: link("leave", leave.token), first: l });
+    const subject = l === "am" ? `ምዝገባዎን ያረጋግጡ (${name}) · Confirm your subscription` : `Confirm your subscription to ${name} · ምዝገባዎን ያረጋግጡ`;
+    await deps.email!.send({ to: email, subject, ...body });
+  };
   if (deps.defer) deps.defer(send);
   else await send();
   return { ok: true };
@@ -160,9 +171,10 @@ export async function confirmSignup(deps: NewsletterDeps, token: unknown): Promi
   const submission = await deps.cloud.addSubmission({ siteId: signup.siteId, projectId: signup.projectId, ownerId: signup.ownerId, formKey: signup.formKey, kind: form?.kind ?? "registration", data: { [field]: signup.email }, lang: signup.lang });
   await deps.store.attach(signup.id, submission.id);
   if (form && deps.notify) {
-    const tell = () => deps.notify!(submission, form).catch(() => undefined);
+    // A failed alert is reported (by the deferred runner, or here), never silently dropped.
+    const tell = () => deps.notify!(submission, form);
     if (deps.defer) deps.defer(tell);
-    else await tell();
+    else await tell().catch((e: unknown) => reportError("newsletter owner alert failed", e));
   }
   return { ok: true, site: siteAddress(live.site) };
 }
