@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
+import { tag, tagRe } from "./markup";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../src/App";
 import { setSoldOut, soldOutNow } from "../src/lib/availability";
@@ -75,13 +76,13 @@ describe("sold out on the page", () => {
     setSoldOut(["macchiato", 42, "x".repeat(200)]);
     expect([...soldOutNow()]).toEqual(["macchiato"]);
     const after = html(cafe, "/menu");
-    expect(after.match(/data-sold-out=""/g)).toHaveLength(1);
+    expect(after.match(new RegExp(tag("[a-z]+", { "data-sold-out": true }), "g"))).toHaveLength(1);
     // Real text inside the marked price: screen readers hear "Sold out" and the price.
-    expect(after).toMatch(/data-sold-out="">80 Birr.*?<span class="sold-out-label">Sold out<span class="sr-only">, 80 Birr<\/span><\/span>/);
+    expect(after).toMatch(new RegExp(`${tag("[a-z]+", { "data-sold-out": true })}80 Birr.*?<span class="sold-out-label">Sold out<span class="sr-only">, 80 Birr</span></span>`));
     // The dimmed Add stays in place, off, and is left out for screen readers (the label says it).
-    expect(after).toMatch(/<button type="button" class="order-add" disabled="" aria-hidden="true" tabindex="-1"/);
+    expect(after).toMatch(tagRe("button", { type: "button", class: "order-add", disabled: true, "aria-hidden": "true", tabindex: "-1" }));
     // The home page's favourites card for the same item says so too.
-    expect(html(cafe, "/").match(/data-sold-out=/g)).toHaveLength(1);
+    expect(html(cafe, "/").match(new RegExp(tag("[a-z]+", { "data-sold-out": true }), "g"))).toHaveLength(1);
     expect(html(cafe, "/menu", "am")).toContain('<span class="sold-out-label">አልቋል<span class="sr-only">, 80 ብር</span></span>');
   });
 

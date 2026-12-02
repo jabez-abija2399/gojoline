@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { BOOKING_PATH } from "../lib/booking";
 import { startBookingFetch } from "../lib/booking-early";
+import { paintedHeading } from "../lib/painted";
 import { useSite } from "../lib/context";
 
 /*
@@ -23,7 +24,8 @@ export function MyBookingPage() {
   const { page, text } = useSite();
   const [Track, setTrack] = useState<ComponentType<{ onHeading: (text: string | null) => void }> | null>(null);
   // One heading for the page's whole life (screen readers keep their place), as on the order page.
-  const [heading, setHeading] = useState<string | null>(null);
+  // What the early script already wrote stays (lib/painted.ts).
+  const [heading, setHeading] = useState<string | null>(() => paintedHeading("booking-track"));
   useEffect(() => {
     startBookingFetch(location.hash);
     void loadMyBooking().then((c) => setTrack(() => c), () => undefined);

@@ -30,7 +30,7 @@ describe("number fields with a minimum and maximum", () => {
     expect(input).toMatch(/min="1"/);
     expect(input).toMatch(/max="20"/);
     expect(input).toMatch(/step="1"/);
-    expect(input).toMatch(/inputMode="numeric"/);
+    expect(input).toMatch(/inputmode="numeric"/i);
     // The limits are said under the label, and the input points at that hint.
     const hintId = /aria-describedby="([^"]+)"/.exec(input)![1]!;
     expect(html).toContain(`<p id="${hintId}" class="text-sm text-muted">From 1 to 20</p>`);

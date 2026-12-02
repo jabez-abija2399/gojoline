@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { tag } from "./markup";
 import { App } from "../src/App";
 import { UtilityApp } from "../src/UtilityApp";
 import { bookingNext } from "../src/components/MyBooking";
@@ -142,7 +143,7 @@ describe("booking page", () => {
 
   it("prerenders a shell that keeps its room, in English and Amharic", () => {
     const site = salon();
-    expect(page(site, BOOKING_PATH)).toContain('<section class="booking-track"><h1 class="font-heading text-3xl font-bold tabular-nums">Your booking</h1><div aria-hidden="true" class="booking-track-skeleton" data-early=""></div></section>');
+    expect(page(site, BOOKING_PATH)).toMatch(new RegExp(`<section class="booking-track"><h1 class="font-heading text-3xl font-bold tabular-nums">Your booking</h1>${tag("div", { "aria-hidden": "true", class: "booking-track-skeleton", "data-early": true })}</div></section>`));
     expect(page(site, BOOKING_PATH, "am")).toContain(">ቀጠሮዎ</h1>");
   });
 

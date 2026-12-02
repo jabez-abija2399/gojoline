@@ -5,6 +5,7 @@ import { useSite } from "../lib/context";
 import { formatTotals, itemCount, lineKey, orderingOn, orderReducer, parseSavedOrder, TRACK_PATH, type OrderAction, type OrderLine } from "../lib/order";
 import { orderText } from "../lib/order-text";
 import { startOrderFetch } from "../lib/order-early";
+import { paintedHeading } from "../lib/painted";
 import type { Lang, Price, Text } from "../lib/types";
 import { hasStickyActions } from "../sections/StickyActions";
 import { UiIcon } from "./UiIcon";
@@ -31,15 +32,16 @@ if (typeof location !== "undefined" && location.pathname.replace(/\/+$/, "").end
  * The order tracking page ("/track-order"): a prerendered shell (heading, a box that keeps its
  * room) and, once the page is in the browser, the status from the Data API in its own small chunk.
  * The page's early script writes the status into the shell as soon as it has it, before this
- * script runs (lib/status-paint.ts): the shell keeps what it wrote (React leaves the heading's
- * text and the box's content alone) until the chunk has arrived and draws the same in its place.
+ * script runs (lib/status-paint.ts): the shell keeps what it wrote (the heading starts from it,
+ * lib/painted.ts; the box's content is left alone) until the chunk has arrived and draws the same in its place.
  */
 export function OrderTrackPage() {
   const { page, text } = useSite();
   const [Track, setTrack] = useState<ComponentType<{ onHeading: (text: string | null) => void }> | null>(null);
   // One heading for the page's whole life (screen readers keep their place): the page's title, then
   // what the early script or the live part says (the order's number).
-  const [heading, setHeading] = useState<string | null>(null);
+  // What the early script already wrote stays (lib/painted.ts).
+  const [heading, setHeading] = useState<string | null>(() => paintedHeading("order-track"));
   useEffect(() => {
     // Already started when this file loaded (below); a no-op then.
     startOrderFetch(location.hash);

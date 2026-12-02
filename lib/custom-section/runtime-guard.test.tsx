@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { act, useEffect, useState } from "react";
+import { act } from "preact/test-utils";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "@/templates/site/src/App";
@@ -12,7 +13,6 @@ import type { CustomSection, Site } from "@/templates/site/src/lib/types";
 const beacons: string[] = [];
 vi.mock("@/templates/site/src/lib/live", async (orig) => ({ ...(await orig<object>()), reportCustomFallback: (id: string) => void beacons.push(id) }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // What the template's other sections ask of a browser that jsdom doesn't have.
 window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
 globalThis.IntersectionObserver ??= class {

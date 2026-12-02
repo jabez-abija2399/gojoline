@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { tag, tagRe } from "./markup";
 import { App } from "../src/App";
 import { siteSchema, themeWarnings } from "../src/lib/schema";
 import { themeVariables } from "../src/lib/theme";
@@ -34,14 +35,14 @@ describe("art directions (luxe, swiss, bento)", () => {
   it("a price table shows each unit beside its price, in a real table", () => {
     const out = html(preset("construction"));
     expect(out).toContain("<table");
-    expect(out).toMatch(/<th colSpan="3" scope="rowgroup" class="price-group">Cement<\/th>/);
+    expect(out).toMatch(new RegExp(`${tag("th", { colSpan: "3", scope: "rowgroup", class: "price-group" })}Cement</th>`));
     expect(out).toContain('<thead class="sr-only">');
     expect(text(out)).toMatch(/OPC 42\.5.*quintal.*1,850/);
   });
 
   it("the poster hero sets the business name large but hidden from screen readers, with one h1", () => {
     const out = html(preset("fashion"));
-    expect(out).toMatch(/<p aria-hidden="true" class="poster-name[^"]*" style="--chars:5">Tsion Kemis<\/p>/);
+    expect(out).toMatch(new RegExp(`${tag("p", { "aria-hidden": "true", class: "poster-name container-site", style: "--chars:5" })}Tsion Kemis</p>`));
     expect(out.match(/<h1/g)).toHaveLength(1);
   });
 
@@ -71,8 +72,7 @@ describe("art directions (organic, cinematic, brutal, calm, kinetic)", () => {
   it("a week timetable groups classes by day, in order, with notes", () => {
     const gym = preset("gym");
     const out = html(gym, "en", gym.pages.findIndex((p) => p.path === "/classes"));
-    expect(out).toContain('style="--days:4"');
-    expect(out).toMatch(/<ul class="week-grid" tabindex="0" aria-label="This week on the floor"/);
+    expect(out).toMatch(tagRe("ul", { class: "week-grid", tabindex: "0", "aria-label": "This week on the floor", style: "--days:4" }));
     expect([...out.matchAll(/<h[23] class="item-title week-day-name">([^<]+)</g)].map((m) => m[1])).toEqual(["Monday", "Tuesday", "Thursday", "Saturday"]);
     expect(out.match(/Women only/g)).toHaveLength(2);
   });
@@ -80,7 +80,7 @@ describe("art directions (organic, cinematic, brutal, calm, kinetic)", () => {
   it("prints lay photos askew, and cinematic galleries sit in the dark", () => {
     const bakery = html(preset("bakery"));
     expect(bakery).toContain('<ul class="prints">');
-    expect(bakery).toMatch(/class="print reveal" style="--i:0;--tilt:-3deg"/);
+    expect(bakery).toMatch(tagRe("li", { class: "print reveal", style: "--i:0;--tilt:-3deg" }));
     const studio = html(preset("studio"));
     expect(studio).toMatch(/<section[^>]*class="[^"]*on-dark[^"]*"[^>]*>(?:(?!<\/section>).)*class="prints"/s);
   });

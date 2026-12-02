@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { tag } from "./markup";
 import { App } from "../src/App";
 import { Status } from "../src/components/OrderTrack";
 import { allPages, findBuiltPage } from "../src/lib/details";
@@ -37,7 +38,7 @@ describe("order tracking page", () => {
 
   it("prerenders a shell with its heading and a box that keeps its room, in English and Amharic", () => {
     const en = page(cafe, TRACK_PATH);
-    expect(en).toContain('<section class="order-track"><h1 class="font-heading text-3xl font-bold tabular-nums">Your order</h1><div aria-hidden="true" class="order-track-skeleton" data-early=""></div></section>');
+    expect(en).toMatch(new RegExp(`<section class="order-track"><h1 class="font-heading text-3xl font-bold tabular-nums">Your order</h1>${tag("div", { "aria-hidden": "true", class: "order-track-skeleton", "data-early": true })}</div></section>`));
     const am = page(cafe, TRACK_PATH, "am");
     expect(am).toContain(">ትዕዛዝዎ</h1>");
     // Not a menu page: no Add buttons, no sections.
