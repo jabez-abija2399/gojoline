@@ -26,7 +26,8 @@ test("an admin links their Telegram for admin alerts and hears about new feedbac
   expect(res.status()).toBe(200);
   await expect(card.getByText("On: alerts go to your Telegram (@boss).")).toBeVisible({ timeout: 10_000 });
   const sent = async () => ((await (await page.request.get(`/api/test/telegram?chatId=${chatId}`)).json()) as { sent: string[] }).sent;
-  expect((await sent()).at(-1)).toContain("Connected for admin alerts");
+  // Other tests may send feedback at the same time, so look for ours among the messages.
+  expect((await sent()).some((h) => h.includes("Connected for admin alerts"))).toBe(true);
 
   // An owner sends feedback: the admin's chat gets a short alert, without the owner's words.
   const ownerCtx = await browser.newContext();
