@@ -1,5 +1,5 @@
 {
-  "id": "ff5425a2-ebbb-4ed6-ba90-038b256b42dc",
+  "id": "50f5b328-270a-4716-8c17-93cc3b39c814",
   "prevId": "90f47fe9-82b5-4ace-803f-b0eb2b39d728",
   "version": "7",
   "dialect": "postgresql",
@@ -2560,6 +2560,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "newsletter_signups_submission_idx": {
+          "name": "newsletter_signups_submission_idx",
+          "columns": [
+            {
+              "expression": "submission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"newsletter_signups\".\"submission_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -3559,6 +3575,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "custom_hash": {
+          "name": "custom_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3600,6 +3622,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "project_versions_prunable_idx": {
+          "name": "project_versions_prunable_idx",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"project_versions\".\"published_at\" is null and (\"project_versions\".\"summary\" like 'look:%' or \"project_versions\".\"summary\" like 'block:%')",
           "concurrently": false,
           "method": "btree",
           "with": {}

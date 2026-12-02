@@ -33,7 +33,7 @@ export async function GET(request: Request) {
   if (!secret || given.length !== want.length || !timingSafeEqual(given, want)) return new Response(null, { status: 401 });
   const svc = services();
   const now = Date.now();
-  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number; bookingsExpired?: number; bookingsAnonymised?: number; reviewsAnonymised?: number; versionsPruned?: number; signupsExpired?: number } = { ok: true };
+  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number; bookingsExpired?: number; bookingsAnonymised?: number; reviewsAnonymised?: number; versionsPruned?: number; versionsBacklog?: boolean; signupsExpired?: number } = { ok: true };
   try {
     let sites = 0;
     for (const back of [1, 2]) sites += await rollupDay(svc.visits, addisDay(now - back * 86_400_000));
@@ -79,7 +79,12 @@ export async function GET(request: Request) {
   }
   try {
     const db = getDb(process.env);
-    if (db) out.versionsPruned = await pruneVersions(db);
+    if (db) {
+      const pruned = await pruneVersions(db);
+      out.versionsPruned = pruned.deleted;
+      out.versionsBacklog = pruned.more;
+      console.info("versions pruned", pruned.deleted, pruned.more ? "(more left for tomorrow)" : "(none left)");
+    }
   } catch (e) {
     reportError("version pruning failed", e);
     out.ok = false;

@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
 import { messages, projects, projectVersions } from "@/lib/db/schema";
+import { versionCustomHash } from "./custom-hash";
 import type { ChatMessage, Project, ProjectStore, Version, VersionSummary } from "./types";
 
 /** Postgres store. Every query is scoped by owner_id (tenant isolation). */
@@ -73,6 +74,8 @@ export class DbProjectStore implements ProjectStore {
             ownerId,
             summary: version.summary,
             files: version.files,
+            // Kept beside the files so version pruning never has to read them (lib/projects/prune.ts).
+            customHash: versionCustomHash(version.files),
             number: sql`(select coalesce(max(${projectVersions.number}), 0) + 1 from ${projectVersions} where ${projectVersions.projectId} = ${version.projectId})`,
           })
           .returning();

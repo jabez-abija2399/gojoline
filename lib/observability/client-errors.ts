@@ -26,7 +26,7 @@ export type ClientError = { page: (typeof CLIENT_PAGES)[number]; message: string
 export interface ClientErrorDeps {
   limiter: RateLimiter;
   /** Sends one error to Sentry. */
-  capture: (error: ClientError) => void;
+  capture: (error: ClientError) => void | Promise<void>;
 }
 
 export const SAME_MESSAGE_MS = 10 * 60_000;
@@ -56,17 +56,16 @@ export async function forwardClientError(deps: ClientErrorDeps, raw: string, sen
   const fresh = await deps.limiter.hit(`client-error:once:${key}`, 1, SAME_MESSAGE_MS);
   if (!fresh.allowed) return false;
   if (!(await deps.limiter.hit("client-error:all", PER_HOUR, 3_600_000)).allowed) return false;
-  deps.capture({ page: parsed.data.p, message, source, line: parsed.data.l ?? null });
+  await deps.capture({ page: parsed.data.p, message, source, line: parsed.data.l ?? null });
   return true;
 }
 
-/** The Sentry side: one message event, tagged with the page; no request data. */
-export function sentryCapture(error: ClientError): void {
+/** The Sentry side: one message event, tagged with the page; no request data. Flushed, as it runs after the response. */
+export async function sentryCapture(error: ClientError): Promise<void> {
   console.error("client error", error.page, error.message);
   if (!process.env.SENTRY_DSN) return;
-  void import("@sentry/nextjs")
-    .then((Sentry) =>
-      Sentry.captureMessage(`[${error.page}] ${error.message}`, { level: "error", tags: { where: "client", page: error.page }, extra: { source: error.source, line: error.line } }),
-    )
-    .catch(() => undefined);
+  const Sentry = await import("@sentry/nextjs").catch(() => null);
+  if (!Sentry) return;
+  Sentry.captureMessage(`[${error.page}] ${error.message}`, { level: "error", tags: { where: "client", page: error.page }, extra: { source: error.source, line: error.line } });
+  await Sentry.flush(2000).catch(() => undefined);
 }

@@ -128,9 +128,21 @@ export const projectVersions = pgTable(
     files: jsonb("files").$type<Record<string, string>>().notNull(),
     /** First time this version went live (set at publish; null = never, or published before 2026-12-02). Pruning keeps these. */
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    /**
+     * The special sections' review hash (lib/custom-section/review.ts reviewHash), set when the
+     * version is saved; null = none. "legacy": saved before 2026-12-02 with special sections (never pruned).
+     */
+    customHash: text("custom_hash"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("project_versions_number_uq").on(t.projectId, t.number), index("project_versions_created_idx").on(t.createdAt)],
+  (t) => [
+    uniqueIndex("project_versions_number_uq").on(t.projectId, t.number),
+    index("project_versions_created_idx").on(t.createdAt),
+    // What version pruning walks: one-tap versions never published (lib/projects/prune.ts).
+    index("project_versions_prunable_idx")
+      .on(t.id)
+      .where(sql`${t.publishedAt} is null and (${t.summary} like 'look:%' or ${t.summary} like 'block:%')`),
+  ],
 );
 
 export const aiUsage = pgTable(
@@ -286,7 +298,12 @@ export const newsletterSignups = pgTable(
     createdAt: createdAt(),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("newsletter_signups_address_uq").on(t.siteId, t.formKey, t.email), index("newsletter_signups_pending_idx").on(t.status, t.createdAt)],
+  (t) => [
+    uniqueIndex("newsletter_signups_address_uq").on(t.siteId, t.formKey, t.email),
+    index("newsletter_signups_pending_idx").on(t.status, t.createdAt),
+    // Deleting an answer finds its sign-up (the cascade) without a scan.
+    index("newsletter_signups_submission_idx").on(t.submissionId).where(sql`${t.submissionId} is not null`),
+  ],
 );
 
 /**

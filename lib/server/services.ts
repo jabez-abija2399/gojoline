@@ -40,6 +40,7 @@ import { e2eCustomPilot } from "@/lib/custom-section/e2e";
 import { MemoryCustomReviewStore } from "@/lib/custom-section/review";
 import { noticeReviewWaiting } from "@/lib/custom-section/review-notify";
 import { adminCheck } from "@/lib/admin/admin-lookup";
+import { inBackground } from "@/lib/server/background";
 import type { NewsletterDeps } from "@/lib/cloud/newsletter";
 import { DbNewsletterStore, MemoryNewsletterStore, type NewsletterStore } from "@/lib/cloud/newsletter-store";
 import { alertAdmins, type AdminTelegramDeps } from "@/lib/admin/telegram-alerts";
@@ -396,7 +397,7 @@ export function services(): Services {
       svc.publish.availability = svc.availability;
       svc.publish.countPublish = (kind) => svc.analyticsEvents.bump(addisDay(Date.now()), "publish", kind);
       // Special sections wait for an admin's approval of their exact code and content; admins are emailed.
-      svc.publish.customReviews = { store: db ? new DbCustomReviewStore(db) : new MemoryCustomReviewStore(), waiting: (r) => noticeReviewWaiting(paymentNotices(), r) };
+      svc.publish.customReviews = { store: db ? new DbCustomReviewStore(db) : new MemoryCustomReviewStore(), waiting: async (r) => inBackground("special-section notice failed", () => noticeReviewWaiting(paymentNotices(), r)) };
       // e2e: owners join the pilot through /api/test/custom-section (publishing only; the builder never gets the tool).
       if (isE2E(process.env)) svc.publish.customSections = e2eCustomPilot();
       // Keywords always; the AI check when an API key is set (never in e2e).

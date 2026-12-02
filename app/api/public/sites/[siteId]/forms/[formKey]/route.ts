@@ -3,8 +3,7 @@ import { allowedOrigin, cors } from "@/lib/cloud/cors";
 import { itemNames as liveItemNames } from "@/lib/availability/service";
 import { handleSubmission } from "@/lib/cloud/submit";
 import { clientIp } from "@/lib/server/request";
-import { after } from "next/server";
-import { reportError } from "@/lib/observability/report";
+import { inBackground } from "@/lib/server/background";
 import { newsletterDeps, services } from "@/lib/server/services";
 
 /** Public Data API: published sites post their form answers here (CORS, per-site key). */
@@ -32,7 +31,7 @@ const itemNames = async (ownerId: string, projectId: string) => {
 /** Sign-up lists: the confirmation email goes out after the answer, so every answer takes the same time. */
 function newsletter() {
   const deps = newsletterDeps();
-  return deps ? { ...deps, defer: (task: () => Promise<void>) => after(() => task().catch((e: unknown) => reportError("newsletter email failed", e))) } : undefined;
+  return deps ? { ...deps, defer: (task: () => Promise<void>) => inBackground("newsletter email failed", task) } : undefined;
 }
 
 export async function POST(request: Request, ctx: Ctx) {

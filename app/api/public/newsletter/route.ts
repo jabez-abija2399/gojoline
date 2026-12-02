@@ -4,6 +4,7 @@ import { confirmSignup, leaveList } from "@/lib/cloud/newsletter";
 import { resultQuery } from "@/lib/cloud/newsletter-result";
 import { senderSecretOf } from "@/lib/cloud/sender";
 import { reportError } from "@/lib/observability/report";
+import { inBackground } from "@/lib/server/background";
 import { clientIp } from "@/lib/server/request";
 import { newsletterDeps, services } from "@/lib/server/services";
 
@@ -23,8 +24,10 @@ export async function POST(request: Request) {
   const back = (done: string, site = "") => new Response(null, { status: 303, headers: { location: `/${lang}/subscription?${resultQuery(senderSecretOf(process.env.BETTER_AUTH_SECRET), done, site)}`, "cache-control": "no-store" } });
   if (!parsed.success) return back("dead");
   if (!(await ipAllowed(services().rateLimiter, "newsletter-link", await clientIp(), 20).catch(() => false))) return back("busy");
-  const deps = newsletterDeps();
-  if (!deps) return back("dead");
+  const base = newsletterDeps();
+  if (!base) return back("dead");
+  // The owner's alert goes out after the answer.
+  const deps = { ...base, defer: (task: () => Promise<void>) => inBackground("newsletter alert failed", task) };
   try {
     const result = parsed.data.a === "confirm" ? await confirmSignup(deps, parsed.data.t) : await leaveList(deps, parsed.data.t);
     return result.ok ? back(parsed.data.a === "confirm" ? "confirmed" : "left", result.site) : back("dead");

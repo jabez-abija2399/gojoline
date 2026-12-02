@@ -17,11 +17,16 @@ CREATE TABLE "newsletter_signups" (
 );
 --> statement-breakpoint
 ALTER TABLE "project_versions" ADD COLUMN "published_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "project_versions" ADD COLUMN "custom_hash" text;--> statement-breakpoint
 ALTER TABLE "telegram_link_codes" ADD COLUMN "admin" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "telegram_links" ADD COLUMN "admin_alerts" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "newsletter_signups" ADD CONSTRAINT "newsletter_signups_site_id_sites_id_fk" FOREIGN KEY ("site_id") REFERENCES "public"."sites"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "newsletter_signups" ADD CONSTRAINT "newsletter_signups_submission_id_form_submissions_id_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."form_submissions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "newsletter_signups_address_uq" ON "newsletter_signups" USING btree ("site_id","form_key","email");--> statement-breakpoint
 CREATE INDEX "newsletter_signups_pending_idx" ON "newsletter_signups" USING btree ("status","created_at");--> statement-breakpoint
+CREATE INDEX "newsletter_signups_submission_idx" ON "newsletter_signups" USING btree ("submission_id") WHERE "newsletter_signups"."submission_id" is not null;--> statement-breakpoint
+CREATE INDEX "project_versions_prunable_idx" ON "project_versions" USING btree ("id") WHERE "project_versions"."published_at" is null and ("project_versions"."summary" like 'look:%' or "project_versions"."summary" like 'block:%');--> statement-breakpoint
 -- The versions live today count as published (earlier publishes were not recorded).
-UPDATE "project_versions" AS v SET "published_at" = coalesce(s."published_at", now()) FROM "sites" AS s WHERE s."project_id" = v."project_id" AND s."published_version" = v."number";
+UPDATE "project_versions" AS v SET "published_at" = coalesce(s."published_at", now()) FROM "sites" AS s WHERE s."project_id" = v."project_id" AND s."published_version" = v."number";--> statement-breakpoint
+-- One-tap versions saved with special sections before custom_hash existed are kept (special sections started on 2026-12-01; only those rows are read).
+UPDATE "project_versions" SET "custom_hash" = 'legacy' WHERE "custom_hash" IS NULL AND "created_at" >= '2026-11-30' AND ("summary" LIKE 'look:%' OR "summary" LIKE 'block:%') AND EXISTS (SELECT 1 FROM jsonb_object_keys("files") AS k WHERE k LIKE 'src/custom/%');

@@ -136,7 +136,11 @@ export async function confirmSignup(deps: NewsletterDeps, token: unknown): Promi
   const field = form && isSignupForm(form) ? form.fields[0]!.name : "email";
   const submission = await deps.cloud.addSubmission({ siteId: signup.siteId, projectId: signup.projectId, ownerId: signup.ownerId, formKey: signup.formKey, kind: form?.kind ?? "registration", data: { [field]: signup.email }, lang: signup.lang });
   await deps.store.attach(signup.id, submission.id);
-  if (form && deps.notify) await deps.notify(submission, form).catch(() => undefined);
+  if (form && deps.notify) {
+    const tell = () => deps.notify!(submission, form).catch(() => undefined);
+    if (deps.defer) deps.defer(tell);
+    else await tell();
+  }
   return { ok: true, site: siteAddress(live.site) };
 }
 
