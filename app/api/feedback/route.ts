@@ -7,10 +7,12 @@ import { submitFeedback } from "@/lib/feedback/submit";
 import { MAX_SCREENSHOT_BYTES } from "@/lib/feedback/types";
 import { reportError } from "@/lib/observability/report";
 import { clientIp } from "@/lib/server/request";
-import { services } from "@/lib/server/services";
+import { adminTelegram, services } from "@/lib/server/services";
+import { alertAdmins, feedbackAlert } from "@/lib/admin/telegram-alerts";
 import { headers } from "next/headers";
+import { after } from "next/server";
 
-/** An owner sends feedback (multipart form; the screenshot is optional). Limited per owner and per network. */
+/** An owner sends feedback (multipart form; the screenshot is optional). Limited per owner and per network. Admins are told on Telegram. */
 export async function POST(request: Request) {
   if (!(await sameOrigin())) return json(403, { error: "failed" });
   const user = await currentUser();
@@ -43,6 +45,9 @@ export async function POST(request: Request) {
       },
     );
     if (!result.ok) return json(result.error === "too_many" || result.error === "screenshot_quota" ? 429 : result.error === "screenshot_unverified" ? 403 : 400, { error: result.error });
+    // Admins who linked their Telegram hear about it (kind and rating only; the words stay in the admin page).
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+    after(() => alertAdmins(adminTelegram(), feedbackAlert(appUrl, result.feedback)).catch((e: unknown) => reportError("feedback alert failed", e)));
     return json(201, { id: result.feedback.id });
   } catch (error) {
     reportError("feedback save failed", error);

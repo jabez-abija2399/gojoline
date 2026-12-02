@@ -1,6 +1,13 @@
 import type { MessageStatus } from "@/lib/dashboard/message-status";
 import type { FormDef } from "./forms";
 
+/**
+ * The site's own domain only once its DNS was confirmed (`custom_domain_verified_at`): before that
+ * anyone could have typed a domain they don't own, so it is never an allowed origin or shown as the
+ * sender. Every public view of a site goes through this.
+ */
+export const trustedDomain = (domain: string | null | undefined, verifiedAt: Date | null | undefined): string | null => (domain && verifiedAt ? domain : null);
+
 export interface PublicSite {
   siteId: string;
   projectId: string;
@@ -8,6 +15,7 @@ export interface PublicSite {
   siteKey: string | null;
   status: string;
   url: string | null;
+  /** Only a verified domain (trustedDomain); null otherwise. */
   customDomain: string | null;
   /** The owner took the site offline (resting): forms stop and the site shows a resting page. */
   offline: boolean;

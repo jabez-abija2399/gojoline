@@ -93,6 +93,14 @@ describe("handleSubmission", () => {
     expect(r).toMatchObject({ status: 422, body: { field: "phone" } });
   });
 
+  it("refuses a number of guests outside the form's 1 to 20, saying so", async () => {
+    for (const guests of ["0", "-3", "999999999"]) {
+      const r = await call({ body: { ...good(), answers: { ...good().answers, guests } } });
+      expect(r).toEqual({ status: 422, body: { error: "invalid", field: "guests", reason: "range", min: 1, max: 20 }, allowOrigin: ORIGIN });
+    }
+    expect(await cloud.listSubmissions("alice", projectId)).toEqual([]);
+  });
+
   it("quietly drops bot submissions", async () => {
     expect((await call({ body: { ...good(), _hp: "spam" } })).status).toBe(200);
     expect((await call({ body: { ...good(), _ms: 200 } })).status).toBe(200);

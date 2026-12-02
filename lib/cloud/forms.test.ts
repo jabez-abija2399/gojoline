@@ -26,6 +26,7 @@ const fullField = (type: (typeof FIELD_TYPES)[number], i: number) => ({
   type,
   required: true,
   options: [{ en: "One", am: "አንድ" }],
+  ...(type === "number" ? { min: 1, max: 20 } : {}),
 });
 const fullForm = (kind: string, type: (typeof FIELD_TYPES)[number]) => ({
   type: "form",
@@ -42,7 +43,7 @@ const fullForm = (kind: string, type: (typeof FIELD_TYPES)[number]) => ({
 describe("template and cloud form schemas (one definition, no drift)", () => {
   it("the samples set every property the template's form and field schemas have", () => {
     expect(Object.keys(fullForm("booking", "text")).sort()).toEqual(Object.keys(formSectionSchema.shape).sort());
-    expect(Object.keys(fullField("select", 0)).sort()).toEqual(Object.keys(formFieldSchema.shape).sort());
+    expect(Object.keys(fullField("number", 0)).sort()).toEqual(Object.keys(formFieldSchema.shape).sort());
   });
   const kinds = formSectionSchema.shape.kind.options;
   const cases = kinds.flatMap((kind) => FIELD_TYPES.map((type) => [kind, type] as const));
@@ -85,6 +86,33 @@ describe("checkSubmission", () => {
     expect(checkSubmission(f, { size: "ትንሽ", email: "a@b.co" }).ok).toBe(true);
     expect(checkSubmission(f, { size: "Huge" })).toEqual({ ok: false, field: "size" });
     expect(checkSubmission(f, { email: "nope" })).toEqual({ ok: false, field: "email" });
+  });
+});
+
+describe("number fields with a minimum and maximum", () => {
+  const guests = { name: "guests", label: { en: "Guests" }, type: "number" as const, required: true, min: 1, max: 20 };
+  const form = { ...extractForms(starter)[0]!, fields: [guests] };
+  it("the starter's booking form asks for 1 to 20 guests", () => {
+    expect(extractForms(starter)[0]!.fields.find((f) => f.name === "guests")).toMatchObject({ min: 1, max: 20 });
+  });
+  it.each(["1", "20", "4"])("accepts %s", (v) => {
+    expect(checkSubmission(form, { guests: v })).toEqual({ ok: true, data: { guests: v } });
+  });
+  it.each(["0", "-3", "21", "999999999", "2.5", "1.5e3"])("refuses %s with the range", (v) => {
+    const check = checkSubmission(form, { guests: v });
+    expect(check.ok).toBe(false);
+    if (!check.ok && v !== "1.5e3") expect(check).toEqual({ ok: false, field: "guests", reason: "range", min: 1, max: 20 });
+  });
+  it("checks a minimum or a maximum on its own", () => {
+    const low = { ...form, fields: [{ ...guests, max: undefined }] };
+    expect(checkSubmission(low, { guests: "0" })).toMatchObject({ ok: false, reason: "range", min: 1 });
+    expect(checkSubmission(low, { guests: "5000" }).ok).toBe(true);
+  });
+  it("only number fields take limits, and min is never above max", () => {
+    expect(formFieldSchema.safeParse({ ...guests, type: "text" }).success).toBe(false);
+    expect(formFieldSchema.safeParse({ ...guests, min: 30 }).success).toBe(false);
+    expect(formFieldSchema.safeParse({ ...guests, min: 1.5 }).success).toBe(false);
+    expect(formFieldSchema.safeParse(guests).success).toBe(true);
   });
 });
 

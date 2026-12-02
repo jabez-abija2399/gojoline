@@ -10,5 +10,9 @@ describe("script-light home page script", () => {
     expect(gzipSync(code).length).toBeLessThan(10 * 1024);
     const inputs = Object.keys(out.metafile!.inputs);
     expect(inputs.some((p) => p.includes("node_modules"))).toBe(false);
+    // Errors are reported (lib/observability/error-beacon.ts), and the reporter stays tiny.
+    expect(new TextDecoder().decode(code)).toContain("/api/client-error");
+    const beacon = out.metafile!.outputs[Object.keys(out.metafile!.outputs)[0]!]!.inputs["lib/observability/error-beacon.ts"];
+    expect(beacon?.bytesInOutput).toBeLessThan(1024);
   }, 30_000);
 });

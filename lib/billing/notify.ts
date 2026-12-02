@@ -1,3 +1,4 @@
+import { alertAdmins, type AdminTelegramDeps } from "@/lib/admin/telegram-alerts";
 import { simpleEmail, type EmailSender } from "@/lib/providers/notify/email";
 import { escapeHtml, type TelegramClient } from "@/lib/telegram/client";
 import type { TelegramStore } from "@/lib/telegram/store";
@@ -19,17 +20,23 @@ export interface PaymentNoticeDeps {
   adminEmails: string[];
   store: BillingStore;
   telegram?: { store: TelegramStore; client: TelegramClient } | null;
+  /** Admins who linked their Telegram for admin alerts (Admin → Settings). */
+  adminTelegram?: AdminTelegramDeps | null;
 }
 
-/** Tells admins a payment is waiting, so customers don't wait a day for a check. */
+/** Tells admins a payment is waiting (email, and Telegram for admins who linked it), so customers don't wait a day for a check. */
 export async function noticeNewPayment(deps: PaymentNoticeDeps, payment: Payment): Promise<void> {
-  if (!deps.email || deps.adminEmails.length === 0) return;
   const link = `${deps.appUrl}/en/admin?tab=payments`;
-  const body = simpleEmail({
-    en: [`New payment to check: ${names[payment.product].en}, ${birr(payment.amountMinor)}, ${payment.method} ${payment.reference}.`, `Review it: ${link}`],
-    am: [`የሚረጋገጥ አዲስ ክፍያ፦ ${names[payment.product].am}፣ ${birr(payment.amountMinor)}።`],
-  });
-  await Promise.all(deps.adminEmails.map((to) => deps.email!.send({ to, subject: `Payment to check: ${birr(payment.amountMinor)} (${payment.reference})`, ...body })));
+  const en = `New payment to check: ${names[payment.product].en}, ${birr(payment.amountMinor)}, ${payment.method} ${payment.reference}.`;
+  const am = `የሚረጋገጥ አዲስ ክፍያ፦ ${names[payment.product].am}፣ ${birr(payment.amountMinor)}፣ ${payment.method} ${payment.reference}።`;
+  const tasks: Promise<unknown>[] = [alertAdmins(deps.adminTelegram, { en, am, appUrl: deps.appUrl, path: "/admin?tab=payments" })];
+  if (deps.email && deps.adminEmails.length) {
+    const body = simpleEmail({ en: [en, `Review it: ${link}`], am: [am] });
+    tasks.push(...deps.adminEmails.map((to) => deps.email!.send({ to, subject: `Payment to check: ${birr(payment.amountMinor)} (${payment.reference})`, ...body })));
+  }
+  const results = await Promise.allSettled(tasks);
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) throw (failed as PromiseRejectedResult).reason;
 }
 
 /** Tells the customer how their payment was decided, by email and Telegram when we can. */

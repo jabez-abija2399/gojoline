@@ -356,7 +356,9 @@
               "name": "age",
               "label": { "en": "Child's age", "am": "የልጁ ዕድሜ" },
               "type": "number",
-              "required": true
+              "required": true,
+              "min": 2,
+              "max": 18
             },
             {
               "name": "level",

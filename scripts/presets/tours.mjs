@@ -111,7 +111,7 @@ const enquiry = {
     { name: "phone", label: t("Phone or WhatsApp", "ስልክ ወይም ዋትስአፕ"), type: "tel", required: true },
     { name: "trip", label: t("Trip", "ጉዞ"), type: "select", options: [...tripNames, t("A tailor-made trip", "በራሴ ፍላጎት የሚዘጋጅ ጉዞ")] },
     { name: "start", label: t("Start date", "የመነሻ ቀን"), type: "date" },
-    { name: "travellers", label: t("Travellers", "የተጓዦች ብዛት"), type: "number", required: true },
+    { name: "travellers", label: t("Travellers", "የተጓዦች ብዛት"), type: "number", required: true, min: 1, max: 50 },
     { name: "notes", label: t("What you most want to see", "በጣም ማየት የሚፈልጉት"), type: "textarea" },
   ],
   submitLabel: t("Send enquiry", "ጥያቄውን ላክ"),

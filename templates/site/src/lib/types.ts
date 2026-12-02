@@ -435,9 +435,15 @@ export interface FormField {
   required?: boolean;
   /** For "select": the choices. */
   options?: Text[];
+  /** For "number": the smallest and largest answer accepted (whole numbers), e.g. guests 1 to 20. */
+  min?: number;
+  max?: number;
 }
 
-/** A form visitors fill in; answers go to the owner's dashboard and Telegram. */
+/**
+ * A form visitors fill in; answers go to the owner's dashboard and Telegram. A form whose only
+ * field is an email is a sign-up list (newsletter): the visitor confirms from an email first.
+ */
 export interface FormSection {
   type: "form";
   /** Unique form key on the site, e.g. "booking" (lowercase, dashes). Required. */

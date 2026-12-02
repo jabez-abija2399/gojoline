@@ -126,9 +126,23 @@ export const projectVersions = pgTable(
     number: integer("number").notNull(),
     summary: text("summary").notNull(),
     files: jsonb("files").$type<Record<string, string>>().notNull(),
+    /** First time this version went live (set at publish; null = never, or published before 2026-12-02). Pruning keeps these. */
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    /**
+     * The special sections' review hash (lib/custom-section/review.ts reviewHash), set when the
+     * version is saved; null = none. "legacy": saved before 2026-12-02 with special sections (never pruned).
+     */
+    customHash: text("custom_hash"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("project_versions_number_uq").on(t.projectId, t.number), index("project_versions_created_idx").on(t.createdAt)],
+  (t) => [
+    uniqueIndex("project_versions_number_uq").on(t.projectId, t.number),
+    index("project_versions_created_idx").on(t.createdAt),
+    // What version pruning walks: one-tap versions never published (lib/projects/prune.ts).
+    index("project_versions_prunable_idx")
+      .on(t.id)
+      .where(sql`${t.publishedAt} is null and (${t.summary} like 'look:%' or ${t.summary} like 'block:%')`),
+  ],
 );
 
 export const aiUsage = pgTable(
@@ -255,6 +269,41 @@ export const formSubmissions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("form_submissions_owner_idx").on(t.ownerId, t.projectId, t.createdAt)],
+);
+
+/**
+ * Sign-ups to a site's email list (a form whose only field is an email), confirmed by the address
+ * itself (double opt-in): a row waits as `pending` until the link in the confirmation email is
+ * used, and only then becomes an answer the owner sees (`submission_id`). Pending rows older than
+ * 7 days are deleted by the daily cron; unsubscribing deletes the row and its answer. Only hashes
+ * of the two link secrets are stored.
+ */
+export const newsletterSignups = pgTable(
+  "newsletter_signups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").notNull(),
+    ownerId: text("owner_id").notNull(),
+    formKey: text("form_key").notNull(),
+    /** Trimmed and lower-cased. */
+    email: text("email").notNull(),
+    lang: text("lang"),
+    status: text("status", { enum: ["pending", "confirmed"] }).notNull().default("pending"),
+    confirmHash: text("confirm_hash").notNull().unique(),
+    unsubscribeHash: text("unsubscribe_hash").notNull().unique(),
+    submissionId: uuid("submission_id").references(() => formSubmissions.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("newsletter_signups_address_uq").on(t.siteId, t.formKey, t.email),
+    index("newsletter_signups_pending_idx").on(t.status, t.createdAt),
+    // Deleting an answer finds its sign-up (the cascade) without a scan.
+    index("newsletter_signups_submission_idx").on(t.submissionId).where(sql`${t.submissionId} is not null`),
+  ],
 );
 
 /**
@@ -604,6 +653,8 @@ export const telegramLinks = pgTable("telegram_links", {
   activeProjectId: uuid("active_project_id"),
   /** A bigger bot edit waiting for the owner's "yes" (request, size, when asked). */
   pendingEdit: jsonb("pending_edit").$type<{ projectId: string; text: string; size: "medium" | "large"; cost: number; at: string }>(),
+  /** An admin asked for admin alerts (feedback, payments, special-section checks) here; still checked against ADMIN_EMAILS/ADMIN_PHONES when sending. */
+  adminAlerts: boolean("admin_alerts").notNull().default(false),
   linkedAt: createdAt(),
 });
 
@@ -616,6 +667,8 @@ export const telegramLinkCodes = pgTable("telegram_link_codes", {
   locale: text("locale", { enum: ["en", "am"] }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedAt: timestamp("used_at", { withTimezone: true }),
+  /** Made from Admin → Settings: the chat it links gets admin alerts. */
+  admin: boolean("admin").notNull().default(false),
 });
 
 /** Telegram may deliver an update more than once; each is handled once. */

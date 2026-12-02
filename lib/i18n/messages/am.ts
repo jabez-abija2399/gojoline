@@ -1,3 +1,4 @@
+import { subscriptionAm } from "./subscription-am";
 import { dashboardAm } from "./dashboard-am";
 import type { Messages } from "./en";
 import { errorMessages } from "./errors";
@@ -1535,6 +1536,23 @@ export const am: Messages = {
     colCredits: "የቀሩ ለውጦች",
     settingsTitle: "ዋጋዎች እና የክፍያ ሂሳቦች",
     settingsHint: "ለውጦች ወዲያውኑ በ«ዕቅድ» ገጽ እና በአዲስ ክፍያዎች ላይ ይተገበራሉ። አስቀድመው የተላኩ ክፍያዎች ዋጋቸውን ይይዛሉ።",
+    adminTgTitle: "የአስተዳዳሪ ማሳወቂያዎች በቴሌግራም",
+    adminTgHint: "አዲስ አስተያየት፣ የሚረጋገጡ ክፍያዎችና የሚረጋገጡ ልዩ ክፍሎች በኢሜይል እንዲሁም በራስዎ ቴሌግራም ይላካሉ። የሚደርሳቸው በአስተዳዳሪ ዝርዝሩ ላይ ያሉ መለያዎች ብቻ ናቸው።",
+    adminTgOn: "በርቷል፦ ማሳወቂያዎች ወደ ቴሌግራምዎ{who} ይሄዳሉ።",
+    adminTgOff: "ጠፍቷል። እነዚህን ማሳወቂያዎች እዚያ ለማግኘት ቴሌግራምዎን ያገናኙ።",
+    adminTgLinkedOff: "ቴሌግራምዎ{who} ተገናኝቷል፤ የአስተዳዳሪ ማሳወቂያዎች ጠፍተዋል።",
+    adminTgConnect: "ቴሌግራምዎን ያገናኙ",
+    adminTgTurnOn: "ያብሩ",
+    adminTgTurnOff: "ያጥፉ",
+    adminTgOpenHint: "ቴሌግራምን ከፍተው ከ@{bot} ጋር ባለው ውይይት «Start»ን ይጫኑ። ይህ ገጽ በራሱ ይዘምናል።",
+    adminTgOpenLink: "ቴሌግራም ይክፈቱ",
+    adminTgWaiting: "በቴሌግራም «Start»ን እስኪጫኑ እየጠበቅን ነው…",
+    adminTgNewLink: "አዲስ ሊንክ ያግኙ",
+    adminTgExpired: "ሊንኩ ጊዜው አልፏል። «ያገናኙ»ን እንደገና ይጫኑ።",
+    adminTgRetry: "እንደገና ይሞክሩ",
+    adminTgFailed: "አልተሳካም። እባክዎ እንደገና ይሞክሩ።",
+    adminTgUnavailable: "ቴሌግራም በዚህ አገልጋይ ላይ አልተዘጋጀም።",
+    adminTgLoading: "በመጫን ላይ",
     settingsPrices: "ዋጋዎች",
     settingsBirr: "ብር",
     settingsAccounts: "ደንበኞች የሚከፍሉበት",
@@ -1672,6 +1690,7 @@ export const am: Messages = {
     report: "ድረ-ገጽ ሪፖርት ያድርጉ",
   },
   feedback: feedbackAm,
+  subscription: subscriptionAm,
   growth: growthAm,
   guide: guideAm,
   errors: errorMessages.am,

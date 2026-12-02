@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { formFieldSchema, formSectionSchema } from "@/templates/site/src/lib/schema";
+import { rangeProblem } from "@/templates/site/src/lib/form-range";
 
 /**
  * Form definitions as written in site.json. One definition: the site template's own form schema
@@ -76,7 +77,10 @@ export function extractForms(siteJson: string): FormDef[] {
 
 const MAX = { textarea: 2000, default: 300 };
 
-export type SubmissionCheck = { ok: true; data: Record<string, string> } | { ok: false; field: string };
+export type SubmissionCheck =
+  | { ok: true; data: Record<string, string> }
+  /** `range`: a number outside the field's min/max (the site shows its own message for it). */
+  | { ok: false; field: string; reason?: "range"; min?: number; max?: number };
 
 /** Checks visitor answers against the owner's form. Unknown fields are dropped. */
 export function checkSubmission(form: FormDef, answers: unknown): SubmissionCheck {
@@ -99,6 +103,7 @@ export function checkSubmission(form: FormDef, answers: unknown): SubmissionChec
       : f.type === "select" ? (f.options ?? []).some((o) => o.en === value || o.am === value)
       : true;
     if (!valid) return { ok: false, field: f.name };
+    if (rangeProblem(f, value)) return { ok: false, field: f.name, reason: "range", ...(f.min !== undefined ? { min: f.min } : {}), ...(f.max !== undefined ? { max: f.max } : {}) };
     data[f.name] = value;
   }
   return { ok: true, data };

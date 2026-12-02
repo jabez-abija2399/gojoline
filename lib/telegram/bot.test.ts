@@ -69,6 +69,16 @@ describe("telegram bot", () => {
     expect(await store.byChat("99")).toBeNull();
   });
 
+  it("an admin's code (Admin → Settings) links the chat for admin alerts", async () => {
+    const code = await store.createLinkCode("boss", "en", { admin: true });
+    await handleUpdate(deps, msg(`/start ${code}`, {}, 77));
+    expect(last()).toContain("admin alerts");
+    expect(await store.adminChats()).toEqual([{ userId: "boss", chatId: "77", locale: "en" }]);
+    // An owner's code never turns admin alerts on.
+    await linked();
+    expect((await store.byUser("alice"))?.adminAlerts).toBe(false);
+  });
+
   it("won't move a connected chat to another account", async () => {
     await linked();
     const other = await store.createLinkCode("mallory", "en");

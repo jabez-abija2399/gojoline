@@ -4,20 +4,20 @@ import { MESSAGE_STATUSES, canMove } from "@/lib/dashboard/message-status";
 import type { Database } from "@/lib/db/client";
 import { formSubmissions, siteForms, sites } from "@/lib/db/schema";
 import { formDef, type FormDef } from "./forms";
-import type { CloudStore, Submission } from "./types";
+import { trustedDomain, type CloudStore, type Submission } from "./types";
 
 export class DbCloudStore implements CloudStore {
   constructor(private db: Database) {}
 
   async publicSite(projectId: string) {
     const [row] = await this.db
-      .select({ siteId: sites.id, projectId: sites.projectId, ownerId: sites.ownerId, siteKey: sites.siteKey, status: sites.status, url: sites.url, customDomain: sites.customDomain, offlineAt: sites.offlineAt, publishedVersion: sites.publishedVersion })
+      .select({ siteId: sites.id, projectId: sites.projectId, ownerId: sites.ownerId, siteKey: sites.siteKey, status: sites.status, url: sites.url, customDomain: sites.customDomain, customDomainVerifiedAt: sites.customDomainVerifiedAt, offlineAt: sites.offlineAt, publishedVersion: sites.publishedVersion })
       .from(sites)
       .where(eq(sites.projectId, projectId))
       .limit(1);
     if (!row) return null;
-    const { offlineAt, ...rest } = row;
-    return { ...rest, offline: offlineAt !== null };
+    const { offlineAt, customDomainVerifiedAt, ...rest } = row;
+    return { ...rest, customDomain: trustedDomain(row.customDomain, customDomainVerifiedAt), offline: offlineAt !== null };
   }
 
   async saveForms(siteId: string, forms: FormDef[]) {

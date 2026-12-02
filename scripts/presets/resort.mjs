@@ -51,7 +51,7 @@ const bookingForm = {
     { name: "name", label: t("Your name", "ስምዎ"), type: "text", required: true },
     { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
     { name: "arrival", label: t("Arrival date", "የሚደርሱበት ቀን"), type: "date", required: true },
-    { name: "nights", label: t("Nights", "የአዳር ብዛት"), type: "number", required: true },
+    { name: "nights", label: t("Nights", "የአዳር ብዛት"), type: "number", required: true, min: 1, max: 30 },
     { name: "suite", label: t("Suite", "ስዊት"), type: "select", options: [t("The Acacia Suite", "የግራር ስዊት"), t("The Cedar Room", "የጽድ ክፍል"), t("The Garden Room", "የአትክልት ክፍል")] },
     { name: "wishes", label: t("Anything we should prepare?", "የምናዘጋጅልዎ ነገር አለ?"), type: "textarea" },
   ],

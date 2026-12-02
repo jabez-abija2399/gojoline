@@ -317,7 +317,7 @@ save("worship", {
           intro: t("Register yourself or your child. We will call to tell you which class to join this Sunday.", "ራስዎን ወይም ልጅዎን ያስመዝግቡ። በዚህ እሑድ የትኛውን ክፍል እንደሚቀላቀሉ ደውለን እናሳውቃለን።"),
           fields: [
             { name: "student", label: t("Student's name", "የተማሪው ስም"), type: "text", required: true },
-            { name: "age", label: t("Age", "ዕድሜ"), type: "number", required: true },
+            { name: "age", label: t("Age", "ዕድሜ"), type: "number", required: true, min: 1, max: 120 },
             { name: "parent", label: t("Parent's name (for children)", "የወላጅ ስም (ለሕፃናት)"), type: "text" },
             { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
             { name: "class", label: t("Class", "ክፍል"), type: "select", options: [t("Children", "ሕፃናት"), t("Teenagers", "ታዳጊዎች"), t("Young adults", "ወጣቶች"), t("Choir", "መዘምራን"), t("Traditional school", "የአብነት ትምህርት")] },

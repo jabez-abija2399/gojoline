@@ -283,7 +283,9 @@
               "name": "guests",
               "label": { "en": "Guests", "am": "የእንግዶች ብዛት" },
               "type": "number",
-              "required": true
+              "required": true,
+              "min": 1,
+              "max": 20
             },
             {
               "name": "notes",

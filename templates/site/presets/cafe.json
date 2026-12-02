@@ -276,7 +276,9 @@
               "name": "guests",
               "label": { "en": "Number of people", "am": "የሰው ብዛት" },
               "type": "number",
-              "required": true
+              "required": true,
+              "min": 1,
+              "max": 20
             },
             {
               "name": "occasion",

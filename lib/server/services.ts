@@ -39,6 +39,11 @@ import { DbCustomReviewStore } from "@/lib/custom-section/db-review";
 import { e2eCustomPilot } from "@/lib/custom-section/e2e";
 import { MemoryCustomReviewStore } from "@/lib/custom-section/review";
 import { noticeReviewWaiting } from "@/lib/custom-section/review-notify";
+import { adminCheck } from "@/lib/admin/admin-lookup";
+import { inBackground } from "@/lib/server/background";
+import type { NewsletterDeps } from "@/lib/cloud/newsletter";
+import { DbNewsletterStore, MemoryNewsletterStore, type NewsletterStore } from "@/lib/cloud/newsletter-store";
+import { alertAdmins, type AdminTelegramDeps } from "@/lib/admin/telegram-alerts";
 import { MemoryLock, RedisLock, type Lock } from "@/lib/lock";
 import { MemoryWaitlistStore, type WaitlistStore } from "@/lib/waitlist/store";
 import type { PublishDeps } from "@/lib/publish/service";
@@ -258,6 +263,8 @@ interface Services {
   availability: AvailabilityStore;
   /** Orders from live sites' baskets (lib/orders). */
   orders: OrderStore;
+  /** Sign-ups to sites' email lists waiting for or past their confirmation (lib/cloud/newsletter.ts). */
+  newsletter: NewsletterStore;
   /** Bookings with open times (lib/bookings), and the public API's short read cache. */
   bookings: BookingStore;
   bookingReads: BookingReadCache;
@@ -312,6 +319,7 @@ export function services(): Services {
       moderation: null,
       siteSettings: db ? new DbSiteSettingsStore(db) : new MemorySiteSettingsStore(),
       availability: db ? new DbAvailabilityStore(db) : new MemoryAvailabilityStore(),
+      newsletter: db ? new DbNewsletterStore(db) : new MemoryNewsletterStore(),
       // The memory store finds a project's owner through its published site (orders need one).
       orders: db ? new DbOrderStore(db) : new MemoryOrderStore(async (id) => (await globalForServices.gojoServices?.publish?.cloud?.publicSite(id))?.ownerId ?? null),
       bookings: null as unknown as BookingStore,
@@ -389,7 +397,7 @@ export function services(): Services {
       svc.publish.availability = svc.availability;
       svc.publish.countPublish = (kind) => svc.analyticsEvents.bump(addisDay(Date.now()), "publish", kind);
       // Special sections wait for an admin's approval of their exact code and content; admins are emailed.
-      svc.publish.customReviews = { store: db ? new DbCustomReviewStore(db) : new MemoryCustomReviewStore(), waiting: (r) => noticeReviewWaiting(paymentNotices(), r) };
+      svc.publish.customReviews = { store: db ? new DbCustomReviewStore(db) : new MemoryCustomReviewStore(), waiting: async (r) => inBackground("special-section notice failed", () => noticeReviewWaiting(paymentNotices(), r)) };
       // e2e: owners join the pilot through /api/test/custom-section (publishing only; the builder never gets the tool).
       if (isE2E(process.env)) svc.publish.customSections = e2eCustomPilot();
       // Keywords always; the AI check when an API key is set (never in e2e).
@@ -518,6 +526,42 @@ function pickPosts(env: Env, svc: Services, store: PostStore, usage: UsageLogger
   };
 }
 
+/** Double opt-in for sites' email lists: the confirmation email, its links and the owner's alert once confirmed. */
+export function newsletterDeps(): NewsletterDeps | null {
+  const svc = services();
+  if (!svc.cloud) return null;
+  const notifier = svc.notifier;
+  return {
+    store: svc.newsletter,
+    cloud: svc.cloud,
+    limiter: svc.rateLimiter,
+    email: emailSender(),
+    appUrl: (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+    // The same rule as other answers: Telegram alerts only on a plan that includes them.
+    notify: notifier ? async (submission, form) => void ((await svc.entitlements(submission.ownerId)).telegramNotify && (await notifier.notify(submission, form))) : undefined,
+    // The business's own name from the live version (the email says who is asking).
+    siteName: async (site, lang) => {
+      if (!svc.builder || site.publishedVersion == null) return null;
+      const json = await svc.builder.store.versionFile(site.ownerId, site.projectId, site.publishedVersion, "src/site.json");
+      const name = (JSON.parse(json ?? "{}") as { name?: Partial<Record<"en" | "am", string>> }).name;
+      return name?.[lang] || name?.en || name?.am || null;
+    },
+    onFlood: async () => {
+      reportError("newsletter: daily confirmation email cap reached", new Error("newsletter flood"));
+      const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+      await alertAdmins(adminTelegram(), { en: "Sign-up confirmation emails reached today's cap; new sign-ups wait until tomorrow. Check for abuse.", am: "የምዝገባ ማረጋገጫ ኢሜይሎች የዛሬውን ገደብ ደርሰዋል፤ አዳዲስ ምዝገባዎች እስከ ነገ ይቆያሉ። አላግባብ መጠቀም ካለ ያረጋግጡ።", appUrl, path: "/admin" });
+    },
+  };
+}
+
+/** Admin alerts on Telegram (admins who linked theirs in Admin → Settings), each checked against the admin list when sending. */
+export function adminTelegram(): AdminTelegramDeps | null {
+  const tg = services().telegram;
+  if (!tg) return null;
+  const accounts = () => ((globalThis as unknown as { gojoAuthMemory?: { user?: { id: string; email: string; emailVerified?: boolean; phoneNumber?: string | null; phoneNumberVerified?: boolean }[] } }).gojoAuthMemory?.user ?? []);
+  return { store: tg.store, client: tg.client, isAdmin: adminCheck(getDb(process.env), accounts) };
+}
+
 /** Who to tell about payments, and how (email via Resend, Telegram when linked). */
 export function paymentNotices(): PaymentNoticeDeps {
   const svc = services();
@@ -528,6 +572,7 @@ export function paymentNotices(): PaymentNoticeDeps {
     adminEmails: list(process.env.ADMIN_EMAILS),
     store: svc.billing.store(),
     telegram: svc.telegram,
+    adminTelegram: adminTelegram(),
   };
 }
 
