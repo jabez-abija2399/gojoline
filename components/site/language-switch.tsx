@@ -20,7 +20,9 @@ export function LanguageSwitch({ target, label, ariaLabel, className, children }
   const kept = new URLSearchParams();
   const next = params?.get("next");
   if (next && /^\/(en|am)\//.test(next)) kept.set("next", next.replace(/^\/(en|am)\//, `/${target}/`));
-  for (const key of ["site", "tab"]) {
+  // The subscription page lives on its address: the link's action and secret, or the signed result.
+  const keys = /\/subscription$/.test(pathname) ? ["site", "tab", "a", "t", "done", "s", "e", "k"] : ["site", "tab"];
+  for (const key of keys) {
     const v = params?.get(key);
     if (v && v.length <= 300) kept.set(key, v);
   }

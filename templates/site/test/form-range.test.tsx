@@ -13,6 +13,9 @@ describe("number fields with a minimum and maximum", () => {
     expect(rangeProblem({ type: "number", max: 5 }, "6")).toBe("fieldMax");
     expect(rangeProblem({ type: "number" }, "-99")).toBeNull();
     expect(rangeProblem({ type: "text", min: 1 }, "0")).toBeNull();
+    // Limits are whole numbers, and so must the answer be.
+    expect(rangeProblem(guests, "2.5")).toBe("fieldRange");
+    expect(rangeProblem({ type: "number" }, "2.5")).toBeNull();
   });
   it("words the limits in both languages", () => {
     expect(withRange(uiText("fieldRange", "en"), guests)).toBe("Please enter a number from 1 to 20.");
@@ -23,6 +26,13 @@ describe("number fields with a minimum and maximum", () => {
       .map((r) => render(r)?.html ?? "")
       .find((h) => h.includes('name="guests"'));
     expect(html).toBeDefined();
-    expect(html).toMatch(/<input[^>]*name="guests"[^>]*min="1"[^>]*max="20"|<input[^>]*min="1"[^>]*max="20"[^>]*name="guests"/);
+    const input = /<input[^>]*name="guests"[^>]*>/.exec(html!)![0];
+    expect(input).toMatch(/min="1"/);
+    expect(input).toMatch(/max="20"/);
+    expect(input).toMatch(/step="1"/);
+    expect(input).toMatch(/inputMode="numeric"/);
+    // The limits are said under the label, and the input points at that hint.
+    const hintId = /aria-describedby="([^"]+)"/.exec(input)![1]!;
+    expect(html).toContain(`<p id="${hintId}" class="text-sm text-muted">From 1 to 20</p>`);
   });
 });

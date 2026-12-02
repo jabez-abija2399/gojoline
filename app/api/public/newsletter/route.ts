@@ -21,7 +21,10 @@ export async function POST(request: Request) {
   const parsed = form.safeParse(data ? Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string")) : null);
   const lang = parsed.success ? parsed.data.lang : "en";
   // The site's name goes back signed (lib/cloud/newsletter-result.ts), never as plain text anyone could write.
-  const back = (done: string, site = "") => new Response(null, { status: 303, headers: { location: `/${lang}/subscription?${resultQuery(senderSecretOf(process.env.BETTER_AUTH_SECRET), done, site)}`, "cache-control": "no-store" } });
+  // A dead link says which kind it was (confirm or unsubscribe): each has its own words.
+  const action = parsed.success ? parsed.data.a : "confirm";
+  const back = (done: string, site = "") =>
+    new Response(null, { status: 303, headers: { location: `/${lang}/subscription?${resultQuery(senderSecretOf(process.env.BETTER_AUTH_SECRET), done, site)}${done === "dead" ? `&a=${action}` : ""}`, "cache-control": "no-store" } });
   if (!parsed.success) return back("dead");
   if (!(await ipAllowed(services().rateLimiter, "newsletter-link", await clientIp(), 20).catch(() => false))) return back("busy");
   const base = newsletterDeps();

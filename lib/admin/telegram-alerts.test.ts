@@ -29,10 +29,11 @@ beforeEach(async () => {
 
 describe("alertAdmins", () => {
   it("tells every admin chat in its language, escaped, and nobody else", async () => {
-    expect(await alertAdmins(deps, { en: "Payment <b>to</b> check & more", am: "ክፍያ", link: `${APP}/en/admin?tab=payments` })).toBe(2);
+    expect(await alertAdmins(deps, { en: "Payment <b>to</b> check & more", am: "ክፍያ", appUrl: APP, path: "/admin?tab=payments" })).toBe(2);
+    // Each admin's link opens the admin page in their own language.
     expect(client.sent).toEqual([
       { chatId: "1", html: `Payment &lt;b&gt;to&lt;/b&gt; check &amp; more\n${APP}/en/admin?tab=payments` },
-      { chatId: "2", html: `ክፍያ\n${APP}/en/admin?tab=payments` },
+      { chatId: "2", html: `ክፍያ\n${APP}/am/admin?tab=payments` },
     ]);
   });
 
@@ -45,7 +46,7 @@ describe("alertAdmins", () => {
   });
 
   it("words feedback by kind and rating only", () => {
-    expect(feedbackAlert(APP, { type: "problem", rating: 2 })).toEqual({ en: "New feedback: a problem (2/5).", am: "አዲስ አስተያየት፦ ችግር (2/5)።", link: `${APP}/en/admin?tab=feedback` });
+    expect(feedbackAlert(APP, { type: "problem", rating: 2 })).toEqual({ en: "New feedback: a problem (2/5).", am: "አዲስ አስተያየት፦ ችግር (2/5)።", appUrl: APP, path: "/admin?tab=feedback" });
   });
 
   it("payments and special sections reach admin chats as well as the admin emails", async () => {
@@ -56,10 +57,12 @@ describe("alertAdmins", () => {
     expect(email.sent).toHaveLength(1);
     expect(client.sent.map((m) => m.chatId)).toEqual(["1", "2"]);
     expect(client.sent[0]!.html).toContain("FT123");
+    // The Amharic alert names the method and reference too.
+    expect(client.sent[1]!.html).toContain("cbe FT123");
     // Without an email sender, admins still hear on Telegram.
     await noticeReviewWaiting({ email: null, appUrl: APP, adminEmails: [], adminTelegram: deps }, { slug: "selam" } as CustomReview);
     expect(client.sent.at(-2)!.html).toContain("A special section on selam is waiting for a check.");
-    expect(client.sent.at(-1)!.html).toContain(`${APP}/en/admin?tab=special`);
+    expect(client.sent.at(-1)!.html).toContain(`${APP}/am/admin?tab=special`);
   });
 });
 

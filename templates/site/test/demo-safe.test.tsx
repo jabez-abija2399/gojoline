@@ -41,6 +41,27 @@ describe("live demos carry no example contacts", () => {
     expect(orderLinks({ whatsapp: "0911223344" }, "hi").whatsapp).toContain("wa.me/0911223344");
   });
 
+  it.each(ids)("%s: call and chat buttons lead to a section that is there, and the contact section says what an owner's site shows", (id) => {
+    const site = demoSafe(preset(id)) as Site;
+    const hrefs = JSON.stringify(site.pages).match(/"href":"[^"]*#[^"]*"/g) ?? [];
+    for (const raw of hrefs) {
+      const href = raw.slice(8, -1);
+      if (!href.startsWith("/")) continue;
+      const [path, anchor] = href.split("#") as [string, string];
+      const page = site.pages.find((p) => p.path === path);
+      expect(page, href).toBeDefined();
+      expect(page!.sections.some((s) => ("id" in s && s.id === anchor) || (anchor === "contact" && s.type === "contact")), href).toBe(true);
+    }
+    for (const s of site.pages.flatMap((p) => p.sections)) if (s.type === "contact") expect(s.intro?.en).toContain("On your site: your phone, Telegram and email buttons appear here.");
+  });
+
+  it("the shop's Telegram buttons lead to its order form", () => {
+    const site = demoSafe(preset("shop")) as Site;
+    const links = JSON.stringify(site.pages);
+    expect(links).toContain('{"label":{"en":"Order here","am":"እዚህ ይዘዙ"},"href":"/#order"}');
+    expect(links).not.toContain("t.me");
+  });
+
   it("replaces a button a section needs with one to the contact page", () => {
     const site = demoSafe(preset("cafe")) as Site;
     const ctas = site.pages.flatMap((p) => p.sections).filter((s) => s.type === "cta");

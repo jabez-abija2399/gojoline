@@ -45,17 +45,30 @@ test("a visitor's email joins the owner's list only after the link in the confir
   const reader = await ctx.newPage();
   await reader.goto(new URL(confirm).pathname + new URL(confirm).search);
   await expect(reader.getByRole("heading", { name: "ምዝገባዎን ያረጋግጡ", level: 1 })).toBeVisible();
+  await expect(reader.getByText(/r•••@example\.com/)).toBeVisible();
   await expectNoHorizontalScroll(reader);
   await expectNoSeriousA11yIssues(reader);
-  await reader.getByRole("button", { name: "አዎ፣ መዝግቡኝ" }).click();
-  await expect(reader.getByRole("heading", { name: "ተመዝግበዋል", level: 1 })).toBeVisible();
-  await expect(reader).toHaveURL(/\/am\/subscription\?done=confirmed/);
+  // The language switch keeps the link working.
+  await reader.getByRole("link", { name: "English", exact: true }).click();
+  await expect(reader.getByRole("heading", { name: "Confirm your subscription", level: 1 })).toBeVisible();
+  await expect(reader.getByText("Didn't sign up? Close this page; nothing happens.")).toBeVisible();
+  await reader.getByRole("button", { name: "Yes, subscribe me" }).click();
+  await expect(reader.getByRole("heading", { name: "You're subscribed", level: 1 })).toBeVisible();
+  await expect(reader).toHaveURL(/\/en\/subscription\?done=confirmed/);
   expect(reader.url()).not.toContain("t=");
+  // The site's address comes back signed, with a way back to it.
+  const host = new URL(origin).host;
+  await expect(reader.getByRole("link", { name: `Back to ${host}` })).toHaveAttribute("href", `https://${host}`);
+  // Changed by hand, the name is not shown.
+  await reader.goto(reader.url().replace(/s=[^&]+/, "s=evil.example"));
+  await expect(reader.getByRole("heading", { name: "You're subscribed", level: 1 })).toBeVisible();
+  await expect(reader.getByText("evil.example")).toHaveCount(0);
   expect(await exported()).toContain(visitor);
 
   // The same link a second time does nothing more.
   await reader.goto(new URL(confirm).pathname + new URL(confirm).search);
   await expect(reader.getByRole("heading", { name: "ይህ ሊንክ ከእንግዲህ አይሠራም", level: 1 })).toBeVisible();
+  await expect(reader.getByText("አስቀድመው ካረጋገጡ በዝርዝሩ ላይ ነዎት።", { exact: false })).toBeVisible();
 
   // Unsubscribing takes the address off the owner's list.
   await reader.goto(new URL(leave).pathname + new URL(leave).search);

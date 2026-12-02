@@ -539,10 +539,17 @@ export function newsletterDeps(): NewsletterDeps | null {
     appUrl: (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
     // The same rule as other answers: Telegram alerts only on a plan that includes them.
     notify: notifier ? async (submission, form) => void ((await svc.entitlements(submission.ownerId)).telegramNotify && (await notifier.notify(submission, form))) : undefined,
+    // The business's own name from the live version (the email says who is asking).
+    siteName: async (site, lang) => {
+      if (!svc.builder || site.publishedVersion == null) return null;
+      const json = await svc.builder.store.versionFile(site.ownerId, site.projectId, site.publishedVersion, "src/site.json");
+      const name = (JSON.parse(json ?? "{}") as { name?: Partial<Record<"en" | "am", string>> }).name;
+      return name?.[lang] || name?.en || name?.am || null;
+    },
     onFlood: async () => {
       reportError("newsletter: daily confirmation email cap reached", new Error("newsletter flood"));
       const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-      await alertAdmins(adminTelegram(), { en: "Sign-up confirmation emails reached today's cap; new sign-ups wait until tomorrow. Check for abuse.", am: "የምዝገባ ማረጋገጫ ኢሜይሎች የዛሬውን ገደብ ደርሰዋል፤ አዳዲስ ምዝገባዎች እስከ ነገ ይቆያሉ። አላግባብ መጠቀም ካለ ያረጋግጡ።", link: `${appUrl}/en/admin` });
+      await alertAdmins(adminTelegram(), { en: "Sign-up confirmation emails reached today's cap; new sign-ups wait until tomorrow. Check for abuse.", am: "የምዝገባ ማረጋገጫ ኢሜይሎች የዛሬውን ገደብ ደርሰዋል፤ አዳዲስ ምዝገባዎች እስከ ነገ ይቆያሉ። አላግባብ መጠቀም ካለ ያረጋግጡ።", appUrl, path: "/admin" });
     },
   };
 }

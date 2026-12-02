@@ -28,8 +28,8 @@ export interface PaymentNoticeDeps {
 export async function noticeNewPayment(deps: PaymentNoticeDeps, payment: Payment): Promise<void> {
   const link = `${deps.appUrl}/en/admin?tab=payments`;
   const en = `New payment to check: ${names[payment.product].en}, ${birr(payment.amountMinor)}, ${payment.method} ${payment.reference}.`;
-  const am = `የሚረጋገጥ አዲስ ክፍያ፦ ${names[payment.product].am}፣ ${birr(payment.amountMinor)}።`;
-  const tasks: Promise<unknown>[] = [alertAdmins(deps.adminTelegram, { en, am, link })];
+  const am = `የሚረጋገጥ አዲስ ክፍያ፦ ${names[payment.product].am}፣ ${birr(payment.amountMinor)}፣ ${payment.method} ${payment.reference}።`;
+  const tasks: Promise<unknown>[] = [alertAdmins(deps.adminTelegram, { en, am, appUrl: deps.appUrl, path: "/admin?tab=payments" })];
   if (deps.email && deps.adminEmails.length) {
     const body = simpleEmail({ en: [en, `Review it: ${link}`], am: [am] });
     tasks.push(...deps.adminEmails.map((to) => deps.email!.send({ to, subject: `Payment to check: ${birr(payment.amountMinor)} (${payment.reference})`, ...body })));

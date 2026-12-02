@@ -98,7 +98,7 @@ describe("number fields with a minimum and maximum", () => {
   it.each(["1", "20", "4"])("accepts %s", (v) => {
     expect(checkSubmission(form, { guests: v })).toEqual({ ok: true, data: { guests: v } });
   });
-  it.each(["0", "-3", "21", "999999999", "1.5e3"])("refuses %s with the range", (v) => {
+  it.each(["0", "-3", "21", "999999999", "2.5", "1.5e3"])("refuses %s with the range", (v) => {
     const check = checkSubmission(form, { guests: v });
     expect(check.ok).toBe(false);
     if (!check.ok && v !== "1.5e3") expect(check).toEqual({ ok: false, field: "guests", reason: "range", min: 1, max: 20 });

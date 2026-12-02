@@ -70,6 +70,8 @@ export interface NewsletterDeps {
   notify?: (submission: Submission, form: FormDef) => Promise<void>;
   /** Runs work after the answer is sent (the email), so a listed and a new address answer equally fast. */
   defer?: (task: () => Promise<void>) => void;
+  /** The business's name in the visitor's language, from the published site (the email says who is asking). */
+  siteName?: (site: PublicSite, lang: "en" | "am") => Promise<string | null>;
   /** Called once a day when the daily total trips (Sentry and the admins' Telegram). */
   onFlood?: () => Promise<void>;
   now?: () => number;
@@ -104,16 +106,37 @@ export async function beginSignup(deps: NewsletterDeps, site: PublicSite, form: 
   if (state === "unchanged") return { ok: true };
   const l = lang ?? "en";
   const link = (a: "confirm" | "leave", token: string) => `${deps.appUrl}/${l}/subscription?a=${a}&t=${token}`;
-  const where = siteAddress(site);
-  const body = simpleEmail({
-    en: [`Please confirm that you want news from ${where}.`, `Confirm: ${link("confirm", confirm.token)}`, `The link works for ${PENDING_DAYS} days. If you didn't ask for this, ignore this email and you won't be added.`, `Stop at any time: ${link("leave", leave.token)}`],
-    am: [`ከ${where} ዜና ማግኘት እንደሚፈልጉ እባክዎ ያረጋግጡ፦ ${link("confirm", confirm.token)}`, `ሊንኩ ለ${PENDING_DAYS} ቀናት ይሠራል። ይህን ካልጠየቁ ኢሜይሉን ይተዉት፤ አይመዘገቡም።`, `በማንኛውም ጊዜ ለማቆም፦ ${link("leave", leave.token)}`],
-  });
-  const send = () => deps.email!.send({ to: email, subject: `Confirm your subscription · ምዝገባዎን ያረጋግጡ (${where})`, ...body });
+  const host = siteAddress(site);
+  const name = ((await deps.siteName?.(site, l).catch(() => null)) ?? "").trim().slice(0, 80) || host;
+  const leaveUrl = link("leave", leave.token);
+  const body = confirmationEmail({ name, host, confirmUrl: link("confirm", confirm.token), leaveUrl, first: l });
+  const subject = l === "am" ? `ምዝገባዎን ያረጋግጡ (${name}) · Confirm your subscription` : `Confirm your subscription to ${name} · ምዝገባዎን ያረጋግጡ`;
+  const send = () => deps.email!.send({ to: email, subject, ...body });
   if (deps.defer) deps.defer(send);
   else await send();
   return { ok: true };
 }
+
+/** Who is asking and why, one button, and how to undo it; the visitor's language first. */
+export function confirmationEmail(p: { name: string; host: string; confirmUrl: string; leaveUrl: string; first: "en" | "am" }) {
+  const where = p.host && p.host !== p.name ? `${p.name} (${p.host})` : p.name;
+  return simpleEmail({
+    first: p.first,
+    en: [`You (or someone using this address) signed up for news from ${where} on its website. Gojoline hosts ${p.name}'s website and sends this email for them.`],
+    am: [`እርስዎ (ወይም ይህን አድራሻ የሚጠቀም ሰው) ከ${where} ዜና ለማግኘት በድረ-ገጹ ላይ ተመዝግበዋል። የ${p.name}ን ድረ-ገጽ የሚያስተናግደው ጎጆላይን ነው፤ ይህን ኢሜይል የሚልከውም ለእነሱ ነው።`],
+    action: { href: p.confirmUrl, label: { en: "Confirm my subscription", am: "ምዝገባዬን አረጋግጥ" } },
+    after: {
+      en: [`The link works for ${PENDING_DAYS} days. If you do nothing, this address won't be added.`, `Didn't ask for this? Remove this address: ${p.leaveUrl}`],
+      am: [`ሊንኩ ለ${PENDING_DAYS} ቀናት ይሠራል። ምንም ካላደረጉ ይህ አድራሻ አይመዘገብም።`, `ይህን አልጠየቁም? ይህን አድራሻ ያስወግዱ፦ ${p.leaveUrl}`],
+    },
+  });
+}
+
+/** "a•••@gmail.com": enough for the visitor to recognise their address, not to read it. */
+export const maskEmail = (email: string) => {
+  const at = email.lastIndexOf("@");
+  return at > 0 ? `${email[0]}•••${email.slice(at)}` : "•••";
+};
 
 export type LinkResult = { ok: true; site: string } | { ok: false };
 
@@ -155,15 +178,15 @@ export async function leaveList(deps: Pick<NewsletterDeps, "store" | "cloud">, t
 }
 
 /** What a link's page shows before anything is done: which site, or nothing when the link is dead. */
-export async function describeLink(deps: Pick<NewsletterDeps, "store" | "cloud" | "now">, action: "confirm" | "leave", token: unknown): Promise<{ site: string } | null> {
+export async function describeLink(deps: Pick<NewsletterDeps, "store" | "cloud" | "now">, action: "confirm" | "leave", token: unknown): Promise<{ site: string; email: string } | null> {
   const hash = secretHashOf(action === "confirm" ? CONFIRM : LEAVE, token);
   if (!hash) return null;
   if (action === "confirm") {
     const live = await liveConfirm(deps, hash);
-    return live ? { site: siteAddress(live.site) } : null;
+    return live ? { site: siteAddress(live.site), email: maskEmail(live.signup.email) } : null;
   }
   const signup = await deps.store.find("unsubscribe", hash);
-  return signup ? { site: siteAddress(await deps.cloud.publicSite(signup.projectId)) } : null;
+  return signup ? { site: siteAddress(await deps.cloud.publicSite(signup.projectId)), email: maskEmail(signup.email) } : null;
 }
 
 /** The daily cron: pending sign-ups older than 7 days, and confirmed ones whose answer is gone, are deleted. */

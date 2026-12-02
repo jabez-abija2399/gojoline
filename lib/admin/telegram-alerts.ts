@@ -18,9 +18,13 @@ export interface AdminTelegramDeps {
 export interface AdminAlert {
   en: string;
   am: string;
-  /** The admin page to open (absolute address). */
-  link: string;
+  /** Gojoline's address (no trailing slash) and the admin page under the admin's language, e.g. "/admin?tab=payments". */
+  appUrl: string;
+  path: string;
 }
+
+/** The admin page in the admin's own language. */
+export const alertLink = (alert: AdminAlert, locale: "en" | "am") => `${alert.appUrl}/${locale}${alert.path}`;
 
 /** Sends one alert to every admin chat; returns how many got it. Never throws. */
 export async function alertAdmins(deps: AdminTelegramDeps | null | undefined, alert: AdminAlert): Promise<number> {
@@ -30,7 +34,7 @@ export async function alertAdmins(deps: AdminTelegramDeps | null | undefined, al
     chats.map(async (c) => {
       if (!(await deps.isAdmin(c.userId))) return false;
       const words = c.locale === "am" ? alert.am : alert.en;
-      await deps.client.sendMessage(c.chatId, `${escapeHtml(words)}\n${escapeHtml(alert.link)}`);
+      await deps.client.sendMessage(c.chatId, `${escapeHtml(words)}\n${escapeHtml(alertLink(alert, c.locale))}`);
       return true;
     }),
   );
@@ -48,5 +52,5 @@ const FEEDBACK_TYPES = {
 export function feedbackAlert(appUrl: string, feedback: { type: string; rating: number | null }): AdminAlert {
   const kind = FEEDBACK_TYPES[feedback.type as keyof typeof FEEDBACK_TYPES] ?? { en: "feedback", am: "አስተያየት" };
   const stars = feedback.rating ? ` (${feedback.rating}/5)` : "";
-  return { en: `New feedback: ${kind.en}${stars}.`, am: `አዲስ አስተያየት፦ ${kind.am}${stars}።`, link: `${appUrl}/en/admin?tab=feedback` };
+  return { en: `New feedback: ${kind.en}${stars}.`, am: `አዲስ አስተያየት፦ ${kind.am}${stars}።`, appUrl, path: "/admin?tab=feedback" };
 }

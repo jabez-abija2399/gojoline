@@ -3,11 +3,11 @@ import { SectionTitle } from "../components/SectionTitle";
 import { uiText, type UiKey } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import { publishMeta } from "../lib/meta";
-import { rangeProblem, withRange } from "../lib/form-range";
+import { rangeHint, rangeProblem, withRange } from "../lib/form-range";
 import type { FormField, FormSection } from "../lib/types";
 
 /** "confirm": a sign-up list (only an email) waits for the address to confirm from its email. */
-type Status = "idle" | "sending" | "sent" | "confirm" | "error";
+type Status = "idle" | "sending" | "sent" | "confirm" | "error" | "tooMany";
 
 const checks: Partial<Record<FormField["type"], { re: RegExp; message: UiKey }>> = {
   email: { re: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, message: "fieldEmail" },
@@ -22,7 +22,10 @@ export function Form({ section }: { section: FormSection }) {
   const [errors, setErrors] = useState<Record<string, UiKey>>({});
   const [startedAt] = useState(() => Date.now());
   const formRef = useRef<HTMLFormElement>(null);
-  const doneRef = useRef<HTMLParagraphElement>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
+  const [sentTo, setSentTo] = useState("");
+  // Only an email: a sign-up list, confirmed from the visitor's inbox first (Gojoline's double opt-in).
+  const signup = section.fields.length === 1 && section.fields[0]!.type === "email";
   const live = Boolean(publishMeta.dataApiUrl && publishMeta.siteId && publishMeta.siteKey);
   const idPrefix = `f-${section.id}`;
 
@@ -59,8 +62,9 @@ export function Form({ section }: { section: FormSection }) {
       formRef.current?.querySelector<HTMLElement>(`#${idPrefix}-${first.name}`)?.focus();
       return;
     }
+    if (signup) setSentTo(String(data.get(section.fields[0]!.name) ?? "").trim());
     if (!live) {
-      setStatus("sent");
+      setStatus(signup ? "confirm" : "sent");
       return;
     }
     const answers: Record<string, string> = {};
@@ -74,7 +78,7 @@ export function Form({ section }: { section: FormSection }) {
         body: JSON.stringify({ answers, lang, _hp: String(data.get("_hp") ?? ""), _ms: Date.now() - startedAt }),
       });
       const answer = res.ok ? ((await res.json().catch(() => ({}))) as { confirm?: boolean }) : null;
-      setStatus(!answer ? "error" : answer.confirm ? "confirm" : "sent");
+      setStatus(!answer ? (signup && res.status === 429 ? "tooMany" : "error") : answer.confirm ? "confirm" : "sent");
     } catch {
       setStatus("error");
     }
@@ -89,21 +93,34 @@ export function Form({ section }: { section: FormSection }) {
           {section.intro && <p className="max-w-[60ch] text-muted">{text(section.intro)}</p>}
           {!live && <p className="text-muted">{uiText("formPreview", lang)}</p>}
         </div>
-        {status === "sent" || status === "confirm" ? (
-          <p ref={doneRef} role="status" tabIndex={-1} className="rounded-site border border-line bg-primary-soft p-6 text-lg font-semibold">
-            {status === "confirm" ? uiText("formConfirmEmail", lang) : text(section.successMessage)}
-          </p>
+        {status === "confirm" ? (
+          <div ref={doneRef} role="status" tabIndex={-1} className="flex flex-col gap-3 rounded-site border border-line bg-primary-soft p-6">
+            <p className="text-lg font-semibold">
+              {uiText("formConfirmEmail", lang).split("{email}").map((part, i) => (i ? [<strong key={i} className="break-all">{sentTo}</strong>, part] : part))}
+            </p>
+            <p className="text-muted">{uiText("formConfirmListed", lang)}</p>
+            <button type="button" className="btn btn-outline w-fit" onClick={() => setStatus("idle")}>
+              {uiText("formUseOther", lang)}
+            </button>
+          </div>
+        ) : status === "sent" ? (
+          <div ref={doneRef} role="status" tabIndex={-1} className="rounded-site border border-line bg-primary-soft p-6 text-lg font-semibold">
+            {text(section.successMessage)}
+          </div>
         ) : (
           <form ref={formRef} onSubmit={submit} noValidate className="relative flex flex-col gap-4 rounded-site border border-line bg-surface p-6">
             {section.fields.map((f) => {
               const id = `${idPrefix}-${f.name}`;
               const err = errors[f.name];
+              const hint = rangeHint(f);
+              const described = [hint ? `${id}-hint` : "", err ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
+              const whole = f.type === "number" && (f.min !== undefined || f.max !== undefined);
               const common = {
                 id,
                 name: f.name,
                 "aria-required": f.required || undefined,
                 "aria-invalid": err ? true : undefined,
-                "aria-describedby": err ? `${id}-error` : undefined,
+                "aria-describedby": described,
                 className: "min-h-11 w-full rounded-site border border-line bg-white px-3 py-2 text-base aria-[invalid=true]:border-2 aria-[invalid=true]:border-current",
               } as const;
               return (
@@ -112,6 +129,11 @@ export function Form({ section }: { section: FormSection }) {
                     {text(f.label)}
                     {f.required && <span className="text-muted"> ({uiText("required", lang)})</span>}
                   </label>
+                  {hint && (
+                    <p id={`${id}-hint`} className="text-sm text-muted">
+                      {withRange(uiText(hint, lang), f)}
+                    </p>
+                  )}
                   {f.type === "textarea" ? (
                     <textarea {...common} rows={4} maxLength={2000} />
                   ) : f.type === "select" ? (
@@ -128,8 +150,9 @@ export function Form({ section }: { section: FormSection }) {
                       maxLength={f.type === "number" ? undefined : 300}
                       min={f.type === "number" ? f.min : undefined}
                       max={f.type === "number" ? f.max : undefined}
+                      step={whole ? 1 : undefined}
                       autoComplete={f.type === "email" ? "email" : f.type === "tel" ? "tel" : f.name === "name" ? "name" : undefined}
-                      inputMode={f.type === "tel" ? "tel" : f.type === "number" ? "decimal" : undefined}
+                      inputMode={f.type === "tel" ? "tel" : whole ? "numeric" : f.type === "number" ? "decimal" : undefined}
                     />
                   )}
                   {err && (
@@ -147,6 +170,7 @@ export function Form({ section }: { section: FormSection }) {
               </label>
             </div>
             {status === "error" && <p role="alert" className="font-medium">{uiText("formError", lang)}</p>}
+            {status === "tooMany" && <p role="alert" className="font-medium">{uiText("formTooManyEmail", lang)}</p>}
             <button type="submit" className="btn btn-primary" aria-disabled={status === "sending"}>
               {status === "sending" ? uiText("sending", lang) : text(section.submitLabel)}
             </button>

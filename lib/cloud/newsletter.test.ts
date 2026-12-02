@@ -81,7 +81,7 @@ describe("email-list sign-ups (double opt-in)", () => {
     expect(notified).toEqual([]);
 
     const token = tokenIn("confirm");
-    expect(await describeLink(news, "confirm", token)).toEqual({ site: "selam.gojoline.site" });
+    expect(await describeLink(news, "confirm", token)).toEqual({ site: "selam.gojoline.site", email: "a•••@example.com" });
     expect(await confirmSignup(news, token)).toEqual({ ok: true, site: "selam.gojoline.site" });
     const list = await cloud.listSubmissions("alice", projectId);
     expect(list).toHaveLength(1);
@@ -119,7 +119,7 @@ describe("email-list sign-ups (double opt-in)", () => {
     await signUp("leave@example.com", "en");
     await confirmSignup(news, tokenIn("confirm"));
     const leave = tokenIn("leave");
-    expect(await describeLink(news, "leave", leave)).toEqual({ site: "selam.gojoline.site" });
+    expect(await describeLink(news, "leave", leave)).toEqual({ site: "selam.gojoline.site", email: "l•••@example.com" });
     expect(await leaveList(news, leave)).toEqual({ ok: true, site: "selam.gojoline.site" });
     expect(await cloud.listSubmissions("alice", projectId)).toEqual([]);
     expect(await leaveList(news, leave)).toEqual({ ok: false });
@@ -275,3 +275,27 @@ describe("sign-up abuse limits and link safety (security review 2026-12-02)", ()
     expect(resultQuery("secret", "dead", "")).toBe("done=dead");
   });
 });
+
+describe("the confirmation email (design review 2026-12-02)", () => {
+  it("says who is asking and why, in the visitor's language first, with one button and a way to remove the address", async () => {
+    news.siteName = async (_site, lang) => (lang === "am" ? "ሰላም ቡቲክ" : "Selam Boutique");
+    await signUp("reader@example.com", "am");
+    const mail = email.sent.at(-1)!;
+    expect(mail.subject).toBe("ምዝገባዎን ያረጋግጡ (ሰላም ቡቲክ) · Confirm your subscription");
+    expect(mail.text.indexOf("ሰላም ቡቲክ")).toBeLessThan(mail.text.indexOf("You (or someone"));
+    expect(mail.text).toContain("ሰላም ቡቲክ (selam.gojoline.site)");
+    expect(mail.text).toMatch(/Confirm my subscription: https:\/\/gojoline\.afridea\.et\/am\/subscription\?a=confirm&t=/);
+    expect(mail.text).toContain("Didn't ask for this? Remove this address: ");
+    expect(mail.html).toMatch(/<a lang="am" href="https:\/\/gojoline\.afridea\.et\/am\/subscription\?a=confirm&#38;t=[\w-]{43}" style="display:inline-block;min-height:44px/);
+    // An English visitor reads English first.
+    await signUp("reader2@example.com", "en");
+    expect(email.sent.at(-1)!.subject).toBe("Confirm your subscription to Selam Boutique · ምዝገባዎን ያረጋግጡ");
+    expect(email.sent.at(-1)!.text.startsWith("You (or someone using this address) signed up for news from Selam Boutique (selam.gojoline.site)")).toBe(true);
+  });
+
+  it("shows the visitor a masked address on the link's page", async () => {
+    await signUp("reader@example.com", "en");
+    expect(await describeLink(news, "confirm", tokenIn("confirm"))).toEqual({ site: "selam.gojoline.site", email: "r•••@example.com" });
+  });
+});
+
