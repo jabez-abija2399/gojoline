@@ -2,6 +2,7 @@ import { Icon } from "../components/Icon";
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import type { Site } from "../lib/types";
+import { linkableTelegram } from "../lib/example-contacts";
 
 const digits = (v: string) => v.replace(/[^\d+]/g, "");
 
@@ -11,7 +12,7 @@ const dialable = (v: string | undefined) => (v && digits(v).replace(/\+/g, "").l
 /** True when the site has a phone, Telegram or WhatsApp to put in the bar. */
 export function hasStickyActions(site: Site): boolean {
   const b = site.business;
-  return Boolean(dialable(b.phone) || b.telegram || dialable(b.whatsapp));
+  return Boolean(dialable(b.phone) || linkableTelegram(b.telegram) || dialable(b.whatsapp));
 }
 
 /**
@@ -24,8 +25,9 @@ export function StickyActions() {
   if (!hasStickyActions(site)) return null;
   const phone = dialable(b.phone);
   const whatsapp = dialable(b.whatsapp);
-  const message = b.telegram
-    ? { href: `https://t.me/${encodeURIComponent(b.telegram.replace(/^@/, ""))}`, label: uiText("telegramShort", lang) }
+  const telegram = linkableTelegram(b.telegram);
+  const message = telegram
+    ? { href: `https://t.me/${encodeURIComponent(telegram)}`, label: uiText("telegramShort", lang) }
     : whatsapp
       ? { href: `https://wa.me/${whatsapp.replace(/\+/g, "")}`, label: uiText("whatsapp", lang) }
       : null;
