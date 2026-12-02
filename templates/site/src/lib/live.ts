@@ -26,6 +26,14 @@ export function reportCustomFallback(sectionId: string) {
   navigator.sendBeacon?.(`${base}/visits`, new Blob([body], { type: "text/plain" }));
 }
 
+/** A section's own script couldn't load in this browser (the page stayed as prerendered): told to Gojoline once. */
+export function reportSectionFailure(type: string) {
+  const base = api();
+  if (!base) return;
+  const body = JSON.stringify({ path: location.pathname.slice(0, 120), ref: "", script: type, key: publishMeta.siteKey });
+  navigator.sendBeacon?.(`${base}/visits`, new Blob([body], { type: "text/plain" }));
+}
+
 /** What the owner had set at publish time; the pages are prerendered with it, so nothing shifts. */
 export function bakedLive(raw: string | undefined = import.meta.env.VITE_LIVE as string | undefined): LiveInfo {
   if (!raw) return {};

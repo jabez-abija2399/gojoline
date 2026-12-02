@@ -14,7 +14,7 @@ export function Schedule({ section }: { section: ScheduleSection }) {
   const until = (m: number) => {
     const h = Math.floor(m / 60);
     const t = h ? `${h} ${uiText("hourShort", lang)} ${m % 60} ${uiText("minuteShort", lang)}` : `${m} ${uiText("minuteShort", lang)}`;
-    return uiText("inTime", lang).replace("{t}", () => t);
+    return uiText("inTime", lang).replace("{t}", t);
   };
   const badge = (i: number) =>
     next?.index === i ? (

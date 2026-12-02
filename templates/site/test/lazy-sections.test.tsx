@@ -36,17 +36,26 @@ describe("the browser build's section table", () => {
     const table = lazySections({ hero: async () => (loads.push("hero"), Hero), menu: async () => () => <p>Menu</p> });
     const H = table.sectionComponents.hero!;
     expect(renderToString(<H />)).toBe("");
-    expect(await table.loadSections(["hero"])).toBe(true);
-    expect(await table.loadSections(["hero", "unknown"])).toBe(true);
+    expect(await table.loadSections(["hero"])).toEqual([]);
+    expect(await table.loadSections(["hero", "unknown"])).toEqual([]);
     expect(loads).toEqual(["hero"]);
     const Loaded = table.sectionComponents.hero!;
     expect(renderToString(<Loaded />)).toBe("<h1>Hero</h1>");
     expect(renderToString(<>{(() => { const M = table.sectionComponents.menu!; return <M />; })()}</>)).toBe("");
   });
 
-  it("says when a section's script couldn't load (the page then stays as prerendered)", async () => {
-    const table = lazySections({ hero: async () => () => null, menu: () => Promise.reject(new Error("offline")) });
-    expect(await table.loadSections(["hero", "menu"])).toBe(false);
+  it("tries a script that failed once more, and says which still couldn't load (the page then stays as prerendered)", async () => {
+    vi.useFakeTimers();
+    try {
+      let tries = 0;
+      const table = lazySections({ hero: async () => () => null, menu: () => Promise.reject(new Error("offline")), faq: () => (++tries === 1 ? Promise.reject(new Error("blip")) : Promise.resolve(() => null)) });
+      const result = table.loadSections(["hero", "menu", "faq"]);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(await result).toEqual(["menu"]);
+      expect(tries).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the home page's sections in the page script and makes each other page's section its own script", () => {
@@ -110,7 +119,7 @@ describe("the sections a page loads", () => {
       if (page.track || page.myBooking) continue;
       for (const lang of site.languages) {
         lazy.fresh();
-        expect(await loadSections(sectionTypesOf(page.sections))).toBe(true);
+        expect(await loadSections(sectionTypesOf(page.sections))).toEqual([]);
         const own = renderToString(<App site={site} page={page} lang={lang} />);
         await loadSections(Object.values(SECTION_FILES));
         expect(renderToString(<App site={site} page={page} lang={lang} />), `${name} ${page.path} ${lang}`).toBe(own);

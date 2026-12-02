@@ -24,4 +24,4 @@ export function rangeHint(field: Pick<FormField, "type" | "min" | "max">): "fiel
 }
 
 /** Fills {min} and {max} in a range message. */
-export const withRange = (message: string, field: Pick<FormField, "min" | "max">) => message.replace("{min}", () => String(field.min ?? "")).replace("{max}", () => String(field.max ?? ""));
+export const withRange = (message: string, field: Pick<FormField, "min" | "max">) => message.replace("{min}", String(field.min ?? "")).replace("{max}", String(field.max ?? ""));

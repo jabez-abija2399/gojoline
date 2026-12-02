@@ -19,11 +19,14 @@ export function lazySections(loaders: Record<string, () => Promise<AnySection>>,
   const Missing = () => null;
   return {
     sectionComponents: new Proxy(loaded, { get: (table, type: string) => table[type] ?? Missing }),
-    /** Loads these types' code (once each); false if any couldn't load (the page then stays as prerendered). */
-    loadSections: (types: readonly string[]): Promise<boolean> =>
-      Promise.all(types.map((t) => (loaded[t] || !loaders[t] ? undefined : loaders[t]().then((c) => void (loaded[t] = c))))).then(
-        () => true,
-        () => false,
-      ),
+    /**
+     * Loads these types' code (once each), trying a script that failed once more a second later;
+     * says which types still couldn't load (none: the page can hydrate).
+     */
+    loadSections: (types: readonly string[]): Promise<string[]> => {
+      const one = (t: string) => loaders[t]!().then((c) => void (loaded[t] = c));
+      const retry = (t: string) => new Promise((go) => setTimeout(go, 1000)).then(() => one(t));
+      return Promise.all(types.map((t) => (loaded[t] || !loaders[t] ? null : one(t).catch(() => retry(t)).then(() => null, () => t)))).then((r) => r.filter((t): t is string => t !== null));
+    },
   };
 }

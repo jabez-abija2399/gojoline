@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { bookingFromLocation, cancelBooking, fetchBooking, type TrackedBooking } from "../lib/booking-api";
-import { earlyBooking, takeEarlyBooking } from "../lib/booking-early";
-import { addisMomentText, bookingExpiryText, bookingNextText } from "../lib/status-paint";
+import { takeEarlyBooking } from "../lib/booking-early";
+import { addisMomentText, bookingExpiryText, bookingNextText, earlyAnswer } from "../lib/status-paint";
 import { formatDay, formatDuration, formatTime, timeLines, toMin } from "../lib/booking-time";
 import { fill, pageWords, type PageWords } from "../lib/booking-page-text";
 import { useSite } from "../lib/context";
@@ -18,17 +18,20 @@ export function bookingNext(b: TrackedBooking, w: PageWords, business: string): 
 /** While a request waits for the business, the page looks again every minute it is on screen. */
 const POLL_MS = 60_000;
 
-export default function MyBooking() {
+/** The booking page's live part. Its heading is the page's (components/Booking.tsx keeps one h1): this says what it reads. */
+export default function MyBooking({ onHeading }: { onHeading: (text: string | null) => void }) {
   const { site, lang, page, text } = useSite();
   const w = pageWords(lang);
   const business = text(site.name);
   const [which, setWhich] = useState(() => bookingFromLocation(window.location));
   // The page's early script may already have the answer (and shown it): start from it, no reload.
   const [state, setState] = useState<{ booking?: TrackedBooking; error?: "not_found" | "down"; at?: Date; loading: boolean }>(() => {
-    const booking = which ? earlyBooking(which.number) : undefined;
+    const booking = which ? earlyAnswer<TrackedBooking>("__gojoBooking", which.number) : undefined;
     return booking ? { booking, at: new Date(), loading: false } : { loading: Boolean(which) };
   });
   const fromEarly = useRef(Boolean(state.booking));
+  // The page's heading: the booking's number, or the page's title without a link.
+  useEffect(() => onHeading(which ? fill(w.booking, { number: which.number }) : null), [which, w, onHeading]);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<{ text: string; alert?: boolean } | null>(null);
   const nextRef = useRef<HTMLParagraphElement>(null);
@@ -101,7 +104,6 @@ export default function MyBooking() {
   if (!which)
     return (
       <>
-        <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>
         <p>{w.none}</p>
         {ways}
       </>
@@ -110,7 +112,6 @@ export default function MyBooking() {
   const open = b && (b.status === "requested" || b.status === "confirmed");
   return (
     <>
-      <h1 className="font-heading text-3xl font-bold tabular-nums">{fill(w.booking, { number: which.number })}</h1>
       {!b && state.loading && (
         <div role="status" className="booking-track-skeleton">
           <span className="sr-only">{w.loading}</span>

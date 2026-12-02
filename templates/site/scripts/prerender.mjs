@@ -9,7 +9,7 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
-import { CORE_FILE, fontFaceCss, NARROW_FILE, subsetEthiopic } from "./ethiopic-font.mjs";
+import { CORE_FILE, fontFaceCss, subsetEthiopic } from "./ethiopic-font.mjs";
 
 /** Longest one page (or loading the special sections) may take to render. */
 export const PAGE_MS = 10_000;
@@ -192,19 +192,17 @@ async function main() {
    */
   const assetsPath = join(dist, "assets");
   const built = existsSync(assetsPath) ? readdirSync(assetsPath).filter((f) => /\.(js|css)$/.test(f)).map((f) => readFileSync(join(assetsPath, f), "utf8")) : [];
-  const font = await subsetEthiopic(dist, [...pages.map((p) => p.html), ...built], { narrow: pages.some((p) => p.narrow) });
-  const faces = fontFaceCss(assetBase, { core: font.core.file, ...(font.narrow ? { narrow: font.narrow.file } : {}) });
+  // Made subsets are kept with the workspace's packages (never published), by letters and source font.
+  const cacheDir = existsSync(join(root, "node_modules")) ? join(root, "node_modules", ".cache", "gojoline", "ethiopic") : undefined;
+  const font = await subsetEthiopic(dist, [...pages.map((p) => p.html), ...built], { narrow: pages.some((p) => p.narrow), cacheDir });
+  const faces = fontFaceCss(assetBase, { core: font.core, ...(font.narrow ? { narrow: font.narrow } : {}) });
   const wholeCut = `href="${assetBase}fonts/${CORE_FILE}"`;
   for (const { url, html } of pages) {
     const file = url === "/" ? join(dist, "index.html") : join(dist, url.slice(1), "index.html");
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, html.replace(FONT_MARK, () => faces).replaceAll(wholeCut, `href="${assetBase}fonts/${font.core.file}"`));
   }
-  // The whole cuts aren't published once the site has its own subset, unless the built styles still
-  // name one (an owner's styles.css keeps its own rule; the pages' later rules win, so it isn't fetched).
-  const cssNames = built.filter((t) => t.includes("noto-sans-ethiopic-")).join("\n");
-  if (font.core.subset && !cssNames.includes(CORE_FILE)) rmSync(join(dist, "fonts", CORE_FILE), { force: true });
-  if (font.narrow?.subset && !cssNames.includes(NARROW_FILE)) rmSync(join(dist, "fonts", NARROW_FILE), { force: true });
+  // The whole cuts stay published: the pages' rules use them for any Ge'ez letter the subset lacks.
 
   /*
    * First-load JavaScript per kind of page, gzip -9 (the CI budget reads this file, written next to

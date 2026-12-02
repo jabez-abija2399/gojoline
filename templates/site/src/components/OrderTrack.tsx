@@ -2,8 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import { useSite } from "../lib/context";
 import { formatPrice, localePath } from "../lib/i18n";
 import { claimOrder, fetchOrder, orderFromLocation, TX_REF, type TrackedOrder } from "../lib/order-api";
-import { earlyOrder, takeEarly } from "../lib/order-early";
-import { orderNextText, orderSteps } from "../lib/status-paint";
+import { takeEarly } from "../lib/order-early";
+import { accountLabel, earlyAnswer, orderNextText, orderSteps } from "../lib/status-paint";
 import type { Lang, Text } from "../lib/types";
 
 /* The order tracking page's live part: loaded in its own chunk on that page only. */
@@ -107,16 +107,19 @@ export function nextText(o: TrackedOrder, lang: Lang): string {
   return orderNextText(o, words[lang], lang, formatPrice);
 }
 
-export default function OrderTrack() {
+/** The order page's live part. Its heading is the page's (components/Order.tsx keeps one h1): this says what it reads. */
+export default function OrderTrack({ onHeading }: { onHeading: (text: string | null) => void }) {
   const { site, lang, page, text } = useSite();
   const w = words[lang];
   const [which, setWhich] = useState(() => orderFromLocation(window.location));
   // The page's early script may already have the answer (and shown it): start from it, no reload.
   const [state, setState] = useState<{ order?: TrackedOrder; error?: "not_found" | "down"; at?: Date; loading: boolean }>(() => {
-    const order = which ? earlyOrder(which.number) : undefined;
+    const order = which ? earlyAnswer<TrackedOrder>("__gojoOrder", which.number) : undefined;
     return order ? { order, at: new Date(), loading: false } : { loading: Boolean(which) };
   });
   const fromEarly = useRef(Boolean(state.order));
+  // The page's heading: the order's number, or the page's title without a link.
+  useEffect(() => onHeading(which ? w.order.replace("{number}", () => which.number) : null), [which, w, onHeading]);
   const nextRef = useRef<HTMLParagraphElement>(null);
 
   // Another order's link opened in the same tab.
@@ -162,7 +165,6 @@ export default function OrderTrack() {
   if (!which)
     return (
       <>
-        <h1 className="font-heading text-3xl font-bold">{text(page.title)}</h1>
         <p>{w.none}</p>
         {ways}
       </>
@@ -170,7 +172,6 @@ export default function OrderTrack() {
 
   return (
     <>
-      <h1 className="font-heading text-3xl font-bold tabular-nums">{w.order.replace("{number}", () => which.number)}</h1>
       {!o && state.loading && (
         <div role="status" className="order-track-skeleton">
           <span className="sr-only">{w.loading}</span>
@@ -224,7 +225,7 @@ export function Status({ order: o, lang, token, nextRef, onChange }: { order: Tr
             {o.next === "pay" && (
               <ul className="order-accounts" aria-label={w.payTo}>
                 {o.pay.map((a, i) => (
-                  <Account key={i} label={say(a.name) || w.kinds[a.kind as keyof typeof w.kinds] || w.kinds.other} account={a.account} holder={say(a.holder)} lang={lang} />
+                  <Account key={i} label={accountLabel(a, w, lang)} account={a.account} holder={say(a.holder)} lang={lang} />
                 ))}
               </ul>
             )}

@@ -48,7 +48,7 @@ export function Lightbox({ images, index, onChange, onClose }: { images: Image[]
           {src && <img src={src} alt={text(image.alt)} className="max-h-[78dvh] w-auto max-w-full rounded-site object-contain" />}
           <figcaption className="text-center">
             <span className="block">{text(image.alt)}</span>
-            <span aria-live="polite" className="text-sm opacity-80">{uiText("photoOf", lang).replace("{i}", () => String(index! + 1)).replace("{n}", () => String(n))}</span>
+            <span aria-live="polite" className="text-sm opacity-80">{uiText("photoOf", lang).replace("{i}", String(index! + 1)).replace("{n}", String(n))}</span>
           </figcaption>
         </figure>
       )}

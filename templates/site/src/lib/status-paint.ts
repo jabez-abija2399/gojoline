@@ -14,6 +14,16 @@ import type { Lang } from "./types";
 
 type Say = { en?: string; am?: string } | undefined;
 
+/**
+ * The answer the page's early script already read (`window.__gojoOrder.d` / `__gojoBooking.d`),
+ * for this order or booking number, if it has: the page's live part starts from it. (Not written
+ * into the early script; it lives here so the page script that every visitor loads doesn't carry it.)
+ */
+export function earlyAnswer<T extends { number: string }>(started: "__gojoOrder" | "__gojoBooking", number: string): T | undefined {
+  const s = (window as unknown as Record<string, { n?: string; d?: T } | undefined>)[started];
+  return s?.n === number && s.d?.number === number ? s.d : undefined;
+}
+
 /** What an order's status says it needs from the page. */
 export interface OrderStatusData {
   number: string;
@@ -23,7 +33,7 @@ export interface OrderStatusData {
   totalMinor: number;
   method: "pickup" | "delivery";
   txRef: string | null;
-  pay: { holder: Say }[];
+  pay: { kind: string; name?: Say; account: string; holder: Say }[];
 }
 
 /** The order page's words the status needs (components/OrderTrack.tsx). */
@@ -42,6 +52,9 @@ export interface OrderStatusWords {
   readyDelivery: string;
   done: string;
   cancelled: string;
+  payTo: string;
+  holder: string;
+  kinds: Record<string, string>;
 }
 
 /** What the order page says comes next (also read out after a refresh). `price` is lib/i18n's formatPrice. */
@@ -53,6 +66,11 @@ export function orderNextText(o: OrderStatusData, w: OrderStatusWords, lang: Lan
   if (o.next === "ready") return o.method === "delivery" ? w.readyDelivery : w.readyPickup;
   if (o.next === "preparing" && !o.txRef) return w.preparingNoPay;
   return w[o.next];
+}
+
+/** A payment account's name on the page: the shop's own name for it, else its kind ("Telebirr"). */
+export function accountLabel(a: OrderStatusData["pay"][number], w: Pick<OrderStatusWords, "kinds">, lang: Lang): string {
+  return (a.name && (a.name[lang] || a.name.en || a.name.am)) || w.kinds[a.kind] || w.kinds.other || "";
 }
 
 /**
@@ -78,6 +96,7 @@ export function paintOrder(
   steps: typeof orderSteps,
   next: typeof orderNextText,
   price: (p: { amountMinor: number; currency: "ETB" }, lang: Lang) => string,
+  label: typeof accountLabel,
 ): boolean {
   const box = doc.querySelector(".order-track [data-early]");
   const h1 = doc.querySelector(".order-track h1");
@@ -104,6 +123,22 @@ export function paintOrder(
   }
   const say = el("div", "order-next");
   say.appendChild(el("p", "order-next-text font-semibold", next(o, w, lang, price)));
+  // The accounts that text points to (the page adds a Copy button to each when it takes over).
+  if (o.next === "pay" && o.pay.length) {
+    const ul = el("ul", "order-accounts");
+    ul.setAttribute("aria-label", w.payTo);
+    for (const a of o.pay) {
+      const li = el("li", "");
+      const span = el("span", "min-w-0 flex-1");
+      span.appendChild(el("span", "block text-sm text-muted", label(a, w, lang)));
+      span.appendChild(el("span", "block font-semibold tabular-nums [overflow-wrap:anywhere]", a.account));
+      const holder = (a.holder && (a.holder[lang] || a.holder.en || a.holder.am)) || "";
+      span.appendChild(el("span", "block text-sm", w.holder.replace("{name}", () => holder)));
+      li.appendChild(span);
+      ul.appendChild(li);
+    }
+    say.appendChild(ul);
+  }
   box.appendChild(say);
   box.removeAttribute("aria-hidden");
   box.className = "order-track-early";

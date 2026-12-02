@@ -3,7 +3,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { App, findPage } from "./App";
 import { parsePath, uiText } from "./lib/i18n";
 import { setSoldOut } from "./lib/availability";
-import { countVisit, fetchLive, liveChange, mergeLive, type LiveInfo } from "./lib/live";
+import { countVisit, fetchLive, liveChange, mergeLive, reportSectionFailure, type LiveInfo } from "./lib/live";
 import { publishMeta } from "./lib/meta";
 import type { Text } from "./lib/types";
 import { styleString, themeVariables } from "./lib/theme";
@@ -76,8 +76,9 @@ function start(site: Site, prerendered: boolean, baked: LiveInfo, find: (site: S
   );
   if (prerendered) {
     hydrateRoot(container, app);
-  } else {
-    // Live preview (dev server): render on the client and apply theme variables.
+  } else if (import.meta.env.DEV) {
+    // Live preview (dev server only): render on the client and apply theme variables. Published
+    // pages are always prerendered, so their script carries none of this (nor the theme code).
     document.documentElement.lang = lang;
     document.documentElement.setAttribute("style", styleString(themeVariables(site.theme, lang)));
     createRoot(container).render(app);
@@ -90,11 +91,12 @@ if (container.firstElementChild && data) {
   // With the owner's details as they were at publish (`live`): never in the page script.
   const { live, ...site } = JSON.parse(data) as Site & { live?: LiveInfo };
   // This page's sections and special sections (their own small scripts, preloaded by the page)
-  // first, so it renders what was prerendered. If a section's script can't load, the page stays
-  // as it was prerendered (as when the page script itself can't load) instead of losing it.
+  // first, so it renders what was prerendered. If a section's script can't load (after a second
+  // try), the page stays as it was prerendered (as when the page script itself can't load: links
+  // work, the section shows) instead of losing it, and Gojoline is told.
   const page = findPage(site, parsePath(window.location.pathname, site).path) ?? site.pages[0];
   const sections = loadSections(sectionTypesOf(page?.sections ?? []));
-  whenCustomReady(site.pages, () => void sections.then((ok) => ok && start(site, true, live ?? {})));
+  whenCustomReady(site.pages, () => void sections.then((failed) => (failed.length ? reportSectionFailure(failed[0]!) : start(site, true, live ?? {}))));
   if (document.readyState === "complete") countVisit();
   else addEventListener("load", countVisit, { once: true });
 } else if (import.meta.env.DEV) {

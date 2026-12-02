@@ -21,23 +21,19 @@ if (typeof location !== "undefined" && location.pathname.replace(/\/+$/, "").end
  */
 export function MyBookingPage() {
   const { page, text } = useSite();
-  const [Track, setTrack] = useState<ComponentType | null>(null);
+  const [Track, setTrack] = useState<ComponentType<{ onHeading: (text: string | null) => void }> | null>(null);
+  // One heading for the page's whole life (screen readers keep their place), as on the order page.
+  const [heading, setHeading] = useState<string | null>(null);
   useEffect(() => {
     startBookingFetch(location.hash);
     void loadMyBooking().then((c) => setTrack(() => c), () => undefined);
   }, []);
   return (
     <section className="booking-track">
-      {Track ? (
-        <Track />
-      ) : (
-        <>
-          <h1 className="font-heading text-3xl font-bold" suppressHydrationWarning>
-            {text(page.title)}
-          </h1>
-          <div aria-hidden="true" className="booking-track-skeleton" data-early="" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "" }} />
-        </>
-      )}
+      <h1 className="font-heading text-3xl font-bold tabular-nums" suppressHydrationWarning>
+        {heading ?? text(page.title)}
+      </h1>
+      {Track ? <Track onHeading={setHeading} /> : <div aria-hidden="true" className="booking-track-skeleton" data-early="" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "" }} />}
     </section>
   );
 }

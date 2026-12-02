@@ -1,7 +1,7 @@
 import { orderPageWords } from "../components/OrderTrack";
 import { pageWords } from "./booking-page-text";
 import { formatPrice } from "./i18n";
-import { addisMomentText, bookingExpiryText, bookingNextText, orderNextText, orderSteps, paintBooking, paintOrder } from "./status-paint";
+import { accountLabel, addisMomentText, bookingExpiryText, bookingNextText, orderNextText, orderSteps, paintBooking, paintOrder } from "./status-paint";
 import type { Lang } from "./types";
 
 /*
@@ -32,12 +32,12 @@ function request(global: string, number: string, header: string, input: EarlyInp
 
 const only = <T>(languages: readonly Lang[], make: (l: Lang) => T) => Object.fromEntries(languages.map((l) => [l, make(l)]));
 
-const ORDER_WORDS = ["order", "steps", "stepsNoPay", "progress", "pay", "payMany", "wait", "wait_confirm", "preparing", "preparingNoPay", "readyPickup", "readyDelivery", "done", "cancelled"] as const;
+const ORDER_WORDS = ["order", "steps", "stepsNoPay", "progress", "pay", "payMany", "wait", "wait_confirm", "preparing", "preparingNoPay", "readyPickup", "readyDelivery", "done", "cancelled", "payTo", "holder", "kinds"] as const;
 
 /** The order page's early script. */
 export function orderEarlyCode(input: EarlyInput): string {
   const words = only(input.languages, (l) => Object.fromEntries(ORDER_WORDS.map((k) => [k, orderPageWords[l][k]])));
-  const paint = `function(d,l){var W=${JSON.stringify(words)};(${paintOrder.toString()})(document,d,W[l],l,${orderSteps.toString()},${orderNextText.toString()},${formatPrice.toString()})}`;
+  const paint = `function(d,l){var W=${JSON.stringify(words)};(${paintOrder.toString()})(document,d,W[l],l,${orderSteps.toString()},${orderNextText.toString()},${formatPrice.toString()},${accountLabel.toString()})}`;
   return request("__gojoOrder", "^[A-Z]-\\d{4}$", "X-Order-Token", input, paint);
 }
 

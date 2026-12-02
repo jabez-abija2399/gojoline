@@ -14,11 +14,6 @@ let early: { number: string; res: Promise<Response | null> } | null = null;
 type Started = { n: string; r: Promise<Response | null>; d?: TrackedBooking };
 const fromPage = (): Started | undefined => (typeof window !== "undefined" ? (window as unknown as { __gojoBooking?: Started }).__gojoBooking : undefined);
 
-/** The booking the early script already read for this number, if it has. */
-export function earlyBooking(number: string): TrackedBooking | undefined {
-  const started = fromPage();
-  return started?.n === number && started.d?.number === number ? started.d : undefined;
-}
 
 /** The link's #n=…&t=… (the fragment never reaches a server). */
 export function linkBooking(hash: string): { number: string; token: string } | null {

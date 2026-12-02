@@ -103,6 +103,12 @@ describe("the order page's status before its script", () => {
     expect(early.next).toContain(lang === "en" ? "Pay 450 Birr to the account below. Check that the name is Selam Coffee." : "450 ብር ከታች ወዳለው ሂሳብ ይክፈሉ። የሂሳቡ ስም ሰላም ቡና");
     expect(early.steps[0]).toEqual([lang === "en" ? "Order placed" : "ትዕዛዝ ገብቷል", "step", false]);
     expect(root.querySelector("[data-early]")!.getAttribute("aria-hidden")).toBeNull();
+    // The accounts the text points to are there too (the page adds Copy buttons when it takes over).
+    const accounts = root.querySelector(".order-accounts")!;
+    expect(accounts.textContent).toContain("0911 223 344");
+    expect(accounts.textContent).toContain(lang === "en" ? "Name on account: Selam Coffee" : "ሰላም ቡና");
+    expect(accounts.querySelector("button")).toBeNull();
+    const heading = root.querySelector(".order-track h1");
 
     const { problems, errors } = await hydrate(site, page, lang, root);
     expect(problems).toEqual([]);
@@ -114,6 +120,10 @@ describe("the order page's status before its script", () => {
     expect(root.querySelector(".order-next-text")!.textContent).toBe(early.next);
     expect([...root.querySelectorAll(".order-steps li")].map((li) => [li.textContent, li.getAttribute("aria-current"), li.hasAttribute("data-done")])).toEqual(early.steps);
     expect(root.querySelector(".order-accounts")?.textContent).toContain("0911 223 344");
+    expect(root.querySelector(".order-accounts button")).not.toBeNull();
+    // One heading for the page's whole life: the same element, not replaced (screen readers keep their place).
+    expect(root.querySelectorAll("h1")).toHaveLength(1);
+    expect(root.querySelector(".order-track h1")).toBe(heading);
   });
 
   it("asks nothing for a link without a valid order number or token, and leaves the page as it was", async () => {
@@ -147,11 +157,14 @@ describe("the booking page's status before its script", () => {
     // The page names the business as the site does (the early script was given another name here).
     expect(early.next).toContain(business[lang]);
 
+    const heading = root.querySelector(".booking-track h1");
     const { problems, errors } = await hydrate(site, page, lang, root);
     expect(problems).toEqual([]);
     expect(errors).toEqual([]);
     expect(root.querySelector("[data-early]")).toBeNull();
     expect(root.querySelector(".booking-track-skeleton")).toBeNull();
+    expect(root.querySelectorAll("h1")).toHaveLength(1);
+    expect(root.querySelector(".booking-track h1")).toBe(heading);
     expect(root.querySelector(".booking-track h1")!.textContent).toBe(early.h1);
     expect(root.querySelector(".booking-status")!.textContent).toBe(early.status);
     expect(root.querySelector(".booking-next-text")!.textContent).toBe(early.next!.replace(business[lang], name));

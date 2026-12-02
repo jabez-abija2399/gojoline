@@ -36,7 +36,10 @@ if (typeof location !== "undefined" && location.pathname.replace(/\/+$/, "").end
  */
 export function OrderTrackPage() {
   const { page, text } = useSite();
-  const [Track, setTrack] = useState<ComponentType | null>(null);
+  const [Track, setTrack] = useState<ComponentType<{ onHeading: (text: string | null) => void }> | null>(null);
+  // One heading for the page's whole life (screen readers keep their place): the page's title, then
+  // what the early script or the live part says (the order's number).
+  const [heading, setHeading] = useState<string | null>(null);
   useEffect(() => {
     // Already started when this file loaded (below); a no-op then.
     startOrderFetch(location.hash);
@@ -44,16 +47,10 @@ export function OrderTrackPage() {
   }, []);
   return (
     <section className="order-track">
-      {Track ? (
-        <Track />
-      ) : (
-        <>
-          <h1 className="font-heading text-3xl font-bold" suppressHydrationWarning>
-            {text(page.title)}
-          </h1>
-          <div aria-hidden="true" className="order-track-skeleton" data-early="" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "" }} />
-        </>
-      )}
+      <h1 className="font-heading text-3xl font-bold tabular-nums" suppressHydrationWarning>
+        {heading ?? text(page.title)}
+      </h1>
+      {Track ? <Track onHeading={setHeading} /> : <div aria-hidden="true" className="order-track-skeleton" data-early="" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "" }} />}
     </section>
   );
 }
@@ -192,7 +189,7 @@ function Announcer() {
 
 export function summary(lines: OrderLine[], lang: Lang): string {
   const n = itemCount(lines);
-  return n === 0 ? orderText("orderEmptyShort", lang) : `${n === 1 ? orderText("oneItem", lang) : orderText("itemsInOrder", lang).replace("{n}", () => String(n))}, ${formatTotals(lines, lang)}`;
+  return n === 0 ? orderText("orderEmptyShort", lang) : `${n === 1 ? orderText("oneItem", lang) : orderText("itemsInOrder", lang).replace("{n}", String(n))}, ${formatTotals(lines, lang)}`;
 }
 
 /**
@@ -284,7 +281,7 @@ function OrderBar() {
           {n}
         </span>
         <span className="flex-1 text-start">{orderText("viewOrder", lang)}</span>
-        <span className="sr-only">, {n === 1 ? orderText("oneItem", lang) : orderText("itemsInOrder", lang).replace("{n}", () => String(n))}, </span>
+        <span className="sr-only">, {n === 1 ? orderText("oneItem", lang) : orderText("itemsInOrder", lang).replace("{n}", String(n))}, </span>
         <span className="tabular-nums">{formatTotals(lines, lang)}</span>
       </button>
     </div>

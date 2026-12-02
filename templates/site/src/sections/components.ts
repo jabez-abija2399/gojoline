@@ -66,8 +66,8 @@ export const sectionComponents: { [K in SectionType]: ComponentType<SectionProps
 /**
  * Loads these section types' code before a page hydrates. Here every section is already in (the
  * server render, tests and the dev server); the browser build replaces this file with one that
- * loads each section's own script (scripts/only-used-styles.ts) and says whether all arrived.
+ * loads each section's own script (scripts/only-used-styles.ts) and says which couldn't load.
  */
-export async function loadSections(_types: readonly string[]): Promise<boolean> {
-  return true;
+export async function loadSections(_types: readonly string[]): Promise<string[]> {
+  return [];
 }
