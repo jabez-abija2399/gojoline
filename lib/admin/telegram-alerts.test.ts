@@ -71,6 +71,11 @@ describe("linking an admin's chat", () => {
     // A plain relink (the owner flow) keeps the admin's choice.
     await s.link({ userId: "boss2", chatId: "10", username: "b", locale: "en" });
     expect((await s.adminChats()).map((c) => c.userId)).toContain("boss2");
+    // An ordinary relink to another chat does not carry the alerts along.
+    await s.link({ userId: "boss2", chatId: "11", username: "b", locale: "en" });
+    expect((await s.adminChats()).map((c) => c.userId)).not.toContain("boss2");
+    expect(await s.setAdminAlerts("boss2", true)).toBe(true);
+    expect((await s.adminChats()).find((c) => c.userId === "boss2")?.chatId).toBe("11");
     expect(await s.setAdminAlerts("boss2", false)).toBe(true);
     expect((await s.adminChats()).map((c) => c.userId)).not.toContain("boss2");
     expect(await s.setAdminAlerts("nobody", true)).toBe(false);

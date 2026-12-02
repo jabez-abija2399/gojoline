@@ -3,7 +3,7 @@ import { canMove, type MessageStatus } from "@/lib/dashboard/message-status";
 import { randomUUID } from "node:crypto";
 import type { SiteStore } from "@/lib/sites/types";
 import type { FormDef } from "./forms";
-import type { CloudStore, Submission } from "./types";
+import { trustedDomain, type CloudStore, type Submission } from "./types";
 
 export class MemoryCloudStore implements CloudStore {
   private forms = new Map<string, FormDef[]>();
@@ -13,7 +13,7 @@ export class MemoryCloudStore implements CloudStore {
   async publicSite(projectId: string) {
     for (const s of this.sites.all()) {
       if (s.projectId === projectId) {
-        return { siteId: s.id, projectId: s.projectId, ownerId: s.ownerId, siteKey: s.siteKey, status: s.status, url: s.url, customDomain: s.customDomain, offline: Boolean(s.offlineAt), publishedVersion: s.publishedVersion ?? null };
+        return { siteId: s.id, projectId: s.projectId, ownerId: s.ownerId, siteKey: s.siteKey, status: s.status, url: s.url, customDomain: trustedDomain(s.customDomain, s.customDomainVerifiedAt), offline: Boolean(s.offlineAt), publishedVersion: s.publishedVersion ?? null };
       }
     }
     return null;

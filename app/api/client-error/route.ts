@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { readCapped } from "@/lib/api/body";
+import { senderBucket } from "@/lib/cloud/sender";
 import { sameOrigin } from "@/lib/builder/access";
 import { ipAllowed } from "@/lib/cloud/ip-limit";
 import { forwardClientError, sentryCapture } from "@/lib/observability/client-errors";
@@ -16,9 +18,12 @@ const done = () => new Response(null, { status: 204, headers: { "Cache-Control":
 export async function POST(request: Request) {
   if (!(await sameOrigin())) return done();
   const svc = services();
-  if (!(await ipAllowed(svc.rateLimiter, "client-error", await clientIp(), 10).catch(() => false))) return done();
+  const ip = await clientIp();
+  if (!(await ipAllowed(svc.rateLimiter, "client-error", ip, 10).catch(() => false))) return done();
   const raw = await readCapped(request, 1024);
   if (!raw) return done();
-  await forwardClientError({ limiter: svc.rateLimiter, capture: sentryCapture }, raw).catch(() => false);
+  // The sender's network, hashed: its own hourly share of the reports.
+  const sender = createHash("sha256").update(`gojo-client-error:${senderBucket(ip)}`).digest("hex").slice(0, 24);
+  await forwardClientError({ limiter: svc.rateLimiter, capture: sentryCapture }, raw, sender).catch(() => false);
   return done();
 }

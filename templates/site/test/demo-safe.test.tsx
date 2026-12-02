@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { demoSafe } from "../../../scripts/demo-safe.mjs";
 import { App } from "../src/App";
 import { siteSchema } from "../src/lib/schema";
+import { orderLinks } from "../src/lib/order-message";
 import type { Lang, Site } from "../src/lib/types";
 
 const ids = readdirSync(new URL("../presets/", import.meta.url)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
@@ -33,6 +34,11 @@ describe("live demos carry no example contacts", () => {
         expect(html).not.toMatch(EXAMPLE);
       }
     }
+  });
+
+  it("orders never go to the example number, however it is written", () => {
+    for (const whatsapp of ["+251 911 000 000", "0911000000", "0911 000 000", "251911000000"]) expect(orderLinks({ whatsapp }, "hi")).toEqual({});
+    expect(orderLinks({ whatsapp: "0911223344" }, "hi").whatsapp).toContain("wa.me/0911223344");
   });
 
   it("replaces a button a section needs with one to the contact page", () => {

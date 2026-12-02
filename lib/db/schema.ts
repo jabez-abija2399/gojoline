@@ -282,7 +282,7 @@ export const newsletterSignups = pgTable(
     status: text("status", { enum: ["pending", "confirmed"] }).notNull().default("pending"),
     confirmHash: text("confirm_hash").notNull().unique(),
     unsubscribeHash: text("unsubscribe_hash").notNull().unique(),
-    submissionId: uuid("submission_id").references(() => formSubmissions.id, { onDelete: "set null" }),
+    submissionId: uuid("submission_id").references(() => formSubmissions.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   },

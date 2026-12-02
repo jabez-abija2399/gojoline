@@ -20,7 +20,7 @@ ALTER TABLE "project_versions" ADD COLUMN "published_at" timestamp with time zon
 ALTER TABLE "telegram_link_codes" ADD COLUMN "admin" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "telegram_links" ADD COLUMN "admin_alerts" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "newsletter_signups" ADD CONSTRAINT "newsletter_signups_site_id_sites_id_fk" FOREIGN KEY ("site_id") REFERENCES "public"."sites"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "newsletter_signups" ADD CONSTRAINT "newsletter_signups_submission_id_form_submissions_id_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."form_submissions"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "newsletter_signups" ADD CONSTRAINT "newsletter_signups_submission_id_form_submissions_id_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."form_submissions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "newsletter_signups_address_uq" ON "newsletter_signups" USING btree ("site_id","form_key","email");--> statement-breakpoint
 CREATE INDEX "newsletter_signups_pending_idx" ON "newsletter_signups" USING btree ("status","created_at");--> statement-breakpoint
 -- The versions live today count as published (earlier publishes were not recorded).

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BuilderHeader } from "@/components/builder/builder-header";
 import { describeLink } from "@/lib/cloud/newsletter";
+import { resultSite } from "@/lib/cloud/newsletter-result";
+import { senderSecretOf } from "@/lib/cloud/sender";
 import { format, getMessages } from "@/lib/i18n";
 import { isLocale } from "@/lib/i18n/config";
 import { newsletterDeps } from "@/lib/server/services";
@@ -13,7 +15,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/subscripti
 }
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
-/** A site address as shown after a press (only a host name; anything else is left out). */
+/** A site address as shown after a press: a host name we signed (lib/cloud/newsletter-result.ts). */
 const HOST = /^[a-z0-9.-]{1,253}$/i;
 
 /**
@@ -27,8 +29,8 @@ export default async function SubscriptionPage({ params, searchParams }: PagePro
   const sp = await searchParams;
   const t = getMessages(lang).subscription;
   const done = one(sp.done);
-  const shown = one(sp.s);
-  const site = HOST.test(shown) ? shown : t.aSite;
+  const signed = done ? resultSite(senderSecretOf(process.env.BETTER_AUTH_SECRET), { done, s: one(sp.s), e: one(sp.e), k: one(sp.k) }) : null;
+  const site = signed && HOST.test(signed) ? signed : t.aSite;
 
   let title: string;
   let body: string;

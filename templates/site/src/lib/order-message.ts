@@ -37,7 +37,8 @@ const digits = (v: string) => v.replace(/[^\d]/g, "");
 
 // Example handles in the starter sites: someone real may own them, so orders never go there.
 export { EXAMPLE_TELEGRAM };
-const EXAMPLE_PHONE = /^\+?251911000000$/;
+/** The example number as digits: +251 911 000 000, 251911000000 or the local 0911 000 000. */
+const EXAMPLE_PHONE = /^(251|0)?911000000$/;
 
 /** Where an order can go: the owner's Telegram and/or WhatsApp, with the message already typed. */
 export function orderLinks(business: Site["business"], message: string): { telegram?: string; whatsapp?: string } {

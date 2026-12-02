@@ -116,7 +116,7 @@ export async function handleSubmission(deps: SubmitDeps, input: SubmitInput): Pr
   // A sign-up list: nothing reaches the owner until the address confirms from its email.
   if (isSignupForm(form)) {
     if (!deps.newsletter) return deny(503, "unavailable", allowOrigin);
-    const begun = await beginSignup(deps.newsletter, site, form, checked.data[form.fields[0]!.name] ?? "", lang);
+    const begun = await beginSignup(deps.newsletter, site, form, checked.data[form.fields[0]!.name] ?? "", lang, input.ip);
     if (!begun.ok) return deny(begun.error === "too_many" ? 429 : 503, begun.error, allowOrigin);
     return { status: 201, body: { ok: true, confirm: true }, allowOrigin };
   }

@@ -8,7 +8,11 @@ import { makeUser, testDb } from "@/test/db";
 import { toCsv } from "./csv";
 import { DbCloudStore } from "./db-store";
 import { formDef } from "./forms";
-import { describeLink, isSignupForm, LIMITS, purgePendingSignups, confirmSignup, leaveList, type NewsletterDeps } from "./newsletter";
+import { beginSignup, describeLink, isSignupForm, LIMITS, mailbox, purgePendingSignups, confirmSignup, leaveList, type NewsletterDeps } from "./newsletter";
+import { resultQuery, resultSite } from "./newsletter-result";
+import { siteOrigins } from "./submit";
+import { eq } from "drizzle-orm";
+import { formSubmissions, newsletterSignups, sites as sitesTable } from "@/lib/db/schema";
 import { DbNewsletterStore, MemoryNewsletterStore, type NewsletterStore } from "./newsletter-store";
 import { handleSubmission, type SubmitDeps } from "./submit";
 import type { Submission } from "./types";
@@ -54,8 +58,8 @@ beforeEach(async () => {
 }, 30_000);
 
 let ip = 0;
-const signUp = (address: string, lang = "am") =>
-  handleSubmission(deps, { projectId, formKey: "letter", origin: ORIGIN, siteKey, ip: `10.0.0.${++ip}`, body: { answers: { your_email: address }, lang, _hp: "", _ms: 5000 } });
+const signUp = (address: string, lang = "am", from = `10.${Math.floor(++ip / 250)}.0.${ip % 250}`) =>
+  handleSubmission(deps, { projectId, formKey: "letter", origin: ORIGIN, siteKey, ip: from, body: { answers: { your_email: address }, lang, _hp: "", _ms: 5000 } });
 /** The secret in the last email's link of that kind. */
 const tokenIn = (kind: "confirm" | "leave", i = -1) => new RegExp(`/subscription\\?a=${kind}&t=([A-Za-z0-9_-]{43})`).exec(email.sent.at(i)!.text)![1]!;
 
@@ -105,7 +109,7 @@ describe("email-list sign-ups (double opt-in)", () => {
     expect(await confirmSignup(news, token)).toEqual({ ok: false });
     expect(await purgePendingSignups(news.store, now)).toBe(1);
     expect(await cloud.listSubmissions("alice", projectId)).toEqual([]);
-    // Signing up again starts afresh.
+    // Signing up again starts afresh (the old row is gone).
     now = Date.now();
     await signUp("late@example.com");
     expect(await confirmSignup(news, tokenIn("confirm"))).toMatchObject({ ok: true });
@@ -125,13 +129,14 @@ describe("email-list sign-ups (double opt-in)", () => {
     expect(await confirmSignup(news, tokenIn("confirm"))).toEqual({ ok: false });
   });
 
-  it("limits confirmation emails per address and per site", async () => {
-    for (let i = 0; i < LIMITS.perAddressDay; i++) expect((await signUp("same@example.com")).status).toBe(201);
-    expect(await signUp("same@example.com")).toMatchObject({ status: 429, body: { error: "too_many" } });
-    // The refused try counts for the site too.
-    for (let i = 0; i < LIMITS.perSiteDay - LIMITS.perAddressDay - 1; i++) expect((await signUp(`p${i}@example.com`)).status).toBe(201);
+  it("limits confirmation emails per mailbox (however written) and per site", async () => {
+    // One Gmail inbox written three ways: a repeat within 10 minutes sends nothing new, and the
+    // fourth try is refused.
+    for (const a of ["same.person@gmail.com", "SamePerson+news@googlemail.com", "sameperson@gmail.com"]) expect((await signUp(a)).status).toBe(201);
+    expect(await signUp("s.a.m.e.person+x@gmail.com")).toMatchObject({ status: 429, body: { error: "too_many" } });
+    // The refused try counts for the site too: 4 so far.
+    for (let i = 0; i < LIMITS.perSiteDay - 4; i++) expect((await signUp(`p${i}@example.com`)).status).toBe(201);
     expect((await signUp("one-more@example.com")).status).toBe(429);
-    expect(email.sent).toHaveLength(LIMITS.perSiteDay - 1);
   });
 
   it("refuses sign-ups when no email can be sent, and ignores links that can't be ours", async () => {
@@ -149,10 +154,10 @@ describe("newsletter stores agree", () => {
   async function check(store: NewsletterStore, siteId: string, projectId: string) {
     const base = { siteId, projectId, ownerId: "alice", formKey: "letter", email: "a@example.com", lang: "en" };
     expect(await store.begin({ ...base, confirmHash: "c1", unsubscribeHash: "u1" })).toBe("pending");
-    // Asking again replaces the secrets: the old link no longer works.
-    expect(await store.begin({ ...base, confirmHash: "c2", unsubscribeHash: "u2" })).toBe("pending");
-    expect(await store.find("confirm", "c1")).toBeNull();
-    const row = await store.confirm("c2", new Date(Date.now() - 1000_000));
+    // Asking again within 10 minutes changes nothing: the first link keeps working.
+    expect(await store.begin({ ...base, confirmHash: "c2", unsubscribeHash: "u2" })).toBe("unchanged");
+    expect(await store.find("confirm", "c2")).toBeNull();
+    const row = await store.confirm("c1", new Date(Date.now() - 1000_000));
     expect(row).toMatchObject({ email: "a@example.com", status: "confirmed" });
     // Confirmed but without its answer (the owner deleted it): it can start again.
     expect(await store.begin({ ...base, confirmHash: "c3", unsubscribeHash: "u3" })).toBe("pending");
@@ -163,5 +168,110 @@ describe("newsletter stores agree", () => {
   it("in Postgres", async () => {
     const site = await cloud.publicSite(projectId);
     await check(new DbNewsletterStore(db), site!.siteId, projectId);
+  });
+});
+
+describe("sign-up abuse limits and link safety (security review 2026-12-02)", () => {
+  it("normalises a mailbox for the limit: case, +tags, and Gmail's dots", () => {
+    expect(mailbox(" A.B+news@GoogleMail.com ")).toEqual({ address: "ab@gmail.com", domain: "gmail.com" });
+    expect(mailbox("a.b+x@example.com")).toEqual({ address: "a.b@example.com", domain: "example.com" });
+  });
+
+  it("limits one sender network across all sites, one recipient domain, and the day in all (telling admins once)", async () => {
+    const site = (await cloud.publicSite(projectId))!;
+    const form = letter;
+    // Made-up sites, so the sign-ups are kept in memory.
+    news = { ...news, store: new MemoryNewsletterStore() };
+    // One sender network across many sites (other site ids): 10 a day, IPv6 counted per /48.
+    const otherSite = () => ({ ...site, siteId: crypto.randomUUID() });
+    for (let i = 0; i < LIMITS.perSenderDay; i++) expect(await beginSignup(news, otherSite(), form, `net${i}@example.com`, "en", "203.0.113.9")).toEqual({ ok: true });
+    expect(await beginSignup(news, otherSite(), form, "net-more@example.com", "en", "203.0.113.9")).toEqual({ ok: false, error: "too_many" });
+    for (let i = 0; i < LIMITS.perSenderDay; i++) await beginSignup(news, otherSite(), form, `v6-${i}@example.com`, "en", `2001:db8:1:${i}::1`);
+    expect(await beginSignup(news, otherSite(), form, "v6-more@example.com", "en", "2001:db8:1:ffff::2")).toEqual({ ok: false, error: "too_many" });
+
+    let floods = 0;
+    const limiter = new MemoryRateLimiter();
+    const flood = { ...news, limiter, onFlood: async () => void floods++ };
+    // The per-domain cap: a fresh limiter, many sites (site ids) and networks, one domain.
+    let refused = 0;
+    for (let i = 0; i <= LIMITS.perDomainDay; i++) {
+      const r = await beginSignup(flood, { ...site, siteId: `00000000-0000-0000-0000-${String(i).padStart(12, "0")}` }, form, `u${i}@one-domain.example`, "en", `198.51.${Math.floor(i / 9)}.${i % 9}`);
+      if (!r.ok) refused++;
+    }
+    expect(refused).toBe(1);
+    // The daily total: past it nothing goes out, and admins hear about it once.
+    for (let i = 0; i < LIMITS.allDay + 5; i++) await limiter.hit("newsletter:all", LIMITS.allDay, 86_400_000);
+    for (let i = 0; i < 3; i++) expect(await beginSignup(flood, { ...site, siteId: crypto.randomUUID() }, form, `late${i}@example.org`, "en", `192.0.2.${i}`)).toEqual({ ok: false, error: "too_many" });
+    expect(floods).toBe(1);
+  });
+
+  it("sends the email after answering, so a listed and a new address answer alike", async () => {
+    const later: (() => Promise<void>)[] = [];
+    news.defer = (task) => void later.push(task);
+    expect(await signUp("slow@example.com")).toMatchObject({ status: 201 });
+    expect(email.sent).toHaveLength(0);
+    await Promise.all(later.map((t) => t()));
+    expect(email.sent).toHaveLength(1);
+  });
+
+  it("a repeat sign-up within 10 minutes keeps the first link working and sends nothing", async () => {
+    await signUp("keep@example.com");
+    const first = tokenIn("confirm");
+    await signUp("keep@example.com", "en", "198.18.0.1");
+    expect(email.sent).toHaveLength(1);
+    expect(await confirmSignup(news, first)).toMatchObject({ ok: true });
+  });
+
+  it("can't be confirmed while the site is resting or taken down", async () => {
+    await signUp("rest@example.com");
+    const token = tokenIn("confirm");
+    const sites = new DbSiteStore(db);
+    await sites.setOffline("alice", projectId, true);
+    expect(await describeLink(news, "confirm", token)).toBeNull();
+    expect(await confirmSignup(news, token)).toEqual({ ok: false });
+    await sites.setOffline("alice", projectId, false);
+    await db.update(sitesTable).set({ status: "taken_down" }).where(eq(sitesTable.projectId, projectId));
+    expect(await confirmSignup(news, token)).toEqual({ ok: false });
+    await db.update(sitesTable).set({ status: "published" }).where(eq(sitesTable.projectId, projectId));
+    expect(await confirmSignup(news, token)).toMatchObject({ ok: true });
+  });
+
+  it("forgets the address when the owner deletes its answer", async () => {
+    await signUp("gone@example.com");
+    await confirmSignup(news, tokenIn("confirm"));
+    const [answer] = await cloud.listSubmissions("alice", projectId);
+    expect(await cloud.deleteSubmission("alice", projectId, answer!.id)).toBe(true);
+    expect(await db.select().from(newsletterSignups)).toEqual([]);
+    // And the cron clears any confirmed sign-up left without its answer.
+    await signUp("orphan@example.com", "en");
+    await confirmSignup(news, tokenIn("confirm"));
+    await db.update(newsletterSignups).set({ submissionId: null });
+    expect(await purgePendingSignups(news.store)).toBe(1);
+    expect(await db.select().from(formSubmissions).where(eq(formSubmissions.projectId, projectId))).toHaveLength(1);
+  });
+
+  it("shows an unverified own domain nowhere: not as the sender, not as an allowed origin", async () => {
+    await db.update(sitesTable).set({ customDomain: "selam.example", customDomainClaimedAt: new Date() }).where(eq(sitesTable.projectId, projectId));
+    const unverified = (await cloud.publicSite(projectId))!;
+    expect(unverified.customDomain).toBeNull();
+    expect(siteOrigins(unverified)).toEqual([ORIGIN]);
+    await signUp("who@example.com", "en");
+    expect(email.sent.at(-1)!.subject).toContain("selam.gojoline.site");
+    expect(email.sent.at(-1)!.text).not.toContain("selam.example");
+    await db.update(sitesTable).set({ customDomainVerifiedAt: new Date() }).where(eq(sitesTable.projectId, projectId));
+    const verified = (await cloud.publicSite(projectId))!;
+    expect(siteOrigins(verified)).toEqual([ORIGIN, "https://selam.example"]);
+    expect(await confirmSignup(news, tokenIn("confirm"))).toEqual({ ok: true, site: "selam.example" });
+  });
+
+  it("the result page shows a site name only when we signed it, recently", () => {
+    const q = new URLSearchParams(resultQuery("secret", "confirmed", "selam.gojoline.site", 1_000));
+    const read = (over: Record<string, string> = {}, at = 2_000) => resultSite("secret", { done: q.get("done")!, s: q.get("s")!, e: q.get("e")!, k: q.get("k")!, ...over }, at);
+    expect(read()).toBe("selam.gojoline.site");
+    expect(read({ s: "evil.example" })).toBeNull();
+    expect(read({ done: "left" })).toBeNull();
+    expect(read({}, 1_000 + 11 * 60_000)).toBeNull();
+    expect(resultSite("other", { done: "confirmed", s: q.get("s")!, e: q.get("e")!, k: q.get("k")! }, 2_000)).toBeNull();
+    expect(resultQuery("secret", "dead", "")).toBe("done=dead");
   });
 });

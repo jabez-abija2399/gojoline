@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { ipAllowed } from "@/lib/cloud/ip-limit";
 import { confirmSignup, leaveList } from "@/lib/cloud/newsletter";
+import { resultQuery } from "@/lib/cloud/newsletter-result";
+import { senderSecretOf } from "@/lib/cloud/sender";
 import { reportError } from "@/lib/observability/report";
 import { clientIp } from "@/lib/server/request";
 import { newsletterDeps, services } from "@/lib/server/services";
@@ -10,14 +12,15 @@ const form = z.object({ a: z.enum(["confirm", "leave"]), t: z.string().max(100),
 /**
  * The button on /[lang]/subscription (a plain form, no script): confirms a sign-up to a site's email
  * list or takes the address off it (lib/cloud/newsletter.ts), then goes back to the page with the
- * result and the site's address only (never the secret). A press, not the link itself, so mail
+ * result and the site's address, signed (never the link's secret). A press, not the link itself, so mail
  * scanners that open links don't confirm anything.
  */
 export async function POST(request: Request) {
   const data = await request.formData().catch(() => null);
   const parsed = form.safeParse(data ? Object.fromEntries([...data.entries()].filter(([, v]) => typeof v === "string")) : null);
   const lang = parsed.success ? parsed.data.lang : "en";
-  const back = (done: string, site = "") => new Response(null, { status: 303, headers: { location: `/${lang}/subscription?done=${done}${site ? `&s=${encodeURIComponent(site)}` : ""}`, "cache-control": "no-store" } });
+  // The site's name goes back signed (lib/cloud/newsletter-result.ts), never as plain text anyone could write.
+  const back = (done: string, site = "") => new Response(null, { status: 303, headers: { location: `/${lang}/subscription?${resultQuery(senderSecretOf(process.env.BETTER_AUTH_SECRET), done, site)}`, "cache-control": "no-store" } });
   if (!parsed.success) return back("dead");
   if (!(await ipAllowed(services().rateLimiter, "newsletter-link", await clientIp(), 20).catch(() => false))) return back("busy");
   const deps = newsletterDeps();

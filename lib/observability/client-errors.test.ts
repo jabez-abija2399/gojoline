@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRateLimiter } from "@/lib/rate-limit";
-import { forwardClientError, PER_HOUR, type ClientError } from "./client-errors";
+import { forwardClientError, PER_HOUR, PER_SENDER_HOUR, type ClientError } from "./client-errors";
 import { ERROR_ENDPOINT, scrub, watchErrors } from "./error-beacon";
 
 describe("forwardClientError", () => {
@@ -29,6 +29,20 @@ describe("forwardClientError", () => {
     expect(sent[1]!.source).toBeNull();
   });
 
+  it("strips control characters and line breaks, so a report can't forge log lines", async () => {
+    const { sent, deps } = setup();
+    await forwardClientError(deps, body({ m: "Bad\r\nINFO fake line\u0000\u2028x", s: "/landing/\nhome.js" }));
+    expect(sent[0]).toMatchObject({ message: "Bad INFO fake line x", source: "/landing/ home.js" });
+    expect(await forwardClientError(deps, body({ m: "\r\n\t" }))).toBe(false);
+  });
+
+  it("gives one sender only a share of the hour", async () => {
+    const { sent, deps } = setup();
+    for (let i = 0; i < PER_SENDER_HOUR + 3; i++) await forwardClientError(deps, body({ m: `E${i}` }), "net-a");
+    expect(sent).toHaveLength(PER_SENDER_HOUR);
+    expect(await forwardClientError(deps, body({ m: "other sender" }), "net-b")).toBe(true);
+  });
+
   it("refuses anything that isn't a report from a known page", async () => {
     const { sent, deps } = setup();
     for (const raw of ["{", "null", body({ p: "admin" }), body({ m: "" }), body({ extra: 1 }), body({ m: "x".repeat(301) }), body({ l: -1 })]) {
@@ -39,7 +53,7 @@ describe("forwardClientError", () => {
 
   it("stops after an hourly cap for all messages together", async () => {
     const { sent, deps } = setup();
-    for (let i = 0; i < PER_HOUR + 5; i++) await forwardClientError(deps, body({ m: `Error ${i}` }));
+    for (let i = 0; i < PER_HOUR + 5; i++) await forwardClientError(deps, body({ m: `Error ${i}` }), `net-${Math.floor(i / 5)}`);
     expect(sent).toHaveLength(PER_HOUR);
   });
 });

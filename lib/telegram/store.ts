@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
 import { telegramLinkCodes, telegramLinks, telegramUpdates } from "@/lib/db/schema";
 
@@ -66,7 +66,8 @@ export class MemoryTelegramStore implements TelegramStore {
   async link(input: Omit<TelegramLink, "activeProjectId">) {
     const before = this.links.get(input.userId);
     for (const [u, l] of this.links) if (l.chatId === input.chatId) this.links.delete(u);
-    const adminAlerts = input.adminAlerts === true || before?.adminAlerts === true;
+    // Alerts stay with the chat they were turned on for: a relink to another chat turns them off.
+    const adminAlerts = input.adminAlerts === true || (before?.adminAlerts === true && before.chatId === input.chatId);
     this.links.set(input.userId, { ...input, activeProjectId: null, pendingEdit: null, adminAlerts });
   }
   async setAdminAlerts(userId: string, on: boolean) {
@@ -124,7 +125,11 @@ export class DbTelegramStore implements TelegramStore {
     await this.db
       .insert(telegramLinks)
       .values({ ...input, adminAlerts, activeProjectId: null })
-      .onConflictDoUpdate({ target: telegramLinks.userId, set: { chatId: input.chatId, username: input.username, locale: input.locale, activeProjectId: null, pendingEdit: null, ...(adminAlerts ? { adminAlerts } : {}) } });
+      .onConflictDoUpdate({
+        target: telegramLinks.userId,
+        // Admin alerts stay with the chat they were turned on for: a relink to another chat turns them off.
+        set: { chatId: input.chatId, username: input.username, locale: input.locale, activeProjectId: null, pendingEdit: null, adminAlerts: adminAlerts ? true : sql`${telegramLinks.adminAlerts} and ${telegramLinks.chatId} = ${input.chatId}` },
+      });
   }
   async setAdminAlerts(userId: string, on: boolean) {
     const rows = await this.db.update(telegramLinks).set({ adminAlerts: on }).where(eq(telegramLinks.userId, userId)).returning({ userId: telegramLinks.userId });

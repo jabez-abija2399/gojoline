@@ -31,9 +31,14 @@ export interface ClientErrorDeps {
 
 export const SAME_MESSAGE_MS = 10 * 60_000;
 export const PER_HOUR = 60;
+/** One sender's share of the hour, so nobody can use up the whole PER_HOUR alone. */
+export const PER_SENDER_HOUR = 10;
 
-/** Returns true when the report was passed on. Never throws on bad input. */
-export async function forwardClientError(deps: ClientErrorDeps, raw: string): Promise<boolean> {
+/** No control characters (no line breaks to forge log lines), and cut like the browser cuts. */
+const clean = (text: string, max: number) => scrub(text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " "), max).trim();
+
+/** Returns true when the report was passed on. `sender`: a hash of the sender's network. Never throws on bad input. */
+export async function forwardClientError(deps: ClientErrorDeps, raw: string, sender = "unknown"): Promise<boolean> {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -42,10 +47,12 @@ export async function forwardClientError(deps: ClientErrorDeps, raw: string): Pr
   }
   const parsed = report.safeParse(value);
   if (!parsed.success) return false;
-  const message = scrub(parsed.data.m, 300);
+  const message = clean(parsed.data.m, 300);
+  if (!message) return false;
   // A script path on our own site only (a full address is cut to its path; others are dropped).
-  const source = parsed.data.s?.startsWith("/") ? scrub(parsed.data.s, 200) : null;
+  const source = parsed.data.s?.startsWith("/") ? clean(parsed.data.s, 200) || null : null;
   const key = createHash("sha256").update(`${parsed.data.p}\n${message}\n${source ?? ""}`).digest("hex").slice(0, 24);
+  if (!(await deps.limiter.hit(`client-error:sender:${sender}`, PER_SENDER_HOUR, 3_600_000)).allowed) return false;
   const fresh = await deps.limiter.hit(`client-error:once:${key}`, 1, SAME_MESSAGE_MS);
   if (!fresh.allowed) return false;
   if (!(await deps.limiter.hit("client-error:all", PER_HOUR, 3_600_000)).allowed) return false;
