@@ -3,6 +3,7 @@ import type { Database } from "@/lib/db/client";
 import { siteSettings, sites, soldOutItems } from "@/lib/db/schema";
 import { MAX_SOLD_OUT, parseItemKeys } from "@/lib/availability/keys";
 import type { PublicEntry } from "@/lib/cloud/site-cache";
+import { trustedDomain } from "@/lib/cloud/types";
 import { businessInfo, type BusinessInfo } from "./business";
 import { seoSettings, type SeoSettings } from "./seo";
 
@@ -106,6 +107,7 @@ export class DbSiteSettingsStore implements SiteSettingsStore {
         status: sites.status,
         url: sites.url,
         customDomain: sites.customDomain,
+        customDomainVerifiedAt: sites.customDomainVerifiedAt,
         offlineAt: sites.offlineAt,
         publishedVersion: sites.publishedVersion,
         business: siteSettings.business,
@@ -117,7 +119,7 @@ export class DbSiteSettingsStore implements SiteSettingsStore {
       .where(eq(sites.projectId, projectId))
       .limit(1);
     if (!r) return null;
-    const { offlineAt, business, soldOut, ...site } = r;
-    return { site: { ...site, offline: offlineAt !== null }, business: parseBusiness(business), soldOut: parseItemKeys(soldOut ?? []) };
+    const { offlineAt, business, soldOut, customDomainVerifiedAt, ...site } = r;
+    return { site: { ...site, customDomain: trustedDomain(site.customDomain, customDomainVerifiedAt), offline: offlineAt !== null }, business: parseBusiness(business), soldOut: parseItemKeys(soldOut ?? []) };
   }
 }

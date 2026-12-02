@@ -200,7 +200,7 @@ save("school", {
             { name: "parent", label: t("Parent's name", "የወላጅ ስም"), type: "text", required: true },
             { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
             { name: "child", label: t("Child's first name", "የልጁ ስም"), type: "text", required: true },
-            { name: "age", label: t("Child's age", "የልጁ ዕድሜ"), type: "number", required: true },
+            { name: "age", label: t("Child's age", "የልጁ ዕድሜ"), type: "number", required: true, min: 2, max: 18 },
             { name: "level", label: t("Class you are asking for", "የሚፈልጉት ክፍል"), type: "select", required: true, options: gradeOptions },
             { name: "note", label: t("Anything you would like us to know (optional)", "ልናውቀው የሚፈልጉት ነገር (ካለ)"), type: "textarea" },
           ],

@@ -35,7 +35,7 @@ const orderForm = {
     { name: "name", label: t("Your name", "ስምዎ"), type: "text", required: true },
     { name: "phone", label: t("Phone or Telegram", "ስልክ ወይም ቴሌግራም"), type: "tel", required: true },
     { name: "cake", label: t("Which cake?", "የትኛው ኬክ?"), type: "select", required: true, options: [t("Black forest", "ብላክ ፎረስት"), t("Chocolate birthday cake", "የቸኮሌት የልደት ኬክ"), t("Wedding cake", "የሠርግ ኬክ"), t("Something else", "ሌላ")] },
-    { name: "size", label: t("For how many people?", "ለስንት ሰው?"), type: "number" },
+    { name: "size", label: t("For how many people?", "ለስንት ሰው?"), type: "number", min: 1, max: 200 },
     { name: "date", label: t("Date", "ቀን"), type: "date", required: true },
     { name: "message", label: t("Message on the cake", "በኬኩ ላይ የሚጻፈው"), type: "text" },
   ],

@@ -53,7 +53,7 @@ export class MemorySiteStore implements SiteStore, SiteAdminStore {
   }
   async byAddress(candidates: string[]) {
     const all = [...this.sites.values()];
-    return all.find((s) => candidates.includes(s.slug)) ?? all.find((s) => s.customDomain !== null && candidates.includes(s.customDomain)) ?? null;
+    return all.find((s) => candidates.includes(s.slug)) ?? all.find((s) => s.customDomain !== null && s.customDomainVerifiedAt != null && candidates.includes(s.customDomain)) ?? null;
   }
   async recent(limit: number) {
     return [...this.sites.values()].reverse().slice(0, limit);

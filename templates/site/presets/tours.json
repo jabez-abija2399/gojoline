@@ -376,7 +376,9 @@
               "name": "travellers",
               "label": { "en": "Travellers", "am": "የተጓዦች ብዛት" },
               "type": "number",
-              "required": true
+              "required": true,
+              "min": 1,
+              "max": 50
             },
             {
               "name": "notes",

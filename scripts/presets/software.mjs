@@ -192,7 +192,7 @@ save("software", {
             { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
             { name: "shop", label: t("Shop name", "የሱቅ ስም"), type: "text" },
             { name: "kind", label: t("What do you sell?", "ምን ይሸጣሉ?"), type: "select", options: [t("Groceries", "ሸቀጣ ሸቀጥ"), t("Pharmacy", "መድኃኒት"), t("Clothes and shoes", "ልብስና ጫማ"), t("Hardware", "ሃርድዌር"), t("Something else", "ሌላ")] },
-            { name: "branches", label: t("Number of branches", "የቅርንጫፎች ብዛት"), type: "number" },
+            { name: "branches", label: t("Number of branches", "የቅርንጫፎች ብዛት"), type: "number", min: 1, max: 1000 },
           ],
           submitLabel: t("Call me back", "መልሰው ይደውሉልኝ"),
           successMessage: t("Thank you. We will call you within a working day.", "እናመሰግናለን። በአንድ የሥራ ቀን ውስጥ እንደውልልዎታለን።"),

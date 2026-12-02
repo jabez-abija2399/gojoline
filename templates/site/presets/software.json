@@ -341,7 +341,9 @@
             {
               "name": "branches",
               "label": { "en": "Number of branches", "am": "የቅርንጫፎች ብዛት" },
-              "type": "number"
+              "type": "number",
+              "min": 1,
+              "max": 1000
             }
           ],
           "submitLabel": { "en": "Call me back", "am": "መልሰው ይደውሉልኝ" },

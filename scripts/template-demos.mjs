@@ -1,7 +1,8 @@
 // Builds every starter template as a live demo site that Gojoline serves at /demo/<id>/ and shows
 // on the template's preview page: the real site, every page, motion and interaction included.
 // Each preset is built exactly as a customer site, with the site's base set to /demo/<id>/, and
-// the result is copied to public/demo/<id>/.
+// the result is copied to public/demo/<id>/. Example contacts are taken out first (scripts/demo-safe.mjs):
+// a demo visitor must never call or message a stranger who owns the example number or name.
 //
 //   node scripts/template-demos.mjs [id ...]
 //   SHOWCASE_WORKDIR=/path/with/node_modules node scripts/template-demos.mjs   (reuse an installed copy)
@@ -9,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { demoSafe } from "./demo-safe.mjs";
 
 const root = process.cwd();
 const template = join(root, "templates", "site");
@@ -28,7 +30,8 @@ const ids = readdirSync(join(template, "presets")).filter((f) => f.endsWith(".js
 const size = (dir) => readdirSync(dir, { recursive: true }).reduce((n, f) => n + (statSync(join(dir, f)).isFile() ? statSync(join(dir, f)).size : 0), 0);
 for (const id of ids) {
   const base = `/demo/${id}/`;
-  writeFileSync(join(work, "src", "site.json"), readFileSync(join(template, "presets", `${id}.json`)));
+  const preset = JSON.parse(readFileSync(join(template, "presets", `${id}.json`), "utf8"));
+  writeFileSync(join(work, "src", "site.json"), JSON.stringify(demoSafe(preset), null, 2));
   const run = (args) => execFileSync("npx", args, { cwd: work, stdio: "pipe" });
   execFileSync("node", ["--experimental-strip-types", "scripts/validate.ts"], { cwd: work, stdio: "pipe" });
   run(["vite", "build", "--base", base]);

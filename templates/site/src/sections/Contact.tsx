@@ -3,11 +3,13 @@ import { Icon } from "../components/Icon";
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import type { ContactSection } from "../lib/types";
+import { linkableTelegram } from "../lib/example-contacts";
 
 export function Contact({ section }: { section: ContactSection }) {
   const { site, text, lang } = useSite();
   const b = site.business;
   const tel = b.phone?.replace(/[^\d+]/g, "");
+  const telegram = linkableTelegram(b.telegram);
   return (
     <section id={section.id ?? "contact"} className="section">
       <div className="container-site grid gap-8 md:grid-cols-2">
@@ -22,8 +24,8 @@ export function Contact({ section }: { section: ContactSection }) {
                 {uiText("call", lang)}
               </a>
             )}
-            {b.telegram && (
-              <a href={`https://t.me/${encodeURIComponent(b.telegram.replace(/^@/, ""))}`} className="btn btn-outline">
+            {telegram && (
+              <a href={`https://t.me/${encodeURIComponent(telegram)}`} className="btn btn-outline">
                 {uiText("telegram", lang)}
               </a>
             )}

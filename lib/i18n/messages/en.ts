@@ -1,3 +1,4 @@
+import { subscriptionEn } from "./subscription-en";
 import { dashboardEn } from "./dashboard-en";
 import { errorMessages } from "./errors";
 import { feedbackEn } from "./feedback-en";
@@ -1538,6 +1539,23 @@ export const en = {
     colCredits: "Changes left",
     settingsTitle: "Prices and payment accounts",
     settingsHint: "Changes apply right away to the Plan page and to new payments. Payments already sent keep their price.",
+    adminTgTitle: "Admin alerts on Telegram",
+    adminTgHint: "New feedback, payments to check and special sections to check, sent to your own Telegram as well as by email. Only accounts on the admin list get them.",
+    adminTgOn: "On: alerts go to your Telegram{who}.",
+    adminTgOff: "Off. Connect your Telegram to get these alerts there.",
+    adminTgLinkedOff: "Your Telegram{who} is connected; admin alerts are off.",
+    adminTgConnect: "Connect my Telegram",
+    adminTgTurnOn: "Turn on",
+    adminTgTurnOff: "Turn off",
+    adminTgOpenHint: "Open Telegram and press Start in the chat with @{bot}. This page updates by itself.",
+    adminTgWaiting: "Waiting for you to press Start in Telegram…",
+    adminTgNewLink: "Get a new link",
+    adminTgExpired: "The link expired. Press Connect again.",
+    adminTgRetry: "Try again",
+    adminTgOpenLink: "Open Telegram",
+    adminTgFailed: "That didn't work. Please try again.",
+    adminTgUnavailable: "Telegram isn't set up on this server.",
+    adminTgLoading: "Loading",
     settingsPrices: "Prices",
     settingsBirr: "Birr",
     settingsAccounts: "Where customers pay",
@@ -1675,6 +1693,7 @@ export const en = {
     report: "Report a site",
   },
   feedback: feedbackEn,
+  subscription: subscriptionEn,
   growth: growthEn,
   guide: guideEn,
   errors: errorMessages.en,

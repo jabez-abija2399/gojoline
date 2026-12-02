@@ -3,7 +3,8 @@ import { allowedOrigin, cors } from "@/lib/cloud/cors";
 import { itemNames as liveItemNames } from "@/lib/availability/service";
 import { handleSubmission } from "@/lib/cloud/submit";
 import { clientIp } from "@/lib/server/request";
-import { services } from "@/lib/server/services";
+import { inBackground } from "@/lib/server/background";
+import { newsletterDeps, services } from "@/lib/server/services";
 
 /** Public Data API: published sites post their form answers here (CORS, per-site key). */
 type Ctx = RouteContext<"/api/public/sites/[siteId]/forms/[formKey]">;
@@ -27,6 +28,12 @@ const itemNames = async (ownerId: string, projectId: string) => {
   return svc.publish && svc.builder ? liveItemNames({ sites: svc.publish.sites, projects: svc.builder.store }, ownerId, projectId) : new Map();
 };
 
+/** Sign-up lists: the confirmation email goes out after the answer, so every answer takes the same time. */
+function newsletter() {
+  const deps = newsletterDeps();
+  return deps ? { ...deps, defer: (task: () => Promise<void>) => inBackground("newsletter email failed", task) } : undefined;
+}
+
 export async function POST(request: Request, ctx: Ctx) {
   const params = ids.safeParse(await ctx.params);
   const cloud = services().cloud;
@@ -41,7 +48,7 @@ export async function POST(request: Request, ctx: Ctx) {
     body = null;
   }
   const result = await handleSubmission(
-    { cloud, limiter: services().rateLimiter, notifier: services().notifier ?? undefined, entitlements: services().entitlements, soldOut: soldOutNow, itemNames },
+    { cloud, limiter: services().rateLimiter, notifier: services().notifier ?? undefined, entitlements: services().entitlements, soldOut: soldOutNow, itemNames, newsletter: newsletter() },
     {
       projectId: params.data.siteId,
       formKey: params.data.formKey,

@@ -8,6 +8,7 @@ import { ModerateForm } from "@/components/admin/moderate-form";
 import { ReviewForm } from "@/components/admin/review-form";
 import { SpecialSections } from "@/components/admin/special-sections";
 import { SettingsForm } from "@/components/admin/settings-form";
+import { AdminTelegram } from "@/components/admin/admin-telegram";
 import { currentUser } from "@/lib/auth/session";
 import { isAdmin } from "@/lib/billing/service";
 import { isLocale } from "@/lib/i18n/config";
@@ -913,6 +914,9 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
     const values = { ...s, prices: Object.fromEntries(Object.entries(s.prices).map(([k, v]) => [k, birr(v)])) };
     return (
       <section aria-labelledby="settings-title" className="flex flex-col gap-3">
+        <div className="mb-4 border-b border-line pb-6">
+          <AdminTelegram t={t.admin} locale={lang as "en" | "am"} bot={svc.telegram?.username ?? "gojoline_bot"} />
+        </div>
         <h2 id="settings-title" className="text-base font-semibold">{t.admin.settingsTitle}</h2>
         <p className="text-ink-muted">{t.admin.settingsHint}</p>
         <SettingsForm t={t.admin} tb={t.billing} lang={lang} values={values} topupCredits={credits.topupCredits} />

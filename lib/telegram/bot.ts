@@ -84,8 +84,8 @@ export async function handleUpdate(deps: BotDeps, raw: unknown): Promise<void> {
     if (link) return say(botText[link.locale].otherAccount);
     const claim = await deps.store.consumeLinkCode(code);
     if (!claim) return say(botText.en.badCode);
-    await deps.store.link({ userId: claim.userId, chatId, username: msg.from?.username ?? null, locale: claim.locale });
-    return say(botText[claim.locale].linked);
+    await deps.store.link({ userId: claim.userId, chatId, username: msg.from?.username ?? null, locale: claim.locale, ...(claim.admin ? { adminAlerts: true } : {}) });
+    return say(botText[claim.locale][claim.admin ? "adminLinked" : "linked"]);
   }
   if (!link) return say(`${botText.en.notLinked}\n\n${botText.am.notLinked}`);
   const t = botText[link.locale];

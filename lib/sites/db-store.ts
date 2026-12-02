@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
-import { sites } from "@/lib/db/schema";
+import { projectVersions, sites } from "@/lib/db/schema";
 import type { Site, SiteAdminStore, SiteStore } from "./types";
 
 export class DbSiteStore implements SiteStore, SiteAdminStore {
@@ -67,10 +67,21 @@ export class DbSiteStore implements SiteStore, SiteAdminStore {
       const [row] = await this.db.update(sites).set({ ...values, ...(existing.siteKey ? {} : { siteKey: randomBytes(18).toString("base64url") }) }).where(and(eq(sites.id, existing.id), eq(sites.ownerId, ownerId), ne(sites.status, "taken_down"))).returning();
       // Taken down while this publish was running: it stays down.
       if (!row) throw new Error("Site is taken down");
+      await this.markVersionPublished(ownerId, input.projectId, input.publishedVersion);
       return row;
     }
     const [row] = await this.db.insert(sites).values({ ...values, siteKey: randomBytes(18).toString("base64url") }).returning();
+    await this.markVersionPublished(ownerId, input.projectId, input.publishedVersion);
     return row!;
+  }
+
+  /** Remembers that a version went live, so pruning old versions never removes it. */
+  private async markVersionPublished(ownerId: string, projectId: string, number: number | null) {
+    if (number == null) return;
+    await this.db
+      .update(projectVersions)
+      .set({ publishedAt: sql`coalesce(${projectVersions.publishedAt}, now())` })
+      .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.ownerId, ownerId), eq(projectVersions.number, number)));
   }
 
   async setOffline(ownerId: string, projectId: string, offline: boolean): Promise<Site | null> {
@@ -118,7 +129,12 @@ export class DbSiteStore implements SiteStore, SiteAdminStore {
 
   async byAddress(candidates: string[]): Promise<Site | null> {
     if (candidates.length === 0) return null;
-    const rows = await this.db.select().from(sites).where(or(inArray(sites.slug, candidates), inArray(sites.customDomain, candidates))).limit(5);
+    // An own domain counts only once verified: anyone can type a domain they don't own.
+    const rows = await this.db
+      .select()
+      .from(sites)
+      .where(or(inArray(sites.slug, candidates), and(inArray(sites.customDomain, candidates), isNotNull(sites.customDomainVerifiedAt))))
+      .limit(5);
     return rows.find((r) => candidates.includes(r.slug)) ?? rows[0] ?? null;
   }
 

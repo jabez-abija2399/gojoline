@@ -1,6 +1,7 @@
 import { formatPrice } from "./i18n";
 import { formatTotals, type OrderDetails, type OrderLine } from "./order";
 import type { Lang, Site } from "./types";
+import { EXAMPLE_TELEGRAM, linkableTelegram } from "./example-contacts";
 
 /* The message an order sends and where it goes. Loaded with the basket sheet, not the page. */
 
@@ -34,14 +35,15 @@ export function orderMessage(lines: OrderLine[], details: OrderDetails & { phone
 
 const digits = (v: string) => v.replace(/[^\d]/g, "");
 
-/** Example handles in the starter sites: someone real may own them, so orders never go there. */
-export const EXAMPLE_TELEGRAM = /^@?(yourbusiness|yourchurch|bolebunahouse)$/i;
-const EXAMPLE_PHONE = /^\+?251911000000$/;
+// Example handles in the starter sites: someone real may own them, so orders never go there.
+export { EXAMPLE_TELEGRAM };
+/** The example number as digits: +251 911 000 000, 251911000000 or the local 0911 000 000. */
+const EXAMPLE_PHONE = /^(251|0)?911000000$/;
 
 /** Where an order can go: the owner's Telegram and/or WhatsApp, with the message already typed. */
 export function orderLinks(business: Site["business"], message: string): { telegram?: string; whatsapp?: string } {
   const text = encodeURIComponent(message);
-  const tg = business.telegram && !EXAMPLE_TELEGRAM.test(business.telegram) ? business.telegram.replace(/^@/, "") : undefined;
+  const tg = linkableTelegram(business.telegram);
   const wa = business.whatsapp && !EXAMPLE_PHONE.test(digits(business.whatsapp)) ? digits(business.whatsapp) : "";
   return {
     ...(tg ? { telegram: `https://t.me/${encodeURIComponent(tg)}?text=${text}` } : {}),

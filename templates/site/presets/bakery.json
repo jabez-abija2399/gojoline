@@ -400,7 +400,9 @@
             {
               "name": "size",
               "label": { "en": "For how many people?", "am": "ለስንት ሰው?" },
-              "type": "number"
+              "type": "number",
+              "min": 1,
+              "max": 200
             },
             {
               "name": "date",

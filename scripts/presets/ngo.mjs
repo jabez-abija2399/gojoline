@@ -74,7 +74,7 @@ const giveForm = {
   fields: [
     { name: "name", label: t("Your name", "ስምዎ"), type: "text", required: true },
     { name: "phone", label: t("Phone number", "ስልክ ቁጥር"), type: "tel", required: true },
-    { name: "amount", label: t("Amount in Birr", "መጠን በብር"), type: "number", required: true },
+    { name: "amount", label: t("Amount in Birr", "መጠን በብር"), type: "number", required: true, min: 1 },
     { name: "frequency", label: t("How often", "በምን ያህል ጊዜ"), type: "select", required: true, options: [t("Once", "አንድ ጊዜ"), t("Monthly", "በየወሩ")] },
     { name: "towards", label: t("Where it should go", "የሚውልበት"), type: "select", options: [t("Where it is needed most", "በይበልጥ በሚያስፈልግበት"), t("Girls in school", "ሴት ልጆች በትምህርት ቤት"), t("Women's savings groups", "የሴቶች የቁጠባ ቡድኖች"), t("Home gardens and seed", "የጓሮ አትክልትና ዘር"), t("Trees for the lake hills", "ዛፎች ለሐይቁ ኮረብቶች")] },
     { name: "note", label: t("Anything we should know", "ልንረዳው የሚገባ ነገር ካለ"), type: "textarea" },

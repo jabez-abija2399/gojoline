@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { RateLimiter } from "@/lib/rate-limit";
 import { soldOutLines } from "@/lib/availability/public";
 import { checkSubmission, ORDER_FORM } from "./forms";
+import { beginSignup, isSignupForm, type NewsletterDeps } from "./newsletter";
 import type { CloudStore, PublicSite, SubmissionNotifier } from "./types";
 
 export interface SubmitDeps {
@@ -16,6 +17,8 @@ export interface SubmitDeps {
   soldOut?: (projectId: string) => Promise<string[]>;
   /** The live site's item names by key, for the flag the owner reads. */
   itemNames?: (ownerId: string, projectId: string) => Promise<Map<string, Partial<Record<"en" | "am", string>>>>;
+  /** Sign-up forms (only an email) are confirmed by the address first (lib/cloud/newsletter.ts); without it they are refused. */
+  newsletter?: NewsletterDeps;
 }
 
 export interface SubmitInput {
@@ -96,7 +99,10 @@ export async function handleSubmission(deps: SubmitDeps, input: SubmitInput): Pr
   // The sold-out note is written here only, never taken from the visitor.
   const answers = order && body.answers && typeof body.answers === "object" ? { ...(body.answers as Record<string, unknown>), sold_out: undefined } : body.answers;
   const checked = checkSubmission(form, answers);
-  if (!checked.ok) return { status: 422, body: { error: "invalid", field: checked.field }, allowOrigin };
+  if (!checked.ok) {
+    const why = { field: checked.field, ...(checked.reason ? { reason: checked.reason, min: checked.min, max: checked.max } : {}) };
+    return { status: 422, body: { error: "invalid", ...why }, allowOrigin };
+  }
   if (plan) {
     // One sender can use at most a tenth of the site's monthly answers, so nobody can
     // switch off a site's forms by filling its allowance with junk.
@@ -106,12 +112,20 @@ export async function handleSubmission(deps: SubmitDeps, input: SubmitInput): Pr
     if (!(await deps.limiter.hit(`form:month:${site.siteId}`, plan.answersPerMonth, 30 * 86_400_000)).allowed) return deny(429, "plan_limit", allowOrigin);
   }
 
+  const lang = body.lang === "am" || body.lang === "en" ? body.lang : null;
+  // A sign-up list: nothing reaches the owner until the address confirms from its email.
+  if (isSignupForm(form)) {
+    if (!deps.newsletter) return deny(503, "unavailable", allowOrigin);
+    const begun = await beginSignup(deps.newsletter, site, form, checked.data[form.fields[0]!.name] ?? "", lang, input.ip);
+    if (!begun.ok) return deny(begun.error === "too_many" ? 429 : 503, begun.error, allowOrigin);
+    return { status: 201, body: { ok: true, confirm: true }, allowOrigin };
+  }
+
   // A basket order with an item the owner has since marked sold out is kept (the chat message
   // has gone already) and flagged, so the owner sees it before confirming. Orders v2 will refuse.
   // Only looked up when the order names items (sites published before keys send none).
   const named = Array.isArray(body.keys) && body.keys.some((k) => typeof k === "string" && k !== "");
   const flagged = order && named && deps.soldOut ? soldOutLines(body.keys, await deps.soldOut(site.projectId)) : [];
-  const lang = body.lang === "am" || body.lang === "en" ? body.lang : null;
   if (flagged.length) {
     // The owner sees their own item names (from the live site), never the visitor's words.
     const names = deps.itemNames ? await deps.itemNames(site.ownerId, site.projectId) : new Map<string, Partial<Record<"en" | "am", string>>>();
