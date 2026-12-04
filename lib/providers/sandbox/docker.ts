@@ -151,6 +151,12 @@ export class DockerSiteSandbox implements SiteSandbox {
     return { ok: res.exitCode === 0, output: tail(`${res.stdout}\n${res.stderr}`.trim(), 6000), durationMs: Date.now() - started };
   }
 
+  async warmPreview() {
+    await this.syncLocked();
+    // Nothing to do when the copy already matches the files (an older image without the check builds).
+    await this.exec(["sh", "-c", "node scripts/preview-current.mjs || npm run build --silent"], { timeoutS: BUILD_TIMEOUT_MS / 1000 });
+  }
+
   async buildForPublish(env: Record<string, string>) {
     const started = Date.now();
     await this.syncLocked();

@@ -4,3 +4,7 @@ dist-ssr
 .vite
 public/stock
 test
+.gojo-preview
+.gojo-preview.*
+.gojo-preview-inputs
+.gojo-build.lock
