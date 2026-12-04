@@ -10,12 +10,6 @@ export interface SiteSandbox extends Workspace {
   snapshotFiles(): Promise<Record<string, string>>;
   /** Replaces the project's editable files with a saved version. */
   restoreFiles(files: Record<string, string>): Promise<void>;
-  /**
-   * Builds the copy the builder's preview loads (a few files, like a published site) when the
-   * workspace has none for its current files; the open preview switches to it by itself. Only
-   * where previews are served from that copy (our own server's workspaces).
-   */
-  warmPreview?(): Promise<void>;
   stop(): Promise<void>;
   /** Writes the owner's photos (public/images/...) into the site. */
   writeAssets(files: { path: string; data: Buffer }[]): Promise<void>;

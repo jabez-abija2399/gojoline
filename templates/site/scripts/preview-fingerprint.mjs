@@ -1,4 +1,5 @@
-// What the site is built from: every file under src/ and public/ by path, size and content.
+// What the site is built from: every file under src/, public/ and scripts/ and the template's
+// build files, by path, size and content.
 // Content, not file times: opening the builder writes the same files again (with new times), and
 // that must not make the last build look out of date. The builder's preview
 // (scripts/preview-from-build.ts) shows the last build only while this still matches.
@@ -6,7 +7,12 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const DIRS = ["src", "public"];
+const DIRS = ["src", "public", "scripts"];
+/** Template files outside those folders that also shape the build. */
+const FILES = ["index.html", "utility.html", "vite.config.ts", "package.json"];
+/** A file changed within this long may change again within the same second (file times through
+ * tar are whole seconds): its hash is never taken from the memo ("racy git"). */
+const RACY_MS = 2000;
 
 /**
  * @param {string} root
@@ -33,7 +39,7 @@ export function inputFingerprint(root, memo) {
         continue;
       }
       let known = memo?.get(path);
-      if (!known || known.size !== st.size || known.mtimeMs !== st.mtimeMs) {
+      if (!known || known.size !== st.size || known.mtimeMs !== st.mtimeMs || Date.now() - st.mtimeMs < RACY_MS) {
         let hash = "";
         try {
           hash = createHash("sha1").update(readFileSync(full)).digest("hex");
@@ -47,5 +53,11 @@ export function inputFingerprint(root, memo) {
     }
   };
   for (const d of DIRS) walk(join(root, d), d);
+  for (const f of FILES) {
+    const full = join(root, f);
+    const st = statSync(full, { throwIfNoEntry: false });
+    if (!st?.isFile()) continue;
+    lines.push(`${f}\t${st.size}\t${createHash("sha1").update(readFileSync(full)).digest("hex")}`);
+  }
   return createHash("sha256").update(lines.join("\n")).digest("hex");
 }

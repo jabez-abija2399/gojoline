@@ -16,9 +16,6 @@ export async function openPreview(deps: Pick<BuilderDeps, "store" | "sandboxes" 
   const token = await deps.lock.acquire(key, 60_000);
   try {
     const sandbox = await deps.sandboxes.open(projectId, token ? await filesForEdit(latest.files, pilot) : null);
-    // A workspace that just started has no finished copy for its preview yet: build one in the
-    // background (builds in a workspace take turns), and the open preview switches to it.
-    if (token && sandbox.warmPreview) void sandbox.warmPreview().catch((e: unknown) => console.warn("preview warm-up build failed", projectId, e instanceof Error ? e.message : e));
     return sandbox.previewUrl;
   } finally {
     if (token) await deps.lock.release(key, token);

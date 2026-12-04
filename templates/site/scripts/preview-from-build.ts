@@ -126,12 +126,12 @@ export function previewFromBuild(opts: { root?: string; now?: () => number; watc
   return {
     name: "gojo-preview-from-build",
     apply: "serve",
-    config: () => ({ server: { watch: { ignored: [`**/${SNAPSHOT_DIR}/**`, `**/${SNAPSHOT_DIR}.*/**`, "**/.gojo-build.lock/**"] } } }),
+    config: () => ({ server: { watch: { ignored: [`**/${SNAPSHOT_DIR}/**`, `**/${SNAPSHOT_DIR}.*/**`] } } }),
     configureServer(server) {
       const root = opts.root ?? server.config.root;
       const dir = join(root, SNAPSHOT_DIR);
-      // A preview opened before its copy was ready (a workspace just started) switches to the copy
-      // once a build has made one: open development pages are told to reload.
+      // A development page open when a build makes the copy current is told to reload, so it
+      // switches to the copy.
       let lastMark = snapshotFingerprint(root);
       const timer = setInterval(() => {
         const mark = snapshotFingerprint(root);
