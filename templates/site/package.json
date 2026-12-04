@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "check": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/gojoline/tsc.tsbuildinfo && node --experimental-strip-types scripts/validate.ts",
-    "build": "npm run check && node scripts/vite-builds.mjs && node scripts/prerender.mjs && node --experimental-strip-types --no-warnings scripts/custom-budget.mjs",
+    "build": "npm run check && node scripts/vite-builds.mjs && node scripts/prerender.mjs && node --experimental-strip-types --no-warnings scripts/custom-budget.mjs && node scripts/preview-snapshot.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run"
   },

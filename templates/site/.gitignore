@@ -2,3 +2,5 @@ node_modules
 dist
 dist-ssr
 first-load.json
+.gojo-preview
+.gojo-preview.*
