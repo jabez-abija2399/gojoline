@@ -60,7 +60,12 @@ export function snapshotFingerprint(root: string): string | null {
 /** Whether the copy was built from exactly what the workspace holds now. */
 export function snapshotIsCurrent(root: string, memo?: Map<string, { size: number; mtimeMs: number; hash: string }>): boolean {
   const built = snapshotFingerprint(root);
-  return built !== null && built === inputFingerprint(root, memo);
+  try {
+    return built !== null && built === inputFingerprint(root, memo);
+  } catch {
+    // Unreadable workspace files: the development server answers, as without a copy.
+    return false;
+  }
 }
 
 /**

@@ -4,7 +4,7 @@
 // that must not make the last build look out of date. The builder's preview
 // (scripts/preview-from-build.ts) shows the last build only while this still matches.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const DIRS = ["src", "public", "scripts"];
@@ -32,8 +32,9 @@ export function inputFingerprint(root, memo) {
     for (const name of names) {
       const full = join(dir, name);
       const path = `${rel}/${name}`;
-      const st = statSync(full, { throwIfNoEntry: false });
-      if (!st) continue;
+      // Links are never followed (a loop would never end) and never count as site files.
+      const st = lstatSync(full, { throwIfNoEntry: false });
+      if (!st || st.isSymbolicLink()) continue;
       if (st.isDirectory()) {
         walk(full, path);
         continue;
@@ -55,7 +56,7 @@ export function inputFingerprint(root, memo) {
   for (const d of DIRS) walk(join(root, d), d);
   for (const f of FILES) {
     const full = join(root, f);
-    const st = statSync(full, { throwIfNoEntry: false });
+    const st = lstatSync(full, { throwIfNoEntry: false });
     if (!st?.isFile()) continue;
     lines.push(`${f}\t${st.size}\t${createHash("sha1").update(readFileSync(full)).digest("hex")}`);
   }
