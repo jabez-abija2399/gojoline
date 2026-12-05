@@ -4,6 +4,8 @@ import { join, relative } from "node:path";
 import { CUSTOM_CODE, checkWritePath } from "@/lib/agent/workspace";
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-ssr", "test", ".vite", "presets", "stock", ".gojo-preview", ".gojo-preview.next", ".gojo-preview.old"]);
+/** Marks a workspace's builds leave beside the template (scripts/preview-*.mjs, build-turn.mjs): never template files. */
+const SKIP_FILES = new Set([".gojo-preview-inputs", ".gojo-preview-failed", ".gojo-build"]);
 const BINARY = /\.(woff2?|png|jpe?g|webp|avif|ico)$/i;
 
 export const TEMPLATE_ROOT = join(process.cwd(), "templates", "site");
@@ -23,6 +25,7 @@ export function templateFiles(root = TEMPLATE_ROOT): TemplateFile[] {
         if (!SKIP_DIRS.has(name)) walk(full);
         continue;
       }
+      if (SKIP_FILES.has(name)) continue;
       const path = relative(root, full).replace(/\\/g, "/");
       out.push({ path, content: BINARY.test(path) ? readFileSync(full) : readFileSync(full, "utf8") });
     }

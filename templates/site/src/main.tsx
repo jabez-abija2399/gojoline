@@ -110,4 +110,6 @@ if (container.firstElementChild && data) {
   });
   // Words still to be filled ("[your question]") are marked in the preview, never on a published site.
   void import("./lib/placeholder-marks").then((m) => m.markPlaceholders());
+  // When a build has made the fast copy of this site, the preview moves to it (when the owner is idle).
+  void import("./lib/preview-switch").then((m) => m.watchForCopy());
 }

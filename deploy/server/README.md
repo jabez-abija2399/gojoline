@@ -161,6 +161,7 @@ Keep the "Zero spend budget" too: it emails you if real money is ever charged.
 - **Is it up?** `curl -s https://gojoline.afridea.et/api/health` prints `{"ok":true}`.
 - **Logs:** `cd /opt/gojoline/deploy/server && sudo docker compose logs --tail 100 app`
 - **Deploy now:** `sudo gojoline-update --force`
+- **Caddyfile changes:** the update checks the new file (`caddy validate`) before deploying anything and restarts Caddy by itself; an invalid file fails the deploy (`DEPLOY FAILED … invalid Caddyfile` in the journal) and nothing changes.
 - **After changing a script in `deploy/server/`:** run `sudo bash /opt/gojoline/deploy/server/setup.sh` once to install it.
 - **Site workspaces:** `sudo docker ps --filter label=gojoline.sandbox=1` (at most 2 run at once; idle ones stop after 15 minutes).
 - **Runner logs:** `cd /opt/gojoline/deploy/server && sudo docker compose logs --tail 50 runner`
