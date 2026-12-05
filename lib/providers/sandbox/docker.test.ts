@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tarFiles, verifyPreview } from "@/deploy/server/runner/lib";
-import { DockerSandboxProvider } from "./docker";
+import { DockerSandboxProvider, isBuilding, oneBuildAtATime } from "./docker";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
@@ -136,5 +136,39 @@ describe("DockerSandboxProvider (through the runner)", () => {
     await site.writeAssets([{ path: "public/images/a.webp", data: Buffer.from([1]) }, { path: "src/evil.ts", data: Buffer.from("x") }]);
     expect(r.files.has("public/images/a.webp")).toBe(true);
     expect(r.files.has("src/evil.ts")).toBe(false);
+  });
+
+  it("warms a just-started preview with one build, and skips it while another build runs", async () => {
+    const r = fakeRunner();
+    const site = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
+    const warm = (c: { path: string; body: Record<string, unknown> }) => c.path === "/exec" && (c.body.cmd as string[]).join(" ") === "node scripts/preview-warm.mjs";
+    await site.warmPreview!();
+    expect(r.calls.filter(warm)).toHaveLength(1);
+    let finish = () => {};
+    const other = oneBuildAtATime(ID, () => new Promise<void>((res) => (finish = res)));
+    await site.warmPreview!();
+    expect(r.calls.filter(warm)).toHaveLength(1);
+    finish();
+    await other;
+    expect(isBuilding(ID)).toBe(false);
+  });
+});
+
+describe("one build at a time per site", () => {
+  it("runs a site's builds one after another, other sites' at once, and goes on after a failure", async () => {
+    const order: string[] = [];
+    let finishA = () => {};
+    const a = oneBuildAtATime("p1", () => new Promise<void>((res) => (finishA = () => { order.push("a"); res(); })));
+    const b = oneBuildAtATime("p1", async () => { order.push("b"); });
+    const c = oneBuildAtATime("p2", async () => { order.push("c"); });
+    await c;
+    expect(order).toEqual(["c"]);
+    expect(isBuilding("p1")).toBe(true);
+    finishA();
+    await Promise.all([a, b]);
+    expect(order).toEqual(["c", "a", "b"]);
+    await expect(oneBuildAtATime("p1", async () => { throw new Error("build broke"); })).rejects.toThrow("build broke");
+    expect(await oneBuildAtATime("p1", async () => 7)).toBe(7);
+    expect(isBuilding("p1")).toBe(false);
   });
 });

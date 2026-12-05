@@ -74,6 +74,29 @@ export class DockerSandboxProvider implements SandboxProvider {
   }
 }
 
+/**
+ * One build at a time per site, in this process (the app runs as one process on our server): an
+ * edit's or a publish's build waits for a preview warm-up that is running, and a warm-up is skipped
+ * while any other build runs. Builds write the same dist/ folder, which a publish then reads.
+ */
+const building = new Map<string, Promise<unknown>>();
+
+export async function oneBuildAtATime<T>(project: string, fn: () => Promise<T>): Promise<T> {
+  for (let ahead = building.get(project); ahead; ahead = building.get(project)) await ahead.catch(() => undefined);
+  const run = fn();
+  building.set(project, run);
+  try {
+    return await run;
+  } finally {
+    if (building.get(project) === run) building.delete(project);
+  }
+}
+
+/** Whether a build of this site is running now. */
+export function isBuilding(project: string): boolean {
+  return building.has(project);
+}
+
 const b64 = (c: string | Buffer) => (typeof c === "string" ? Buffer.from(c, "utf8") : c).toString("base64");
 
 export class DockerSiteSandbox implements SiteSandbox {
@@ -145,13 +168,29 @@ export class DockerSiteSandbox implements SiteSandbox {
   }
 
   async runBuild(opts: { timeoutMs?: number } = {}): Promise<BuildResult> {
+    return oneBuildAtATime(this.project, () => this.build(opts));
+  }
+
+  private async build(opts: { timeoutMs?: number }): Promise<BuildResult> {
     const started = Date.now();
     await this.syncLocked();
     const res = await this.exec(["npm", "run", "build", "--silent"], { timeoutS: Math.ceil((opts.timeoutMs ?? BUILD_TIMEOUT_MS) / 1000) });
     return { ok: res.exitCode === 0, output: tail(`${res.stdout}\n${res.stderr}`.trim(), 6000), durationMs: Date.now() - started };
   }
 
+  async warmPreview() {
+    if (isBuilding(this.project)) return;
+    await oneBuildAtATime(this.project, async () => {
+      await this.syncLocked();
+      await this.exec(["node", "scripts/preview-warm.mjs"], { timeoutS: BUILD_TIMEOUT_MS / 1000 });
+    });
+  }
+
   async buildForPublish(env: Record<string, string>) {
+    return oneBuildAtATime(this.project, () => this.publishBuild(env));
+  }
+
+  private async publishBuild(env: Record<string, string>) {
     const started = Date.now();
     await this.syncLocked();
     const res = await this.exec(["npm", "run", "build", "--silent"], { env, timeoutS: BUILD_TIMEOUT_MS / 1000 });

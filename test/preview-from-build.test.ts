@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { inputFingerprint } from "../templates/site/scripts/preview-fingerprint.mjs";
 import { cacheControl, PLACEHOLDER_MARKS, previewFromBuild, SNAPSHOT_DIR, SNAPSHOT_MARK, snapshotFile, snapshotIsCurrent, withPlaceholderMarks } from "../templates/site/scripts/preview-from-build";
@@ -141,5 +142,34 @@ describe("the preview middleware", () => {
     fresh();
     const get = await start();
     expect((await get("/")).status).toBe(299);
+  });
+});
+
+describe("the warm-up after a workspace starts", () => {
+  const script = resolve("templates/site/scripts/preview-warm.mjs");
+  /** Runs it with a stand-in npm that only notes it was asked to build. */
+  const warm = () => {
+    const bin = join(root, ".bin");
+    make(".bin/npm", '#!/bin/sh\necho "$@" > "$(dirname "$0")/../built-by-npm"\n');
+    chmodSync(join(bin, "npm"), 0o755);
+    return spawnSync(process.execPath, [script], { cwd: root, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }).status;
+  };
+
+  it("builds nothing while the copy is current", () => {
+    fresh();
+    snap();
+    expect(warm()).toBe(0);
+    expect(existsSync(join(root, "built-by-npm"))).toBe(false);
+  });
+
+  it("builds when there is no copy or it is out of date", () => {
+    fresh();
+    expect(warm()).toBe(0);
+    expect(existsSync(join(root, "built-by-npm"))).toBe(true);
+    rmSync(join(root, "built-by-npm"));
+    snap();
+    make("src/site.json", '{"name":"Changed"}');
+    expect(warm()).toBe(0);
+    expect(existsSync(join(root, "built-by-npm"))).toBe(true);
   });
 });

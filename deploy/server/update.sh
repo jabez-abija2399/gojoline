@@ -15,6 +15,7 @@ TARGET=$(git rev-parse origin/main)
 if [ "${1:-}" != "--force" ] && [ "$(cat "$STATE" 2>/dev/null)" = "$TARGET" ]; then
   exit 0
 fi
+PREVIOUS=$(cat "$STATE" 2>/dev/null || true)
 git reset --quiet --hard "$TARGET"
 cd deploy/server
 echo "$(date -u +%FT%TZ) deploying ${TARGET:0:7}"
@@ -24,6 +25,17 @@ nice -n 10 ionice -c3 docker compose build --pull app runner renderer
 nice -n 10 ionice -c3 docker build --pull -q -t gojoline-sandbox -f sandbox/Dockerfile ../../templates/site >/dev/null
 docker compose pull --quiet caddy
 docker compose up -d --remove-orphans
+# Caddy reads its Caddyfile through a bind mount of the file, which keeps the old file once git has
+# replaced it: when the Caddyfile changed, check the new one and restart Caddy to read it (about a
+# second without HTTPS). An invalid file is never loaded; the running config keeps serving.
+if [ -z "$PREVIOUS" ] || ! git diff --quiet "$PREVIOUS" "$TARGET" -- Caddyfile 2>/dev/null; then
+  if docker compose run --rm --no-deps -T --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+    docker compose restart caddy
+    echo "$(date -u +%FT%TZ) Caddyfile changed: Caddy restarted"
+  else
+    echo "$(date -u +%FT%TZ) CADDYFILE INVALID: not loaded, Caddy keeps the previous config" >&2
+  fi
+fi
 # Healthy within 2 minutes, or say so loudly in the journal (journalctl -u gojoline-update).
 for _ in $(seq 1 24); do
   if docker compose exec -T app node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then

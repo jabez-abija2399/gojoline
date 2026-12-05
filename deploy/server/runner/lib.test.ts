@@ -31,6 +31,7 @@ describe("sandbox runner helpers", () => {
 
   it("runs only allowed commands, as node, with a timeout and VITE_ variables only", () => {
     expect(execArgs("gojo-x", ["npm", "run", "build"], { timeoutS: 300, env: { VITE_DATA_API: "https://a" } })).toEqual(["exec", "-u", "node", "-w", "/site", "-e", "VITE_DATA_API=https://a", "gojo-x", "timeout", "-k", "5", "300", "npm", "run", "build"]);
+    expect(execArgs("gojo-x", ["node", "scripts/preview-warm.mjs"], { timeoutS: 300 })).not.toBeNull();
     expect(execArgs("gojo-x", ["sh", "-c", "id"], { timeoutS: 5 })).toBeNull();
     expect(execArgs("gojo-x", ["bash"], { timeoutS: 5 })).toBeNull();
     expect(execArgs("gojo-x", ["npm"], { timeoutS: 5, env: { PATH: "/tmp" } })).toBeNull();
