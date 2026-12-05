@@ -135,12 +135,12 @@ export function previewFromBuild(opts: { root?: string; now?: () => number; watc
     configureServer(server) {
       const root = opts.root ?? server.config.root;
       const dir = join(root, SNAPSHOT_DIR);
-      // A development page open when a build makes the copy current is told to reload, so it
-      // switches to the copy.
+      // A development page open when a build makes the copy current is told so, and moves to the
+      // copy when the owner is idle (src/lib/preview-switch.ts).
       let lastMark = snapshotFingerprint(root);
       const timer = setInterval(() => {
         const mark = snapshotFingerprint(root);
-        if (mark && mark !== lastMark && snapshotIsCurrent(root, memo)) server.ws.send({ type: "full-reload", path: "*" });
+        if (mark && mark !== lastMark && snapshotIsCurrent(root, memo)) server.ws.send({ type: "custom", event: "gojo:copy-ready" });
         lastMark = mark;
       }, opts.watchMs ?? 1000);
       timer.unref?.();
