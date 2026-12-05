@@ -197,7 +197,8 @@ describe("builds of a workspace take turns", () => {
   const script = resolve("templates/site/scripts/build-turn.mjs");
   const turn = (warm = false) => spawnSync(process.execPath, [script], { cwd: root, env: { ...process.env, GOJO_WARM: warm ? "1" : "" }, timeout: 20_000 });
   const mark = (pid: number, kind: string) => writeFileSync(join(root, ".gojo-build"), `${pid} ${kind}`);
-  const holder = () => spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+  const holder = (warm = false) => spawn("sleep", ["30"], { detached: true, stdio: "ignore", env: { ...process.env, GOJO_WARM: warm ? "1" : "" } });
+  const later = () => new Promise<number | null>((r) => spawn(process.execPath, [script], { cwd: root, stdio: "ignore" }).once("exit", r));
   const gone = (pid: number) => {
     try {
       process.kill(pid, 0);
@@ -228,7 +229,7 @@ describe("builds of a workspace take turns", () => {
 
   it("stops a running warm-up for a real build", async () => {
     fresh();
-    const h = holder();
+    const h = holder(true);
     const exited = new Promise((r) => h.once("exit", r));
     mark(h.pid!, "warm");
     expect(turn().status).toBe(0);
@@ -242,8 +243,27 @@ describe("builds of a workspace take turns", () => {
     mark(h.pid!, "build");
     setTimeout(() => h.kill("SIGKILL"), 600);
     const started = Date.now();
-    const res = await new Promise<number | null>((r) => spawn(process.execPath, [script], { cwd: root, stdio: "ignore" }).once("exit", r));
-    expect(res).toBe(0);
+    expect(await later()).toBe(0);
     expect(Date.now() - started).toBeGreaterThan(500);
+  });
+
+  it("never signals a process only because the mark calls it a warm-up", async () => {
+    fresh();
+    const h = holder(false);
+    let killed = false;
+    h.once("exit", () => (killed = true));
+    mark(h.pid!, "warm");
+    setTimeout(() => {
+      expect(killed).toBe(false);
+      h.kill("SIGKILL");
+    }, 600);
+    expect(await later()).toBe(0);
+  });
+
+  it("takes over a mark it cannot read", () => {
+    fresh();
+    mkdirSync(join(root, ".gojo-build"));
+    expect(turn().status).toBe(0);
+    expect(readFileSync(join(root, ".gojo-build"), "utf8")).toBe(`${process.pid} build`);
   });
 });
