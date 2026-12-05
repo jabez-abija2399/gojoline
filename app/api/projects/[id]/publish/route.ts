@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { json, guardBuilder } from "@/lib/api/guard";
 import { currentUser } from "@/lib/auth/session";
+import { isAdmin } from "@/lib/billing/service";
 import { refreshTemplateUsage } from "@/lib/landing/template-usage";
 import { ndjsonSender } from "@/lib/builder/stream";
 import type { OnStage } from "@/lib/publish/progress";
@@ -18,7 +19,8 @@ async function setup(id: string, mutating: boolean) {
   const deps = services().publish;
   const user = await currentUser();
   if (!deps || !user) return { error: json(503, { error: "unavailable" }) } as const;
-  return { deps, user } as const;
+  // Admins may publish demo sites (an address ending in -demo, lib/demos).
+  return { deps, user: { ...user, admin: isAdmin(user) } } as const;
 }
 
 export async function GET(_request: Request, ctx: RouteContext<"/api/projects/[id]/publish">) {

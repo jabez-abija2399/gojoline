@@ -26,7 +26,8 @@ export class DbSiteStore implements SiteStore, SiteAdminStore {
     const [row] = await this.db
       .select({ n: sql<number>`count(*)::int` })
       .from(sites)
-      .where(and(eq(sites.ownerId, ownerId), ne(sites.projectId, exceptProjectId), eq(sites.status, "published")));
+      // Demo sites (an admin's, address ending in -demo) never count towards a plan's limit.
+      .where(and(eq(sites.ownerId, ownerId), ne(sites.projectId, exceptProjectId), eq(sites.status, "published"), sql`${sites.slug} not like '%-demo'`));
     return Number(row?.n ?? 0);
   }
 

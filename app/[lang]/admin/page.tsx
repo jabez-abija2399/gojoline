@@ -9,6 +9,8 @@ import { ReviewForm } from "@/components/admin/review-form";
 import { SpecialSections } from "@/components/admin/special-sections";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { AdminTelegram } from "@/components/admin/admin-telegram";
+import { DemoForm } from "@/components/admin/demo-form";
+import { markClaimDone } from "./demo-actions";
 import { currentUser } from "@/lib/auth/session";
 import { isAdmin } from "@/lib/billing/service";
 import { isLocale } from "@/lib/i18n/config";
@@ -16,7 +18,7 @@ import { format, getMessages } from "@/lib/i18n";
 import { adminStats, analytics, services } from "@/lib/server/services";
 import { cookies } from "next/headers";
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, BadgePercent, ChartColumn, CircleCheck, Code, Cpu, Flag, Globe, LayoutDashboard, Megaphone, MessageSquareHeart, Monitor, Moon, Route, Settings2, Sun, Sprout, TrendingDown, TrendingUp, Users, Wallet, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgePercent, ChartColumn, CircleCheck, Code, Cpu, Flag, Gift, Globe, LayoutDashboard, Megaphone, MessageSquareHeart, Monitor, Moon, Route, Settings2, Sun, Sprout, TrendingDown, TrendingUp, Users, Wallet, X } from "lucide-react";
 import { SourcesView } from "@/components/admin/sources-view";
 import { SHORT_CODES, SHORT_LINKS, shortUrl } from "@/lib/growth/short-links";
 import { addisDay } from "@/lib/dashboard/stats";
@@ -56,8 +58,8 @@ const usdSmall = new Intl.NumberFormat("en-US", { style: "currency", currency: "
 const usd = (nano: number) => (nano > 0 && nano < 1e7 ? usdSmall : usdFmt).format(nano / 1e9);
 /** Text people typed may be in either language; screen readers need to know which. */
 const langOf = (s: string) => (/[\u1200-\u137F]/.test(s) ? "am" : "en");
-const DONE = ["ok", "deploy_failed", "failed", "not_found"] as const;
-const TABS = ["overview", "analytics", "sources", "special", "payments", "reports", "feedback", "sites", "users", "growth", "costs", "discounts", "posts", "settings"] as const;
+const DONE = ["ok", "deploy_failed", "failed", "not_found", "busy", "no_account", "unavailable"] as const;
+const TABS = ["overview", "analytics", "sources", "special", "payments", "reports", "feedback", "sites", "demos", "users", "growth", "costs", "discounts", "posts", "settings"] as const;
 type Tab = (typeof TABS)[number];
 type AdminUserPlan = (typeof PLAN_IDS)[number];
 
@@ -80,14 +82,15 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
   const jar = await cookies();
   const savedTheme = readCookie((n) => jar.get(n)?.value, "adminTheme");
   const theme = (["light", "dark", "system"] as const).find((x) => x === savedTheme) ?? "system";
-  const [counts, fbCounts, specialCount] = await Promise.all([
+  const [counts, fbCounts, specialCount, newClaims] = await Promise.all([
     adminStats().overview(),
     // A count, not the page: without it the admin still opens.
     svc.feedback.countByStatus().catch((e: unknown) => (reportError("feedback count failed", e), emptyCounts())),
     svc.publish?.customReviews?.store.countPending().catch((e: unknown) => (reportError("special count failed", e), 0)) ?? 0,
+    svc.demos?.newClaims().catch((e: unknown) => (reportError("claim count failed", e), 0)) ?? 0,
   ]);
-  const badge: Partial<Record<Tab, number>> = { special: specialCount, payments: counts.pendingPayments, reports: counts.openReports, feedback: fbCounts.new };
-  const icons: Record<Tab, typeof LayoutDashboard> = { overview: LayoutDashboard, special: Code, payments: Wallet, reports: Flag, feedback: MessageSquareHeart, sites: Globe, users: Users, growth: Sprout, costs: Cpu, analytics: ChartColumn, sources: Route, discounts: BadgePercent, posts: Megaphone, settings: Settings2 };
+  const badge: Partial<Record<Tab, number>> = { special: specialCount, payments: counts.pendingPayments, reports: counts.openReports, feedback: fbCounts.new, demos: newClaims };
+  const icons: Record<Tab, typeof LayoutDashboard> = { overview: LayoutDashboard, special: Code, payments: Wallet, reports: Flag, feedback: MessageSquareHeart, sites: Globe, demos: Gift, users: Users, growth: Sprout, costs: Cpu, analytics: ChartColumn, sources: Route, discounts: BadgePercent, posts: Megaphone, settings: Settings2 };
   const navItem = (x: Tab, compact: boolean) => {
     const Icon = icons[x];
     return (
@@ -147,6 +150,7 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
           {tab === "reports" && <Reports />}
           {tab === "feedback" && <FeedbackTab />}
           {tab === "sites" && <Sites />}
+          {tab === "demos" && <Demos />}
           {tab === "users" && <UsersTab />}
           {tab === "growth" && <GrowthTab />}
           {tab === "costs" && <Costs />}
@@ -739,6 +743,70 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
                 <ModerateForm t={t.admin} siteId={g.siteId} lang={lang} tab="reports" ops={g.siteStatus === "taken_down" ? ["dismiss"] : ["take_down", "dismiss"]} />
               </li>
             ))}
+          </ul>
+        )}
+      </section>
+    );
+  }
+
+  async function Demos() {
+    const d = t.admin.demos;
+    const list = (await svc.demos?.list(100)) ?? [];
+    const day = new Intl.DateTimeFormat(lang === "am" ? "am-ET" : "en-GB", { dateStyle: "medium" });
+    return (
+      <section aria-labelledby="demos-title" className="flex flex-col gap-3">
+        <h2 id="demos-title" className="text-base font-semibold">{d.title}</h2>
+        <p className="text-ink-muted">{d.intro}</p>
+        {list.length === 0 ? (
+          <p className="text-ink-muted">{d.empty}</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {list.map(({ site, projectName, claims }) => {
+              const resting = Boolean(site.offlineAt) || site.status !== "published";
+              const open = claims.filter((c) => c.status === "new");
+              return (
+                <li key={site.id} className="flex flex-col gap-3 rounded-xl border border-line bg-white p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold">{projectName}</p>
+                      <p className="font-mono text-xs text-ink-muted">{site.slug}</p>
+                    </div>
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${resting ? "bg-paper text-ink-muted" : "border border-lagoon bg-white text-lagoon"}`}>
+                      {resting ? d.resting : format(d.liveUntil, { date: site.demoUntil ? day.format(site.demoUntil) : "" })}
+                    </span>
+                  </div>
+                  {site.url && (
+                    <a href={site.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-11 pointer-fine:min-h-9 w-fit items-center break-all font-medium text-ink underline underline-offset-4">{t.admin.openSite}</a>
+                  )}
+                  {claims.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                      <p className="font-medium">{format(d.claims, { n: open.length })}</p>
+                      <ul className="flex flex-col gap-2">
+                        {claims.slice(0, 10).map((c) => (
+                          <li key={c.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-paper p-3">
+                            <div className="min-w-0">
+                              <p lang={langOf(c.name)} className="font-medium">{c.name} · <a href={`tel:${c.phone}`} className="underline underline-offset-4">{c.phone}</a></p>
+                              {c.note && <p lang={langOf(c.note)} className="whitespace-pre-wrap break-words">{c.note}</p>}
+                              <p className="text-xs text-ink-muted">{dateFmt.format(c.createdAt)} · {c.lang === "am" ? "አማርኛ" : "English"}</p>
+                            </div>
+                            {c.status === "new" ? (
+                              <form action={markClaimDone}>
+                                <input type="hidden" name="claimId" value={c.id} />
+                                <input type="hidden" name="lang" value={lang} />
+                                <PostSubmit working={d.working} className="min-h-11 pointer-fine:min-h-9 rounded-lg border border-line bg-white px-3 font-medium hover:border-faint">{d.markDone}</PostSubmit>
+                              </form>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-lagoon"><CircleCheck aria-hidden="true" className="size-4" /> {d.done}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <DemoForm t={d} siteId={site.id} lang={lang} resting={resting} />
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

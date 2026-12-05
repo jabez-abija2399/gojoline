@@ -36,6 +36,11 @@ export interface RenderedPage {
   sections: string[];
 }
 
+/** A free demo (publishMeta.demo): kept out of search engines and the sitemap. */
+export function isDemo(): boolean {
+  return publishMeta.demo !== null;
+}
+
 /** The Data API's origin (the order and booking pages connect to it early), or null. */
 export function dataApiOrigin(): string | null {
   try {
@@ -116,7 +121,7 @@ export function render(url: string): RenderedPage | null {
     .join("");
   const head = [
     `<title>${escapeHtml(title)}</title>`,
-    page.track || page.myBooking ? `<meta name="robots" content="noindex">` : "",
+    page.track || page.myBooking || publishMeta.demo ? `<meta name="robots" content="noindex">` : "",
     description ? `<meta name="description" content="${escapeHtml(description)}">` : "",
     `<meta property="og:title" content="${escapeHtml(title)}">`,
     description ? `<meta property="og:description" content="${escapeHtml(description)}">` : "",
@@ -156,6 +161,7 @@ export function render(url: string): RenderedPage | null {
     sections: page.track || page.myBooking ? [] : sectionModules(page.sections),
     ...(page.track ? { noindex: true, preload: "order" as const } : {}),
     ...(page.myBooking ? { noindex: true, preload: "booking" as const } : {}),
+    ...(publishMeta.demo ? { noindex: true } : {}),
   };
 }
 

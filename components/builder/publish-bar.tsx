@@ -14,7 +14,7 @@ const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.Sh
 // Shown only inside the open Publish dialog: not in the builder's first download.
 const DomainSection = dynamic(() => import("./domain-section").then((m) => m.DomainSection));
 
-type Info = { slug: string; url: string | null; status: "pending" | "published" | "taken_down" | null; publishedVersion: number | null; publishedAt?: string | null; prefix: string; suffix: string };
+type Info = { slug: string; url: string | null; status: "pending" | "published" | "taken_down" | null; publishedVersion: number | null; publishedAt?: string | null; prefix: string; suffix: string; demo?: boolean; demoSlug?: string | null };
 type Phase = { kind: "idle" } | { kind: "publishing"; stage?: PublishStage } | { kind: "lost" } | { kind: "done"; url: string } | { kind: "error"; code: string; where?: PublishWhere };
 
 interface Props {
@@ -47,6 +47,8 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   const doneRef = useRef<HTMLHeadingElement>(null);
   // Once the owner types an address, reloading the publish info must not replace it.
   const editedRef = useRef(false);
+  // Admins only, before the first publish: a free demo for a business (lib/demos).
+  const [asDemo, setAsDemo] = useState(false);
 
   const load = useCallback(async () => {
     const data: Info | null = await fetch(`/api/projects/${projectId}/publish`)
@@ -261,6 +263,26 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
                       {previewUrl}
                     </p>
                   </div>
+                  {info?.demoSlug && (
+                    <label className="flex items-start gap-3 rounded-lg border border-line p-3">
+                      <input
+                        type="checkbox"
+                        checked={asDemo}
+                        onChange={(e) => {
+                          setAsDemo(e.target.checked);
+                          editedRef.current = true;
+                          setSlug(e.target.checked ? info.demoSlug! : info.slug);
+                        }}
+                        aria-describedby="publish-demo-hint"
+                        className="mt-1 size-5 shrink-0 accent-ink"
+                      />
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-medium">{t.publishAsDemo}</span>
+                        <span id="publish-demo-hint" className="text-ink-muted">{t.publishAsDemoHint}</span>
+                      </span>
+                    </label>
+                  )}
+                  {info?.demo && <p className="rounded-lg bg-paper px-3 py-2 text-ink-muted">{t.publishDemoNote}</p>}
                 </>
               )}
               {reviewPending ? (

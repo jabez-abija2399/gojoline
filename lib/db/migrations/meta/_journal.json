@@ -253,6 +253,13 @@
       "when": 1796190050073,
       "tag": "0035_launch_safety",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796454754383,
+      "tag": "0036_demo_sites",
+      "breakpoints": true
     }
   ]
 }

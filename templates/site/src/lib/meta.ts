@@ -15,7 +15,28 @@ export const publishMeta = {
   siteKey: (import.meta.env.VITE_SITE_KEY as string | undefined) || undefined,
   /** The host answers with its own resting page when the owner takes the site offline (Cloudflare). */
   restAtHost: import.meta.env.VITE_REST_AT_HOST === "1",
+  /** A free demo Gojoline made for a business that hasn't claimed it yet: banner, no search engines. */
+  demo: demoMeta(import.meta.env.VITE_DEMO as string | undefined),
 };
+
+export interface DemoMeta {
+  /** The business the demo was made for. */
+  name: string;
+  /** Gojoline's "this is my business" page for this demo. */
+  claimUrl: string;
+}
+
+export function demoMeta(raw: string | undefined): DemoMeta | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<DemoMeta>;
+    const url = typeof v.claimUrl === "string" ? new URL(v.claimUrl) : null;
+    if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) return null;
+    return { name: typeof v.name === "string" ? v.name.slice(0, 80) : "", claimUrl: url.href };
+  } catch {
+    return null;
+  }
+}
 
 /** The owner's Google and share preview (dashboard → Settings), set at publish time. */
 export interface SeoMeta {

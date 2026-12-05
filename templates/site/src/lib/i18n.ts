@@ -91,6 +91,8 @@ const ui = {
     today: "Today",
     restingTitle: "This site is resting",
     restingBody: "It is closed for now. Please come back soon.",
+    demoNotice: "Free demo made by Gojoline for {name}. Not the official website.",
+    demoClaim: "This is my business, make it mine",
   },
   am: {
     call: "ይደውሉልን",
@@ -154,6 +156,8 @@ const ui = {
     today: "ዛሬ",
     restingTitle: "ይህ ድረ-ገጽ ለጊዜው አርፏል",
     restingBody: "ለጊዜው ዝግ ነው። እባክዎ በቅርቡ ይመለሱ።",
+    demoNotice: "ጎጆላይን ለ{name} የሠራው ነፃ የሙከራ ድረ-ገጽ ነው። ይፋዊ ድረ-ገጹ አይደለም።",
+    demoClaim: "ይህ የኔ ንግድ ነው፣ የኔ ይሁን",
   },
 } as const;
 

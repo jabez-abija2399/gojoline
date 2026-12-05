@@ -19,7 +19,9 @@ import type { EntitlementsResolver } from "@/lib/billing/entitlements";
 import type { ProjectStore } from "@/lib/projects/types";
 import type { PublishFile, PublishProvider } from "@/lib/providers/publish/types";
 import type { SandboxProvider } from "@/lib/providers/sandbox/types";
-import { checkSlug, suggestSlug } from "@/lib/sites/slug";
+import { checkSlug, isDemoSlug, suggestDemoSlug, suggestSlug } from "@/lib/sites/slug";
+import { demoEnv, demoUntilFrom } from "@/lib/demos/env";
+import type { DemoStore } from "@/lib/demos/types";
 import { libraryPhoto } from "@/lib/template/files";
 import { PRESET_IDS, presetSiteJson } from "@/lib/template/presets";
 import type { Site, SiteStore } from "@/lib/sites/types";
@@ -77,6 +79,8 @@ export interface PublishDeps {
   availability?: AvailabilityStore;
   /** Keeps the published name and hero photo for the public showcase card. */
   showcase?: Pick<ShowcaseStore, "savePublished">;
+  /** Demo sites (lib/demos): when a new demo rests. Without it demos can't be published. */
+  demos?: Pick<DemoStore, "setUntil">;
   /** Called after anything the showcase lists may have changed (clears its cache). */
   showcaseChanged?: () => void;
   /** Building is paused (no sandbox): publishing answers "paused" before doing anything. */
@@ -130,6 +134,8 @@ export type PublishOutcome =
 export interface PublishUser {
   id: string;
   verified: boolean;
+  /** An admin: may publish demo sites (an address ending in -demo, lib/demos). */
+  admin?: boolean;
 }
 
 /** What the publish dialog shows before the owner publishes. */
@@ -140,6 +146,10 @@ export async function publishInfo(deps: PublishDeps, user: PublishUser, projectI
   const slug = site?.slug ?? suggestSlug(project.name, `site-${projectId.slice(0, 8)}`);
   return {
     slug,
+    /** This site is a demo (its address can't change, so neither can that). */
+    demo: site ? isDemoSlug(site.slug) : false,
+    /** Admins only, before the first publish: the address "Publish as demo" would use. */
+    demoSlug: !site && user.admin && deps.demos ? suggestDemoSlug(project.name, `site-${projectId.slice(0, 8)}`) : null,
     url: site?.url ?? null,
     status: site?.status ?? null,
     publishedVersion: site?.publishedVersion ?? null,
@@ -163,6 +173,9 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
   const slug = existing?.slug ?? requestedSlug.trim().toLowerCase();
   const problem = checkSlug(slug);
   if (problem) return { ok: false, error: problem === "format" ? "slug_format" : "slug_reserved" };
+  // Addresses ending in -demo are demos, which only admins publish (lib/demos).
+  const demo = isDemoSlug(slug);
+  if (demo && (!user.admin || !deps.demos)) return { ok: false, error: "slug_reserved" };
   if (await deps.sites.slugTaken(slug, projectId)) return { ok: false, error: "slug_taken" };
 
   const latest = await deps.store.latestVersion(user.id, projectId);
@@ -180,7 +193,8 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
     return { ok: false, error: "form_invalid" };
   }
   const plan = deps.entitlements ? await deps.entitlements(user.id) : null;
-  const firstLive = (existing?.status ?? "pending") !== "published";
+  // Demos don't count towards the admin's own plan (and aren't counted for it either).
+  const firstLive = (existing?.status ?? "pending") !== "published" && !demo;
   // A new live site: one at a time per owner, so parallel publishes can't pass the site limit together.
   const ownerToken = firstLive ? await deps.lock.acquire(`publish-owner:${user.id}`, 6 * 60_000) : null;
   if (firstLive && !ownerToken) return { ok: false, error: "busy" };
@@ -188,7 +202,14 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
     if (firstLive && (await deps.sites.countPublished(user.id, projectId)) >= (plan?.maxSites ?? 1)) {
       return { ok: false, error: "plan_limit" };
     }
-    return await deployLocked(deps, user, projectId, { existing, slug, latest, plan, project, formScan, mustBeLatest: true, onStage: opts.onStage });
+    const outcome = await deployLocked(deps, user, projectId, { existing, slug, latest, plan, project, formScan, mustBeLatest: true, onStage: opts.onStage });
+    // A new demo gets its week from its first time live; republishing it doesn't add time.
+    if (outcome.ok && demo && !outcome.site.demoUntil) {
+      const until = demoUntilFrom(new Date());
+      await deps.demos!.setUntil(outcome.site.id, until);
+      return { ok: true, site: { ...outcome.site, demoUntil: until } };
+    }
+    return outcome;
   } finally {
     if (ownerToken) await deps.lock.release(`publish-owner:${user.id}`, ownerToken);
   }
@@ -273,7 +294,7 @@ async function deployLocked(
       return { ok: false, error: "blocked", reasons: ["custom_code"] };
     }
     progress.stage("building");
-    const build = await buildLiveFiles(deps, { ownerId: user.id, projectId, locale: project.locale, files: latest.files, siteKey: reserved?.siteKey ?? null, url, slug });
+    const build = await buildLiveFiles(deps, { ownerId: user.id, projectId, locale: project.locale, files: latest.files, siteKey: reserved?.siteKey ?? null, url, slug, name: project.name });
     if (!build.ok) {
       console.warn("publish build failed", projectId, build.output.slice(-1500));
       return { ok: false, error: build.changed ? "busy" : "build_failed" };
@@ -387,7 +408,7 @@ async function deployLocked(
  */
 export async function buildLiveFiles(
   deps: Pick<PublishDeps, "sandboxes" | "assets" | "settings" | "appUrl" | "dataApiOrigin" | "publisher" | "reviews">,
-  site: { ownerId: string; projectId: string; locale: "en" | "am"; files: Record<string, string>; siteKey: string | null; url: string; slug: string },
+  site: { ownerId: string; projectId: string; locale: "en" | "am"; files: Record<string, string>; siteKey: string | null; url: string; slug: string; name?: string },
 ): Promise<{ ok: true; files: PublishFile[]; reviews: ReviewsShown | null } | { ok: false; output: string; changed?: string[] }> {
   const apiOrigin = deps.dataApiOrigin ?? new URL(deps.appUrl).origin;
   const sandbox = await deps.sandboxes.open(site.projectId, site.files);
@@ -411,6 +432,8 @@ export async function buildLiveFiles(
     ...(Object.keys(baked).length ? { VITE_LIVE: JSON.stringify(baked) } : {}),
     ...(deps.publisher.setResting ? { VITE_REST_AT_HOST: "1" } : {}),
     ...(reviews?.items.length ? { VITE_REVIEWS: JSON.stringify(reviews) } : {}),
+    // A demo (address ending in -demo): its banner, and no search engine listing.
+    ...demoEnv(site.slug, site.name ?? "", deps.appUrl, site.locale),
   });
   if (!build.ok) return { ok: false, output: build.output };
   // What was built must be exactly what was checked: nothing may have rewritten the sandbox's

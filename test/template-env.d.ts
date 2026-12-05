@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_DATA_API_URL?: string;
   readonly VITE_SITE_KEY?: string;
   readonly VITE_SEO?: string;
+  readonly VITE_DEMO?: string;
   readonly VITE_LIVE?: string;
   readonly VITE_REST_AT_HOST?: string;
 }

@@ -67,7 +67,7 @@ export async function downloadSite(deps: PublishDeps, ownerId: string, projectId
     // Special sections are built only as publishing would build them (pilot and today's checks).
     const pilot = deps.customSections ? await deps.customSections.enabled(ownerId).catch(() => false) : false;
     if ((await customCodeProblems(version.files, pilot)).length) return { ok: false, error: "blocked" };
-    const build = await buildLiveFiles(deps, { ownerId, projectId, locale: project.locale, files: version.files, siteKey: site.siteKey, url: site.url, slug: site.slug });
+    const build = await buildLiveFiles(deps, { ownerId, projectId, locale: project.locale, files: version.files, siteKey: site.siteKey, url: site.url, slug: site.slug, name: project.name });
     // The preview sandbox is shared: put the owner's newest draft back for their open preview.
     const latest = await deps.store.latestVersion(ownerId, projectId);
     if (latest && latest.number !== version.number) await deps.sandboxes.open(projectId, await filesForEdit(latest.files, pilot)).catch((e: unknown) => reportError("restore after download failed", e, { projectId }));

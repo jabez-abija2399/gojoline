@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { isDemoSlug } from "./slug";
 import type { Site, SiteAdminStore, SiteStore } from "./types";
 
 export class MemorySiteStore implements SiteStore, SiteAdminStore {
@@ -14,7 +15,7 @@ export class MemorySiteStore implements SiteStore, SiteAdminStore {
     return [...this.sites.values()].some((s) => s.slug === slug && s.projectId !== exceptProjectId);
   }
   async countPublished(ownerId: string, exceptProjectId: string) {
-    return [...this.sites.values()].filter((s) => s.ownerId === ownerId && s.projectId !== exceptProjectId && s.status === "published").length;
+    return [...this.sites.values()].filter((s) => s.ownerId === ownerId && s.projectId !== exceptProjectId && s.status === "published" && !isDemoSlug(s.slug)).length;
   }
   async reserve(ownerId: string, projectId: string, slug: string, provider: string) {
     if (this.sites.has(projectId) || (await this.slugTaken(slug, projectId))) return false;
@@ -47,6 +48,10 @@ export class MemorySiteStore implements SiteStore, SiteAdminStore {
     if (!s || s.customDomain !== domain || s.customDomainVerifiedAt || !s.customDomainClaimedAt || s.customDomainClaimedAt >= claimedBefore) return false;
     Object.assign(s, { customDomain: null, customDomainClaimedAt: null });
     return true;
+  }
+  /** Removes a site (the memory demo store's transfer). */
+  drop(projectId: string) {
+    this.sites.delete(projectId);
   }
   async byId(siteId: string) {
     return [...this.sites.values()].find((s) => s.id === siteId) ?? null;

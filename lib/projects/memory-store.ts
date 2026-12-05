@@ -28,6 +28,13 @@ export class MemoryProjectStore implements ProjectStore {
     return this.projects.get(projectId)?.ownerId ?? null;
   }
 
+  /** Development and e2e only: the memory demo store's transfer (lib/demos). */
+  giveTo(projectId: string, ownerId: string) {
+    const p = this.projects.get(projectId);
+    if (!p) return;
+    p.ownerId = ownerId;
+  }
+
   async listProjects(ownerId: string) {
     return [...this.projects.values()].filter((p) => p.ownerId === ownerId).sort((a, b) => +b.updatedAt - +a.updatedAt);
   }

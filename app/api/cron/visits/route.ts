@@ -12,6 +12,7 @@ import { bookingHousekeeping } from "@/lib/bookings/alerts";
 import { anonymiseOldReviews } from "@/lib/reviews/alerts";
 import { pruneVersions } from "@/lib/projects/prune";
 import { purgePendingSignups } from "@/lib/cloud/newsletter";
+import { restExpiredDemos } from "@/lib/demos/service";
 
 export const maxDuration = 60;
 
@@ -25,6 +26,7 @@ export const maxDuration = 60;
  * bookings' personal details 180 days after their time (lapsed holds expire hourly: /api/cron/bookings).
  * A sixth deletes old one-tap versions (looks, blocks) beyond each project's last 30 (lib/projects/prune.ts).
  * A seventh deletes email-list sign-ups never confirmed within 7 days (lib/cloud/newsletter.ts).
+ * An eighth rests free demos whose 7 days ran out (lib/demos/service.ts).
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -33,7 +35,7 @@ export async function GET(request: Request) {
   if (!secret || given.length !== want.length || !timingSafeEqual(given, want)) return new Response(null, { status: 401 });
   const svc = services();
   const now = Date.now();
-  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number; bookingsExpired?: number; bookingsAnonymised?: number; reviewsAnonymised?: number; versionsPruned?: number; versionsBacklog?: boolean; signupsExpired?: number } = { ok: true };
+  const out: { ok: boolean; sites?: number; screenshotsCleared?: number; reminders?: number; ordersAnonymised?: number; bookingsExpired?: number; bookingsAnonymised?: number; reviewsAnonymised?: number; versionsPruned?: number; versionsBacklog?: boolean; signupsExpired?: number; demosRested?: number } = { ok: true };
   try {
     let sites = 0;
     for (const back of [1, 2]) sites += await rollupDay(svc.visits, addisDay(now - back * 86_400_000));
@@ -93,6 +95,15 @@ export async function GET(request: Request) {
     out.signupsExpired = await purgePendingSignups(svc.newsletter, now);
   } catch (e) {
     reportError("newsletter sign-up retention failed", e);
+    out.ok = false;
+  }
+  try {
+    if (svc.publish && svc.demos) {
+      // The public site data says a site is resting: cleared for each rested demo.
+      out.demosRested = await restExpiredDemos({ ...svc.publish, demos: svc.demos, invalidate: (id) => svc.publicSites.invalidate(id) }, new Date(now));
+    }
+  } catch (e) {
+    reportError("demo expiry failed", e);
     out.ok = false;
   }
   return Response.json(out, { status: out.ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });

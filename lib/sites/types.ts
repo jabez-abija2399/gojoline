@@ -24,6 +24,8 @@ export interface Site {
   offlineAt?: Date | null;
   /** Live-site features the published files have (see SITE_RUNTIME); null = published before them. */
   runtimeVersion?: number | null;
+  /** A demo published by an admin (lib/demos): rests after this time unless extended. Null for ordinary sites. */
+  demoUntil?: Date | null;
 }
 
 /** Unscoped site access for admins and public reports only. Never use it for owner actions. */

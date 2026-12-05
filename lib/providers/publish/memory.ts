@@ -27,6 +27,9 @@ export class MemoryPublishProvider implements PublishProvider {
     if (on) this.resting.add(providerProjectId);
     else this.resting.delete(providerProjectId);
   }
+  async remove(slug: string) {
+    this.published.delete(slug);
+  }
   readonly redirects = new Map<string, string>();
   /** `delayMs`: e2e waits this long before "uploading", so the dialog's progress can be seen. */
   constructor(private readonly delayMs = 0) {}

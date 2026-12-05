@@ -26,12 +26,12 @@ if (!isMainThread) {
   globalThis.setTimeout = () => 0;
   globalThis.setInterval = () => 0;
   globalThis.setImmediate = () => 0;
-  const { render, routes, siteUrl, prepare, orderEarlyScript, bookingEarlyScript, dataApiOrigin } = await import(pathToFileURL(join(workerData.root, "dist-ssr", "entry-server.js")).href);
+  const { render, routes, siteUrl, prepare, orderEarlyScript, bookingEarlyScript, dataApiOrigin, isDemo } = await import(pathToFileURL(join(workerData.root, "dist-ssr", "entry-server.js")).href);
   parentPort.on("message", async (m) => {
     try {
       if (m.kind === "start") {
         await prepare();
-        parentPort.postMessage({ id: m.id, result: { routes: routes(), siteUrl: siteUrl() ?? null, early: orderEarlyScript?.() ?? null, bookingEarly: bookingEarlyScript?.() ?? null, api: dataApiOrigin?.() ?? null } });
+        parentPort.postMessage({ id: m.id, result: { routes: routes(), siteUrl: siteUrl() ?? null, early: orderEarlyScript?.() ?? null, bookingEarly: bookingEarlyScript?.() ?? null, api: dataApiOrigin?.() ?? null, demo: isDemo?.() ?? false } });
       } else {
         parentPort.postMessage({ id: m.id, result: render(m.url) });
       }
@@ -91,7 +91,7 @@ async function main() {
     });
 
   // Custom sections' code, loaded before rendering (a section whose code fails here stops the build).
-  const { routes: urls, siteUrl: base, early, bookingEarly, api } = await ask({ kind: "start" }, "Loading the special sections");
+  const { routes: urls, siteUrl: base, early, bookingEarly, api, demo } = await ask({ kind: "start" }, "Loading the special sections");
 
   const escapeAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 
@@ -225,7 +225,10 @@ async function main() {
   for (const kind of kinds) firstLoad[kind] = gz([...new Set([entryOf(pageTemplate), ...pageHead(kind).files].filter(Boolean))]);
   writeFileSync(join(root, "first-load.json"), JSON.stringify(firstLoad, null, 2) + "\n");
 
-  if (base) {
+  if (demo) {
+    // A free demo the business hasn't claimed: no search engine should list it.
+    writeFileSync(join(dist, "robots.txt"), "User-agent: *\nDisallow: /\n");
+  } else if (base) {
     const entries = urls.filter((u) => !unlisted.has(u)).map((u) => `  <url><loc>${base}${u === "/" ? "/" : u}</loc></url>`).join("\n");
     writeFileSync(join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`);
     writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n`);

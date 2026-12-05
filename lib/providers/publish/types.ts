@@ -54,6 +54,8 @@ export interface PublishProvider {
    * publish got there first), and it never touches a takedown notice.
    */
   setResting?(providerProjectId: string, resting: boolean, expectDeployment?: string | null): Promise<void>;
+  /** Removes the site from the host entirely (its address then shows "no site here"): an ended demo given to its owner. */
+  remove?(slug: string): Promise<void>;
   /** After a takedown: older deployment URLs stop being public (the site address shows the notice). */
   restrictOldDeployments?(providerProjectId: string): Promise<void>;
 }

@@ -104,6 +104,9 @@ import { DbSignupSourceStore, MemorySignupSourceStore, type SignupSourceStore } 
 import { DbReferralStore, MemoryReferralStore } from "@/lib/growth/referral-store";
 import { Referrals } from "@/lib/growth/referrals";
 import { DbShowcaseStore, MemoryShowcaseStore, type ShowcaseStore } from "@/lib/growth/showcase";
+import { DbDemoStore } from "@/lib/demos/db-store";
+import { MemoryDemoStore } from "@/lib/demos/memory-store";
+import type { DemoStore } from "@/lib/demos/types";
 
 // The single place that picks service implementations from the environment.
 type Env = NodeJS.ProcessEnv;
@@ -251,6 +254,8 @@ interface Services {
   usageReport: UsageReport;
   /** Abuse reports and takedowns; null without a database or publishing. */
   moderation: ModerationDeps | null;
+  /** Demo sites admins publish for businesses that haven't signed up (lib/demos); null without publishing. */
+  demos: DemoStore | null;
   /** Business details and the share preview the owner edits in the dashboard. */
   siteSettings: SiteSettingsStore;
   /** Privacy-friendly visit counts (Redis live, Postgres daily; memory without them). */
@@ -317,6 +322,7 @@ export function services(): Services {
       telegram: null,
       usageReport: usage as unknown as UsageReport,
       moderation: null,
+      demos: null,
       siteSettings: db ? new DbSiteSettingsStore(db) : new MemorySiteSettingsStore(),
       availability: db ? new DbAvailabilityStore(db) : new MemoryAvailabilityStore(),
       newsletter: db ? new DbNewsletterStore(db) : new MemoryNewsletterStore(),
@@ -379,6 +385,11 @@ export function services(): Services {
     // A publish bakes the site's approved customer reviews into its pages (lib/reviews/bake.ts).
     if (svc.publish) svc.publish.reviews = (ownerId, projectId) => bakeReviews(svc.reviews, ownerId, projectId);
     if (!db && svc.publish && svc.builder) svc.growth.showcase = new MemoryShowcaseStore(svc.publish.sites as MemorySiteStore, svc.builder.store);
+    // Demo sites (lib/demos): admins publish them; the memory store reads the memory sites and projects.
+    if (svc.publish) {
+      svc.demos = db ? new DbDemoStore(db) : svc.builder?.store instanceof MemoryProjectStore ? new MemoryDemoStore(svc.publish.sites as MemorySiteStore, svc.builder.store) : null;
+      if (svc.demos) svc.publish.demos = svc.demos;
+    }
     if (svc.publish && svc.growth.showcase) {
       svc.publish.showcase = svc.growth.showcase;
       svc.publish.showcaseChanged = showcaseChanged;

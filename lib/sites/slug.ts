@@ -51,3 +51,20 @@ export function suggestSlug(name: string, fallback: string): string {
     .replace(/-+$/g, "");
   return checkSlug(base) === null ? base : fallback;
 }
+
+/**
+ * Demo sites (lib/demos) live at an address ending in "-demo", and only there: an admin publishes
+ * them for a business that hasn't signed up, so no ordinary site may look like one (or the reverse).
+ */
+export const DEMO_SUFFIX = "-demo";
+
+export function isDemoSlug(slug: string): boolean {
+  return slug.endsWith(DEMO_SUFFIX) && slug.length > DEMO_SUFFIX.length;
+}
+
+/** The suggested demo address for a business name: its own suggestion with "-demo" added (within 40 characters). */
+export function suggestDemoSlug(name: string, fallback: string): string {
+  const base = suggestSlug(name, fallback).replace(/-demo$/, "").slice(0, 40 - DEMO_SUFFIX.length).replace(/-+$/g, "");
+  const slug = `${base}${DEMO_SUFFIX}`;
+  return checkSlug(slug) === null ? slug : `${fallback.slice(0, 40 - DEMO_SUFFIX.length)}${DEMO_SUFFIX}`;
+}

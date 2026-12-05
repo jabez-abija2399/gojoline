@@ -224,6 +224,12 @@ export const sites = pgTable(
     postsConsentAt: timestamp("posts_consent_at", { withTimezone: true }),
     /** When an admin's "Invite owners to be featured" asked this site's owner (once per site). */
     featureInvitedAt: timestamp("feature_invited_at", { withTimezone: true }),
+    /**
+     * A demo an admin published for a business that hasn't signed up yet (address ending in -demo,
+     * lib/demos): shown with a demo banner, never indexed, and put to rest after this time unless
+     * extended. Null for every ordinary site.
+     */
+    demoUntil: timestamp("demo_until", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -232,6 +238,28 @@ export const sites = pgTable(
     index("sites_updated_idx").on(t.updatedAt),
     index("sites_showcase_idx").on(t.publishedAt).where(sql`${t.showcase} and ${t.status} = 'published'`),
   ],
+);
+
+/**
+ * "This is my business": someone asking to take over a demo site (lib/demos). An admin calls them
+ * back and, once sure it is the owner, gives the project to their Gojoline account.
+ */
+export const siteClaims = pgTable(
+  "site_claims",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    phone: text("phone").notNull(),
+    note: text("note"),
+    lang: text("lang", { enum: ["en", "am"] }).notNull(),
+    /** new: not handled yet; done: an admin handled it (called back, given or turned down). */
+    status: text("status", { enum: ["new", "done"] }).notNull().default("new"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("site_claims_site_idx").on(t.siteId, t.createdAt)],
 );
 
 /** Form definitions captured from site.json at publish time; submissions are checked against them. */
