@@ -1,5 +1,5 @@
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -147,29 +147,103 @@ describe("the preview middleware", () => {
 
 describe("the warm-up after a workspace starts", () => {
   const script = resolve("templates/site/scripts/preview-warm.mjs");
-  /** Runs it with a stand-in npm that only notes it was asked to build. */
-  const warm = () => {
+  /** Runs it with a stand-in npm that notes it was asked to build, and exits with `code`. */
+  const warm = (code = 0) => {
     const bin = join(root, ".bin");
-    make(".bin/npm", '#!/bin/sh\necho "$@" > "$(dirname "$0")/../built-by-npm"\n');
+    make(".bin/npm", `#!/bin/sh\necho "$GOJO_WARM" > "$(dirname "$0")/../built-by-npm"\nexit ${code}\n`);
     chmodSync(join(bin, "npm"), 0o755);
     return spawnSync(process.execPath, [script], { cwd: root, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }).status;
   };
+  const built = () => existsSync(join(root, "built-by-npm")) && (rmSync(join(root, "built-by-npm")), true);
 
   it("builds nothing while the copy is current", () => {
     fresh();
     snap();
     expect(warm()).toBe(0);
-    expect(existsSync(join(root, "built-by-npm"))).toBe(false);
+    expect(built()).toBe(false);
   });
 
-  it("builds when there is no copy or it is out of date", () => {
+  it("builds, marked as a warm-up, when there is no copy or it is out of date", () => {
     fresh();
     expect(warm()).toBe(0);
-    expect(existsSync(join(root, "built-by-npm"))).toBe(true);
-    rmSync(join(root, "built-by-npm"));
+    expect(readFileSync(join(root, "built-by-npm"), "utf8").trim()).toBe("1");
+    expect(built()).toBe(true);
     snap();
     make("src/site.json", '{"name":"Changed"}');
     expect(warm()).toBe(0);
-    expect(existsSync(join(root, "built-by-npm"))).toBe(true);
+    expect(built()).toBe(true);
+  });
+
+  it("does not build the same failing files again, but does once they change", () => {
+    fresh();
+    expect(warm(1)).toBe(1);
+    expect(built()).toBe(true);
+    expect(warm(1)).toBe(0);
+    expect(built()).toBe(false);
+    make("src/site.json", '{"name":"Fixed"}');
+    expect(warm()).toBe(0);
+    expect(built()).toBe(true);
+    expect(existsSync(join(root, ".gojo-preview-failed"))).toBe(false);
+  });
+
+  it("is no failure when it gave way to another build", () => {
+    fresh();
+    expect(warm(75)).toBe(0);
+    expect(existsSync(join(root, ".gojo-preview-failed"))).toBe(false);
+  });
+});
+
+describe("builds of a workspace take turns", () => {
+  const script = resolve("templates/site/scripts/build-turn.mjs");
+  const turn = (warm = false) => spawnSync(process.execPath, [script], { cwd: root, env: { ...process.env, GOJO_WARM: warm ? "1" : "" }, timeout: 20_000 });
+  const mark = (pid: number, kind: string) => writeFileSync(join(root, ".gojo-build"), `${pid} ${kind}`);
+  const holder = () => spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+  const gone = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
+  it("takes a turn left by a build that is gone", () => {
+    fresh();
+    mark(2_000_000_000, "build");
+    expect(turn().status).toBe(0);
+    expect(readFileSync(join(root, ".gojo-build"), "utf8")).toBe(`${process.pid} build`);
+  });
+
+  it("lets a warm-up give way to a running build", () => {
+    fresh();
+    const h = holder();
+    try {
+      mark(h.pid!, "build");
+      expect(turn(true).status).toBe(75);
+      expect(gone(h.pid!)).toBe(false);
+    } finally {
+      h.kill("SIGKILL");
+    }
+  });
+
+  it("stops a running warm-up for a real build", async () => {
+    fresh();
+    const h = holder();
+    const exited = new Promise((r) => h.once("exit", r));
+    mark(h.pid!, "warm");
+    expect(turn().status).toBe(0);
+    await exited;
+    expect(readFileSync(join(root, ".gojo-build"), "utf8")).toBe(`${process.pid} build`);
+  });
+
+  it("waits for a running real build", async () => {
+    fresh();
+    const h = holder();
+    mark(h.pid!, "build");
+    setTimeout(() => h.kill("SIGKILL"), 600);
+    const started = Date.now();
+    const res = await new Promise<number | null>((r) => spawn(process.execPath, [script], { cwd: root, stdio: "ignore" }).once("exit", r));
+    expect(res).toBe(0);
+    expect(Date.now() - started).toBeGreaterThan(500);
   });
 });

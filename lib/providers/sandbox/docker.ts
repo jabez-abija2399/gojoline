@@ -66,7 +66,7 @@ export class DockerSandboxProvider implements SandboxProvider {
     const opened = await this.client.call<{ name: string; fresh: boolean; previewHost: string | null }>("/open", { project: projectId });
     if (!opened.previewHost || !/^gojo-[0-9a-f-]{36}\.preview\.[a-z0-9.-]+$/.test(opened.previewHost)) throw new Error("Unexpected preview host");
     const pass = signPreview(this.config.secret, opened.name, Math.floor(Date.now() / 1000) + PASS_SECONDS);
-    const site = new DockerSiteSandbox(this.client, projectId, opened.name, opened.previewHost, pass);
+    const site = new DockerSiteSandbox(this.client, projectId, opened.name, opened.previewHost, pass, opened.fresh === true);
     // The image already holds this deployment's template: only the saved version is written in.
     if (files) await site.restoreFiles(files);
     await site.ensureDevServer();
@@ -75,9 +75,11 @@ export class DockerSandboxProvider implements SandboxProvider {
 }
 
 /**
- * One build at a time per site, in this process (the app runs as one process on our server): an
- * edit's or a publish's build waits for a preview warm-up that is running, and a warm-up is skipped
- * while any other build runs. Builds write the same dist/ folder, which a publish then reads.
+ * One build at a time per site, in this process (the app runs as one process on our server). Builds
+ * write the same dist/ folder, which a publish then reads. Preview warm-ups are not in this queue:
+ * a real build never waits for one. Inside the workspace, scripts/build-turn.mjs stops a running
+ * warm-up when a real build starts and makes a warm-up give way to a running build, so it also holds
+ * for builds left running by an earlier app process (after a deploy).
  */
 const building = new Map<string, Promise<unknown>>();
 
@@ -97,6 +99,11 @@ export function isBuilding(project: string): boolean {
   return building.has(project);
 }
 
+/** The site whose preview is being warmed now: one at a time on the whole server (each takes a CPU). */
+let warming: string | null = null;
+/** A warm-up stops after this long; it is only ever a head start. */
+export const WARM_TIMEOUT_S = 120;
+
 const b64 = (c: string | Buffer) => (typeof c === "string" ? Buffer.from(c, "utf8") : c).toString("base64");
 
 export class DockerSiteSandbox implements SiteSandbox {
@@ -107,6 +114,8 @@ export class DockerSiteSandbox implements SiteSandbox {
     readonly id: string,
     private host: string,
     private pass: string,
+    /** Started by this open (it had stopped while idle, or never ran): its preview has no finished copy yet. */
+    private fresh = false,
   ) {}
 
   /** The owner's preview: Caddy lets it through only with this pass (the runner's /gate). */
@@ -178,12 +187,24 @@ export class DockerSiteSandbox implements SiteSandbox {
     return { ok: res.exitCode === 0, output: tail(`${res.stdout}\n${res.stderr}`.trim(), 6000), durationMs: Date.now() - started };
   }
 
+  /**
+   * A workspace this open started has no finished copy for its preview: build one in the
+   * background (scripts/preview-warm.mjs; nothing when the copy is current or the same files failed
+   * before). Only for a just-started workspace, whose image already holds this deployment's template:
+   * nothing is written first, since rewriting the template's build files restarts the preview's dev
+   * server while the owner is loading it. Skipped while another warm-up runs on the server or a
+   * build of this site runs; a real build that starts meanwhile stops it (scripts/build-turn.mjs).
+   */
   async warmPreview() {
-    if (isBuilding(this.project)) return;
-    await oneBuildAtATime(this.project, async () => {
-      await this.syncLocked();
-      await this.exec(["node", "scripts/preview-warm.mjs"], { timeoutS: BUILD_TIMEOUT_MS / 1000 });
-    });
+    if (!this.fresh || warming !== null || isBuilding(this.project)) return;
+    this.fresh = false;
+    warming = this.project;
+    try {
+      const res = await this.exec(["node", "scripts/preview-warm.mjs"], { timeoutS: WARM_TIMEOUT_S });
+      if (res.exitCode !== 0) console.warn("preview warm-up build failed", this.project, res.exitCode, tail(`${res.stdout}\n${res.stderr}`.trim(), 800));
+    } finally {
+      warming = null;
+    }
   }
 
   async buildForPublish(env: Record<string, string>) {

@@ -3,12 +3,11 @@
  * says it is ready (scripts/preview-from-build.ts, event COPY_READY): at once while the page is
  * still loading (the slow-connection case it is for), otherwise only once the owner has left the
  * page alone for a few seconds, is not typing and has no dialog open, so an open menu, a form being
- * filled or a cart is never thrown away. Never part of a published site.
+ * filled or a cart is never thrown away. A page counts as in use from when it loaded, so a page the
+ * builder has just reloaded is not loaded again at once. Never part of a published site.
  */
 export const COPY_READY = "gojo:copy-ready";
 export const QUIET_MS = 5000;
-/** A page that loaded this recently was just reloaded by the builder: no second load. */
-export const FRESH_MS = 3000;
 
 type Env = { doc: Document; now: () => number; reload: () => void; setTimeout: (fn: () => void, ms: number) => unknown };
 
@@ -31,7 +30,6 @@ export function previewSwitch(env: Env, loadedAt = env.now()): () => void {
   return () => {
     if (waiting) return;
     if (env.doc.readyState !== "complete") return env.reload();
-    if (env.now() - loadedAt < FRESH_MS) return;
     waiting = true;
     tryNow();
   };

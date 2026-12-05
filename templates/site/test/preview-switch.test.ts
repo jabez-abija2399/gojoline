@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRESH_MS, previewSwitch, QUIET_MS } from "../src/lib/preview-switch";
+import { previewSwitch, QUIET_MS } from "../src/lib/preview-switch";
 
 /** A stand-in page: a clock, timers, activity listeners, focus and dialogs. */
 function page(readyState = "complete") {
@@ -66,12 +66,14 @@ describe("moving the preview to the finished copy", () => {
     expect(p.state.reloads).toBe(1);
   });
 
-  it("does not load a page again that the builder has just loaded", () => {
+  it("does not load a page again that the builder has just loaded, but moves it later", () => {
     const p = page();
     const ready = previewSwitch(p.env);
-    p.advance(FRESH_MS - 1);
+    p.advance(1000);
     ready();
-    p.advance(60_000);
+    p.advance(QUIET_MS - 1001);
     expect(p.state.reloads).toBe(0);
+    p.advance(1000);
+    expect(p.state.reloads).toBe(1);
   });
 });

@@ -45,6 +45,9 @@ export class LazySiteSandbox implements SiteSandbox {
   async writeAssets(files: { path: string; data: Buffer }[]) {
     return (await this.ready).writeAssets(files);
   }
+  async warmPreview() {
+    await (await this.ready).warmPreview?.();
+  }
   async stop() {
     return (await this.ready).stop();
   }

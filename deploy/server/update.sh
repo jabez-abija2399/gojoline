@@ -16,6 +16,18 @@ if [ "${1:-}" != "--force" ] && [ "$(cat "$STATE" 2>/dev/null)" = "$TARGET" ]; t
   exit 0
 fi
 PREVIOUS=$(cat "$STATE" 2>/dev/null || true)
+cd deploy/server
+# The new Caddyfile is checked before anything changes: an invalid one fails the deploy (retried every
+# run, loudly) and the running version, Caddy included, keeps serving. Never written to disk unchecked.
+CADDY_NEW=$(mktemp)
+trap 'rm -f "$CADDY_NEW"' EXIT
+git show "$TARGET:deploy/server/Caddyfile" > "$CADDY_NEW"
+chmod 0644 "$CADDY_NEW"
+if ! docker compose run --rm --no-deps -T -v "$CADDY_NEW:/tmp/Caddyfile.new:ro" --entrypoint caddy caddy validate --config /tmp/Caddyfile.new --adapter caddyfile; then
+  echo "$(date -u +%FT%TZ) DEPLOY FAILED: ${TARGET:0:7} has an invalid Caddyfile; nothing changed" >&2
+  exit 1
+fi
+cd /opt/gojoline
 git reset --quiet --hard "$TARGET"
 cd deploy/server
 echo "$(date -u +%FT%TZ) deploying ${TARGET:0:7}"
@@ -24,17 +36,16 @@ nice -n 10 ionice -c3 docker compose build --pull app runner renderer
 # The site workspaces' image (template + packages); running workspaces pick it up when they restart.
 nice -n 10 ionice -c3 docker build --pull -q -t gojoline-sandbox -f sandbox/Dockerfile ../../templates/site >/dev/null
 docker compose pull --quiet caddy
+CADDY_BEFORE=$(docker compose ps -q caddy 2>/dev/null || true)
 docker compose up -d --remove-orphans
 # Caddy reads its Caddyfile through a bind mount of the file, which keeps the old file once git has
-# replaced it: when the Caddyfile changed, check the new one and restart Caddy to read it (about a
-# second without HTTPS). An invalid file is never loaded; the running config keeps serving.
+# replaced it: when the Caddyfile changed (checked above), restart Caddy to read it (about a second
+# without HTTPS), unless `up` has just recreated it with the new file anyway.
 if [ -z "$PREVIOUS" ] || ! git diff --quiet "$PREVIOUS" "$TARGET" -- Caddyfile 2>/dev/null; then
-  if docker compose run --rm --no-deps -T --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+  if [ "$(docker compose ps -q caddy 2>/dev/null || true)" = "$CADDY_BEFORE" ]; then
     docker compose restart caddy
-    echo "$(date -u +%FT%TZ) Caddyfile changed: Caddy restarted"
-  else
-    echo "$(date -u +%FT%TZ) CADDYFILE INVALID: not loaded, Caddy keeps the previous config" >&2
   fi
+  echo "$(date -u +%FT%TZ) Caddyfile changed: Caddy reloaded"
 fi
 # Healthy within 2 minutes, or say so loudly in the journal (journalctl -u gojoline-update).
 for _ in $(seq 1 24); do

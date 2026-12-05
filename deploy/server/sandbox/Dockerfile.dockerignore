@@ -7,3 +7,5 @@ test
 .gojo-preview
 .gojo-preview.*
 .gojo-preview-inputs
+.gojo-preview-failed
+.gojo-build

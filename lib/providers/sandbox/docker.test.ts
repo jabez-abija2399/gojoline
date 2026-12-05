@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { tarFiles, verifyPreview } from "@/deploy/server/runner/lib";
-import { DockerSandboxProvider, isBuilding, oneBuildAtATime } from "./docker";
+import { DockerSandboxProvider, isBuilding, oneBuildAtATime, WARM_TIMEOUT_S } from "./docker";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
 /** A pretend runner: a file system per project, `npm run build` writes dist/, the dev server is up after one ping. */
-function fakeRunner(opts: { host?: string; buildOk?: boolean; pack?: "ok" | "damaged" | "too_large"; built?: number } = {}) {
+function fakeRunner(opts: { host?: string; buildOk?: boolean; pack?: "ok" | "damaged" | "too_large"; built?: number; fresh?: boolean } = {}) {
   const files = new Map<string, Buffer>();
   const calls: { path: string; body: Record<string, unknown> }[] = [];
   let pings = 0;
@@ -15,7 +15,7 @@ function fakeRunner(opts: { host?: string; buildOk?: boolean; pack?: "ok" | "dam
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer s3cret-s3cret-s3cret-s3cret");
     calls.push({ path, body });
-    if (path === "/open") return reply({ name: `gojo-${ID}`, fresh: true, previewHost: opts.host ?? `gojo-${ID}.preview.afridea.et` });
+    if (path === "/open") return reply({ name: `gojo-${body.project as string}`, fresh: opts.fresh ?? true, previewHost: opts.host ?? `gojo-${body.project as string}.preview.afridea.et` });
     if (path === "/write") {
       for (const f of body.files as { path: string; data: string }[]) files.set(f.path, Buffer.from(f.data, "base64"));
       return reply({ ok: true });
@@ -138,19 +138,46 @@ describe("DockerSandboxProvider (through the runner)", () => {
     expect(r.files.has("src/evil.ts")).toBe(false);
   });
 
-  it("warms a just-started preview with one build, and skips it while another build runs", async () => {
-    const r = fakeRunner();
-    const site = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
+  it("warms a just-started preview once, writing nothing first, and never while a build of the site runs", async () => {
     const warm = (c: { path: string; body: Record<string, unknown> }) => c.path === "/exec" && (c.body.cmd as string[]).join(" ") === "node scripts/preview-warm.mjs";
-    await site.warmPreview!();
-    expect(r.calls.filter(warm)).toHaveLength(1);
+    const r = fakeRunner();
+    const busy = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
     let finish = () => {};
     const other = oneBuildAtATime(ID, () => new Promise<void>((res) => (finish = res)));
-    await site.warmPreview!();
-    expect(r.calls.filter(warm)).toHaveLength(1);
+    await busy.warmPreview!();
+    expect(r.calls.filter(warm)).toHaveLength(0);
     finish();
     await other;
-    expect(isBuilding(ID)).toBe(false);
+
+    const site = await new DockerSandboxProvider(config(r.fetchFn)).open(ID, null);
+    const before = r.calls.length;
+    await site.warmPreview!();
+    await site.warmPreview!();
+    expect(r.calls.slice(before).map((c) => c.path)).toEqual(["/exec"]);
+    expect(r.calls.filter(warm)[0]!.body.timeoutS).toBe(WARM_TIMEOUT_S);
+  });
+
+  it("warms one site at a time on the server, and not a workspace that was already running", async () => {
+    const warm = (c: { path: string; body: Record<string, unknown> }) => c.path === "/exec" && (c.body.cmd as string[]).join(" ") === "node scripts/preview-warm.mjs";
+    let release = () => {};
+    const r = fakeRunner();
+    const slow = (async (url: string, init?: RequestInit) => {
+      if (String(init?.body).includes("preview-warm")) await new Promise<void>((res) => (release = res));
+      return r.fetchFn(url, init);
+    }) as typeof fetch;
+    const a = await new DockerSandboxProvider(config(slow)).open(ID, null);
+    const b = await new DockerSandboxProvider(config(slow)).open("1f8fad5b-d9cb-469f-a165-70867728950e", null);
+    const first = a.warmPreview!();
+    await new Promise((res) => setTimeout(res, 10));
+    await b.warmPreview!();
+    release();
+    await first;
+    expect(r.calls.filter(warm)).toHaveLength(1);
+
+    const stale = fakeRunner({ fresh: false });
+    const running = await new DockerSandboxProvider(config(stale.fetchFn)).open(ID, null);
+    await running.warmPreview!();
+    expect(stale.calls.filter(warm)).toHaveLength(0);
   });
 });
 
