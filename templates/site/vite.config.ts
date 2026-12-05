@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { chunkFileNames, customSections } from "./scripts/custom-sections";
 import { onlyUsedStyles } from "./scripts/only-used-styles";
+import { previewFromBuild } from "./scripts/preview-from-build";
 import { rendererAliases, siteRenderer } from "./scripts/renderer";
 
 // Preact (preact/compat) renders and hydrates the site unless GOJO_SITE_RENDERER=react
@@ -12,7 +13,7 @@ const renderer = siteRenderer();
 export default defineConfig(({ mode }) => ({
   // React's plugin only for React (its Fast Refresh runtime is React's); with Preact a changed file
   // reloads the preview page.
-  plugins: [onlyUsedStyles(), customSections(), ...(renderer === "react" ? [react()] : []), tailwindcss()],
+  plugins: [previewFromBuild(), onlyUsedStyles(), customSections(), ...(renderer === "react" ? [react()] : []), tailwindcss()],
   resolve: { alias: rendererAliases(renderer) },
   server: { port: 5173, strictPort: true, allowedHosts: true },
   // No modulepreload helper: the lazy parts (the basket sheet, the order page) fetch their shared

@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { CUSTOM_CODE, checkWritePath } from "@/lib/agent/workspace";
 
-const SKIP_DIRS = new Set(["node_modules", "dist", "dist-ssr", "test", ".vite", "presets", "stock"]);
+const SKIP_DIRS = new Set(["node_modules", "dist", "dist-ssr", "test", ".vite", "presets", "stock", ".gojo-preview", ".gojo-preview.next", ".gojo-preview.old"]);
 const BINARY = /\.(woff2?|png|jpe?g|webp|avif|ico)$/i;
 
 export const TEMPLATE_ROOT = join(process.cwd(), "templates", "site");
