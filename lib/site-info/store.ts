@@ -109,6 +109,7 @@ export class DbSiteSettingsStore implements SiteSettingsStore {
         customDomain: sites.customDomain,
         customDomainVerifiedAt: sites.customDomainVerifiedAt,
         offlineAt: sites.offlineAt,
+        demoUntil: sites.demoUntil,
         publishedVersion: sites.publishedVersion,
         business: siteSettings.business,
         // The items marked sold out, in the same query (oldest first, capped).
@@ -119,7 +120,7 @@ export class DbSiteSettingsStore implements SiteSettingsStore {
       .where(eq(sites.projectId, projectId))
       .limit(1);
     if (!r) return null;
-    const { offlineAt, business, soldOut, customDomainVerifiedAt, ...site } = r;
-    return { site: { ...site, customDomain: trustedDomain(site.customDomain, customDomainVerifiedAt), offline: offlineAt !== null }, business: parseBusiness(business), soldOut: parseItemKeys(soldOut ?? []) };
+    const { offlineAt, demoUntil, business, soldOut, customDomainVerifiedAt, ...site } = r;
+    return { site: { ...site, customDomain: trustedDomain(site.customDomain, customDomainVerifiedAt), offline: offlineAt !== null, demo: demoUntil !== null }, business: parseBusiness(business), soldOut: parseItemKeys(soldOut ?? []) };
   }
 }

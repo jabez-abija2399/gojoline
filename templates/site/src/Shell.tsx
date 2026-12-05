@@ -29,9 +29,10 @@ export function Shell({ site, page, lang, overlay = false, framed = false, detai
       <div className={`site-root relative flex min-h-screen flex-col ${detailBar ? "has-actions has-detail-bar max-md:pb-[5.75rem]" : hasStickyActions(site) ? "has-actions max-md:pb-[4.5rem]" : ""}`}>
         {/* How far down the page the visitor is (motion.css; only where the browser can do it without scripts). */}
         <div aria-hidden="true" className="scroll-progress" />
-        <DemoBanner />
         <Announcement />
-        <Header overlay={overlay} framed={framed} />
+        <Header overlay={overlay && !import.meta.env.VITE_DEMO} framed={framed} />
+        {/* After the header (its skip link stays first); only demo builds keep the banner. */}
+        {import.meta.env.VITE_DEMO ? <DemoBanner /> : null}
         <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
           {children}
         </main>

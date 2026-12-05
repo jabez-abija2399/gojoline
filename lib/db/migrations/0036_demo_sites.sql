@@ -11,4 +11,6 @@ CREATE TABLE "site_claims" (
 --> statement-breakpoint
 ALTER TABLE "sites" ADD COLUMN "demo_until" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "site_claims" ADD CONSTRAINT "site_claims_site_id_sites_id_fk" FOREIGN KEY ("site_id") REFERENCES "public"."sites"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "site_claims_site_idx" ON "site_claims" USING btree ("site_id","created_at");
+CREATE INDEX "site_claims_site_idx" ON "site_claims" USING btree ("site_id","created_at");--> statement-breakpoint
+CREATE INDEX "site_claims_new_idx" ON "site_claims" USING btree ("created_at") WHERE "site_claims"."status" = 'new';--> statement-breakpoint
+CREATE INDEX "sites_demo_idx" ON "sites" USING btree ("demo_until") WHERE "sites"."demo_until" is not null;

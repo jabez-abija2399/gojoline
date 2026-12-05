@@ -26,15 +26,15 @@ export class DbSiteStore implements SiteStore, SiteAdminStore {
     const [row] = await this.db
       .select({ n: sql<number>`count(*)::int` })
       .from(sites)
-      // Demo sites (an admin's, address ending in -demo) never count towards a plan's limit.
-      .where(and(eq(sites.ownerId, ownerId), ne(sites.projectId, exceptProjectId), eq(sites.status, "published"), sql`${sites.slug} not like '%-demo'`));
+      // Demo sites (an admin's, with a demo date) never count towards a plan's limit.
+      .where(and(eq(sites.ownerId, ownerId), ne(sites.projectId, exceptProjectId), eq(sites.status, "published"), isNull(sites.demoUntil)));
     return Number(row?.n ?? 0);
   }
 
-  async reserve(ownerId: string, projectId: string, slug: string, provider: string): Promise<boolean> {
+  async reserve(ownerId: string, projectId: string, slug: string, provider: string, demoUntil?: Date): Promise<boolean> {
     try {
       // Unique slug and project_id make this the atomic claim.
-      await this.db.insert(sites).values({ projectId, ownerId, slug, provider, status: "pending", siteKey: randomBytes(18).toString("base64url") });
+      await this.db.insert(sites).values({ projectId, ownerId, slug, provider, status: "pending", siteKey: randomBytes(18).toString("base64url"), demoUntil: demoUntil ?? null });
       return true;
     } catch {
       return false;

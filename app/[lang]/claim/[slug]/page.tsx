@@ -20,12 +20,21 @@ export default async function ClaimPage({ params }: PageProps<"/[lang]/claim/[sl
   if (!found) notFound();
   const t = getMessages(lang);
   const name = found.projectName;
+  const nameLang = /[\u1200-\u137F]/.test(name) ? "am" : "en";
+  const [before, after = ""] = t.claim.title.split("{name}");
   return (
     <>
       <BuilderHeader locale={lang} t={t} />
       <main id="main" className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 px-4 py-10">
-        <h1 className="text-3xl font-bold">{t.claim.title.replace("{name}", name)}</h1>
+        <h1 className="break-words text-3xl font-bold">
+          {before}
+          <span lang={nameLang}>{name}</span>
+          {after}
+        </h1>
         <p className="text-ink-muted">{t.claim.intro}</p>
+        {found.site.url && (
+          <a href={found.site.url} rel="nofollow" className="inline-flex min-h-11 w-fit items-center font-medium text-ink underline underline-offset-4">{t.claim.seeSite}</a>
+        )}
         <ul className="flex list-disc flex-col gap-1 ps-5 text-ink-muted">
           <li>{t.claim.point1}</li>
           <li>{t.claim.point2}</li>

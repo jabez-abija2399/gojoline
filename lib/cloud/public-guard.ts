@@ -39,7 +39,8 @@ export async function publicGuard(site: (projectId: string) => Promise<PublicSit
   const s = await site(input.projectId);
   if (!s || s.status !== "published") return { ok: false, result: deny(404, "not_found") };
   const allowOrigin = input.origin && siteOrigins(s).includes(input.origin) ? input.origin : null;
-  if (opts.write && s.offline) return { ok: false, result: deny(404, "offline", allowOrigin) };
+  // A free demo isn't the business's own site: it takes no orders, bookings or reviews (lib/demos).
+  if (opts.write && (s.offline || s.demo)) return { ok: false, result: deny(404, "offline", allowOrigin) };
   if (!allowOrigin) return { ok: false, result: deny(403, "origin") };
   if (!s.siteKey || !input.siteKey || !sameKey(input.siteKey, s.siteKey)) return { ok: false, result: deny(403, "key", allowOrigin) };
   return { ok: true, site: s, allowOrigin };

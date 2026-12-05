@@ -147,7 +147,7 @@ export async function publishInfo(deps: PublishDeps, user: PublishUser, projectI
   return {
     slug,
     /** This site is a demo (its address can't change, so neither can that). */
-    demo: site ? isDemoSlug(site.slug) : false,
+    demo: site ? site.demoUntil != null : false,
     /** Admins only, before the first publish: the address "Publish as demo" would use. */
     demoSlug: !site && user.admin && deps.demos ? suggestDemoSlug(project.name, `site-${projectId.slice(0, 8)}`) : null,
     url: site?.url ?? null,
@@ -173,8 +173,9 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
   const slug = existing?.slug ?? requestedSlug.trim().toLowerCase();
   const problem = checkSlug(slug);
   if (problem) return { ok: false, error: problem === "format" ? "slug_format" : "slug_reserved" };
-  // Addresses ending in -demo are demos, which only admins publish (lib/demos).
-  const demo = isDemoSlug(slug);
+  // A demo is a site with a demo date (lib/demos). New addresses ending in -demo are kept for them,
+  // and only admins publish (or republish) one.
+  const demo = existing ? existing.demoUntil != null : isDemoSlug(slug);
   if (demo && (!user.admin || !deps.demos)) return { ok: false, error: "slug_reserved" };
   if (await deps.sites.slugTaken(slug, projectId)) return { ok: false, error: "slug_taken" };
 
@@ -192,6 +193,10 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
     console.warn("publish stopped: form not registrable", projectId, formScan.invalid);
     return { ok: false, error: "form_invalid" };
   }
+  // A demo's "not the official website" notice must stay visible: nothing in the site may target it.
+  if (demo && Object.entries(latest.files).some(([path, text]) => /^src\//.test(path) && /demo-banner/i.test(text))) {
+    return { ok: false, error: "blocked", reasons: ["demo_banner"] };
+  }
   const plan = deps.entitlements ? await deps.entitlements(user.id) : null;
   // Demos don't count towards the admin's own plan (and aren't counted for it either).
   const firstLive = (existing?.status ?? "pending") !== "published" && !demo;
@@ -202,14 +207,9 @@ export async function publishSite(deps: PublishDeps, user: PublishUser, projectI
     if (firstLive && (await deps.sites.countPublished(user.id, projectId)) >= (plan?.maxSites ?? 1)) {
       return { ok: false, error: "plan_limit" };
     }
-    const outcome = await deployLocked(deps, user, projectId, { existing, slug, latest, plan, project, formScan, mustBeLatest: true, onStage: opts.onStage });
-    // A new demo gets its week from its first time live; republishing it doesn't add time.
-    if (outcome.ok && demo && !outcome.site.demoUntil) {
-      const until = demoUntilFrom(new Date());
-      await deps.demos!.setUntil(outcome.site.id, until);
-      return { ok: true, site: { ...outcome.site, demoUntil: until } };
-    }
-    return outcome;
+    // A new demo's week is written with its address, so a demo can't exist without one; republishing doesn't add time.
+    const demoUntil = demo && !existing ? demoUntilFrom(new Date()) : undefined;
+    return await deployLocked(deps, user, projectId, { existing, slug, latest, plan, project, formScan, mustBeLatest: true, onStage: opts.onStage, demoUntil });
   } finally {
     if (ownerToken) await deps.lock.release(`publish-owner:${user.id}`, ownerToken);
   }
@@ -268,13 +268,13 @@ async function deployLocked(
   deps: PublishDeps,
   user: PublishUser,
   projectId: string,
-  ctx: { existing: Site | null; slug: string; latest: NonNullable<Awaited<ReturnType<ProjectStore["latestVersion"]>>>; plan: Awaited<ReturnType<EntitlementsResolver>> | null; project: NonNullable<Awaited<ReturnType<ProjectStore["getProject"]>>>; formScan: ReturnType<typeof scanForms>; count?: boolean; mustBeLatest?: boolean; onStage?: OnStage },
+  ctx: { existing: Site | null; slug: string; latest: NonNullable<Awaited<ReturnType<ProjectStore["latestVersion"]>>>; plan: Awaited<ReturnType<EntitlementsResolver>> | null; project: NonNullable<Awaited<ReturnType<ProjectStore["getProject"]>>>; formScan: ReturnType<typeof scanForms>; count?: boolean; mustBeLatest?: boolean; onStage?: OnStage; demoUntil?: Date },
 ): Promise<PublishOutcome> {
   const { existing, slug, latest, plan, project, formScan } = ctx;
   const progress = publishProgress(ctx.onStage);
   progress.stage("preparing");
   // Claim the address in our database before anything is deployed (atomic, unique).
-  if (!existing && !(await deps.sites.reserve(user.id, projectId, slug, deps.publisher.name))) return { ok: false, error: "slug_taken" };
+  if (!existing && !(await deps.sites.reserve(user.id, projectId, slug, deps.publisher.name, ctx.demoUntil))) return { ok: false, error: "slug_taken" };
 
   const token = await deps.lock.acquire(`project:${projectId}`, 6 * 60_000);
   if (!token) return { ok: false, error: "busy" };
@@ -294,7 +294,7 @@ async function deployLocked(
       return { ok: false, error: "blocked", reasons: ["custom_code"] };
     }
     progress.stage("building");
-    const build = await buildLiveFiles(deps, { ownerId: user.id, projectId, locale: project.locale, files: latest.files, siteKey: reserved?.siteKey ?? null, url, slug, name: project.name });
+    const build = await buildLiveFiles(deps, { ownerId: user.id, projectId, locale: project.locale, files: latest.files, siteKey: reserved?.siteKey ?? null, url, slug, name: project.name, demo: reserved?.demoUntil != null });
     if (!build.ok) {
       console.warn("publish build failed", projectId, build.output.slice(-1500));
       return { ok: false, error: build.changed ? "busy" : "build_failed" };
@@ -408,7 +408,7 @@ async function deployLocked(
  */
 export async function buildLiveFiles(
   deps: Pick<PublishDeps, "sandboxes" | "assets" | "settings" | "appUrl" | "dataApiOrigin" | "publisher" | "reviews">,
-  site: { ownerId: string; projectId: string; locale: "en" | "am"; files: Record<string, string>; siteKey: string | null; url: string; slug: string; name?: string },
+  site: { ownerId: string; projectId: string; locale: "en" | "am"; files: Record<string, string>; siteKey: string | null; url: string; slug: string; name?: string; demo?: boolean },
 ): Promise<{ ok: true; files: PublishFile[]; reviews: ReviewsShown | null } | { ok: false; output: string; changed?: string[] }> {
   const apiOrigin = deps.dataApiOrigin ?? new URL(deps.appUrl).origin;
   const sandbox = await deps.sandboxes.open(site.projectId, site.files);
@@ -427,13 +427,14 @@ export async function buildLiveFiles(
     VITE_SITE_ID: site.projectId,
     VITE_REPORT_URL: `${deps.appUrl.replace(/\/$/, "")}/${site.locale}/report?site=${encodeURIComponent(site.slug)}`,
     VITE_DATA_API_URL: apiOrigin,
-    ...(site.siteKey ? { VITE_SITE_KEY: site.siteKey } : {}),
+    // A free demo gets no key: its forms, orders and bookings stay switched off (the Data API refuses them too).
+    ...(site.siteKey && !site.demo ? { VITE_SITE_KEY: site.siteKey } : {}),
     ...(seo ? { VITE_SEO: seo } : {}),
     ...(Object.keys(baked).length ? { VITE_LIVE: JSON.stringify(baked) } : {}),
     ...(deps.publisher.setResting ? { VITE_REST_AT_HOST: "1" } : {}),
     ...(reviews?.items.length ? { VITE_REVIEWS: JSON.stringify(reviews) } : {}),
-    // A demo (address ending in -demo): its banner, and no search engine listing.
-    ...demoEnv(site.slug, site.name ?? "", deps.appUrl, site.locale),
+    // A free demo: its banner, and no search engine listing.
+    ...(site.demo ? demoEnv(site.slug, site.name ?? "", deps.appUrl, site.locale) : {}),
   });
   if (!build.ok) return { ok: false, output: build.output };
   // What was built must be exactly what was checked: nothing may have rewritten the sandbox's

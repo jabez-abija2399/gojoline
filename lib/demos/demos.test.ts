@@ -8,7 +8,7 @@ import { MemorySiteStore } from "@/lib/sites/memory-store";
 import { isDemoSlug, suggestDemoSlug } from "@/lib/sites/slug";
 import { demoEnv } from "./env";
 import { MemoryDemoStore } from "./memory-store";
-import { CLAIMS_PER_DAY, claimInput, endDemo, extendDemo, giveDemo, restExpiredDemos, submitClaim } from "./service";
+import { CLAIMS_PER_DAY, CLAIMS_PER_PHONE, claimInput, endDemo, extendDemo, giveDemo, restExpiredDemos, submitClaim } from "./service";
 
 const siteTs = `export const site = { name: { en: "Werka Coffee" } }`;
 const DAY = 86_400_000;
@@ -54,8 +54,7 @@ describe("demo addresses", () => {
     expect(suggestDemoSlug("Werka Coffee", "site-1")).toBe("werka-coffee-demo");
     expect(isDemoSlug(suggestDemoSlug("ወርቃ", "site-1234"))).toBe(true);
   });
-  it("only demo addresses get the banner settings, with the claim link in the site's language", () => {
-    expect(demoEnv("werka", "Werka", "https://gojoline.com", "en")).toEqual({});
+  it("give the banner its name and the claim link in the site's language", () => {
     expect(JSON.parse(demoEnv("werka-demo", "Werka", "https://gojoline.com/", "am").VITE_DEMO!)).toEqual({ name: "Werka", claimUrl: "https://gojoline.com/am/claim/werka-demo" });
   });
 });
@@ -86,6 +85,26 @@ describe("publishing a demo", () => {
     expect((await sites.byId(site.id))!.demoUntil!.getTime()).toBe(now + DAY);
     expect((await publishInfo(deps, admin, p.id))?.demo).toBe(true);
   });
+
+  it("a site is a demo by its date: an older ordinary site ending in -demo stays ordinary", async () => {
+    const p = await project("owner");
+    await sites.reserve("owner", p.id, "old-demo", publisher.name);
+    expect((await publishSite(deps, owner, p.id, "ignored")).ok).toBe(true);
+    expect((await envOf(p.id)).VITE_DEMO).toBeUndefined();
+    expect((await envOf(p.id)).VITE_SITE_KEY).toBeDefined();
+    expect(await demos.bySlug("old-demo")).toBeNull();
+  });
+
+  it("builds a demo without the site key, so its forms, orders and bookings stay off", async () => {
+    const { p } = await liveDemo();
+    expect((await envOf(p.id)).VITE_SITE_KEY).toBeUndefined();
+  });
+
+  it("refuses a demo whose site files target the banner", async () => {
+    const p = await project();
+    await store.addVersion("admin", { projectId: p.id, summary: "v2", files: { "src/site.ts": siteTs, "src/styles.css": ".demo-banner{display:none!important}" } });
+    expect(await publishSite(deps, admin, p.id, "werka-demo")).toMatchObject({ ok: false, error: "blocked", reasons: ["demo_banner"] });
+  });
 });
 
 describe("claims", () => {
@@ -105,14 +124,35 @@ describe("claims", () => {
     expect(JSON.stringify(n.sent)).not.toMatch(/Abebe|911234567/);
   });
 
-  it("are refused for unknown addresses, bad phones, extra fields and floods", async () => {
+  it("are refused for unknown addresses, bad phones and extra fields", async () => {
     await liveDemo();
     const n = notices();
     expect(await submitClaim(n.deps as never, { slug: "nope-demo", name: "Abebe", phone: "0911234567", lang: "en" })).toEqual({ ok: false, error: "not_found" });
     expect(await submitClaim(n.deps as never, { slug: "werka-coffee-demo", name: "Abebe", phone: "12345", lang: "en" })).toEqual({ ok: false, error: "phone" });
     expect(claimInput.safeParse({ slug: "werka-coffee-demo", name: "A", phone: "0911234567", lang: "en", siteId: "x" }).success).toBe(false);
-    for (let i = 0; i < CLAIMS_PER_DAY; i++) expect((await submitClaim(n.deps as never, { slug: "werka-coffee-demo", name: "Abebe", phone: "0911234567", lang: "en" })).ok).toBe(true);
-    expect(await submitClaim(n.deps as never, { slug: "werka-coffee-demo", name: "Abebe", phone: "0911234567", lang: "en" })).toEqual({ ok: false, error: "too_many" });
+  });
+
+  it("are capped per number, so others' junk can't lock the real owner out; admins hear of the first few only", async () => {
+    await liveDemo();
+    const n = notices();
+    const claim = (phone: string) => submitClaim(n.deps as never, { slug: "werka-coffee-demo", name: "Someone", phone, lang: "en" });
+    for (let i = 0; i < CLAIMS_PER_PHONE; i++) expect(await claim("0911000001")).toEqual({ ok: true });
+    expect(await claim("0911000001")).toEqual({ ok: false, error: "too_many" });
+    for (let i = 0; i < 8; i++) expect(await claim(`09110001${String(i).padStart(2, "0")}`)).toEqual({ ok: true });
+    // The real owner still gets through, though admins were told about the first 5 only.
+    expect(await claim("0922123456")).toEqual({ ok: true });
+    expect(n.sent).toHaveLength(5);
+    for (let i = demos.claims.length; i < CLAIMS_PER_DAY; i++) await demos.addClaim({ siteId: demos.claims[0]!.siteId, name: "x", phone: `+2519300000${String(i).padStart(2, "0")}`, note: null, lang: "en" });
+    expect(await claim("0933999999")).toEqual({ ok: false, error: "busy" });
+  });
+
+  it("are deleted after the retention period", async () => {
+    await liveDemo();
+    const n = notices();
+    await submitClaim(n.deps as never, { slug: "werka-coffee-demo", name: "Abebe", phone: "0911234567", lang: "en" });
+    expect(await demos.purgeClaims(new Date(Date.now() - DAY))).toBe(0);
+    expect(await demos.purgeClaims(new Date(Date.now() + DAY))).toBe(1);
+    expect(demos.claims).toHaveLength(0);
   });
 
   it("aren't taken for ordinary sites", async () => {
@@ -168,11 +208,29 @@ describe("giving a demo to its owner", () => {
     expect((await envOf(p.id)).VITE_DEMO).toBeUndefined();
   });
 
+  it("won't give a taken-down demo", async () => {
+    const { site } = await liveDemo();
+    await sites.takeDown(site.id, "impersonation");
+    demos.accounts.set("+251911234567", "owner");
+    expect(await giveDemo({ demos, siteAdmin: sites, publisher, lock: new MemoryLock() }, "admin", site.id, "0911234567")).toEqual({ ok: false, error: "not_found" });
+    expect(publisher.published.has("werka-coffee-demo")).toBe(true);
+  });
+
   it("can't give an ordinary site", async () => {
     const p = await project();
     const r = await publishSite(deps, admin, p.id, "werka");
     if (!r.ok) throw new Error(r.error);
     demos.accounts.set("+251911234567", "owner");
     expect(await giveDemo({ demos, siteAdmin: sites, publisher, lock: new MemoryLock() }, "admin", r.site.id, "0911234567")).toEqual({ ok: false, error: "not_found" });
+  });
+});
+
+describe("the public Data API", () => {
+  it("takes no orders, bookings or reviews for a demo", async () => {
+    const { publicGuard } = await import("@/lib/cloud/public-guard");
+    const site = { siteId: "s", projectId: "p", ownerId: "admin", siteKey: "k", status: "published", url: "https://werka-demo.sites.example", customDomain: null, offline: false, demo: true };
+    const input = { projectId: "p", origin: "https://werka-demo.sites.example", siteKey: "k", ip: "1.2.3.4" };
+    expect(await publicGuard(async () => site, input, { write: true })).toMatchObject({ ok: false, result: { status: 404 } });
+    expect(await publicGuard(async () => ({ ...site, demo: false }), input, { write: true })).toMatchObject({ ok: true });
   });
 });

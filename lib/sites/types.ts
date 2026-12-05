@@ -51,7 +51,8 @@ export interface SiteStore {
   /** Live sites this owner has, not counting the given project. */
   countPublished(ownerId: string, exceptProjectId: string): Promise<number>;
   /** Claims the address for this project before the first deploy. False when it's taken. */
-  reserve(ownerId: string, projectId: string, slug: string, provider: string): Promise<boolean>;
+  /** `demoUntil`: a free demo's resting date, written with the address (lib/demos). */
+  reserve(ownerId: string, projectId: string, slug: string, provider: string, demoUntil?: Date): Promise<boolean>;
   /** Null clears it. Returns false when another site already uses the domain. */
   setCustomDomain(ownerId: string, projectId: string, domain: string | null, restore?: { claimedAt: Date | null; verifiedAt: Date | null }): Promise<boolean>;
   /** Records that the owner's domain is pointing at us (first time only). */

@@ -31,8 +31,10 @@ export interface DemoStore {
   /** Live demos whose time ran out and that aren't resting yet. */
   expired(now: Date): Promise<Site[]>;
   addClaim(input: Omit<DemoClaim, "id" | "status" | "createdAt">): Promise<DemoClaim>;
-  /** Claims on this site in the last 24 hours (a cap against spam). */
-  recentClaims(siteId: string, since: Date): Promise<number>;
+  /** Claims on this site since then, from this number when given (caps against spam). */
+  recentClaims(siteId: string, since: Date, phone?: string): Promise<number>;
+  /** Deletes claims older than this (personal details aren't kept forever). */
+  purgeClaims(before: Date): Promise<number>;
   /** Claims nobody has called back yet (the admin tab's badge). */
   newClaims(): Promise<number>;
   markClaim(claimId: string, status: DemoClaim["status"]): Promise<void>;

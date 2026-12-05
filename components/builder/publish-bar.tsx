@@ -47,8 +47,6 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   const doneRef = useRef<HTMLHeadingElement>(null);
   // Once the owner types an address, reloading the publish info must not replace it.
   const editedRef = useRef(false);
-  // Admins only, before the first publish: a free demo for a business (lib/demos).
-  const [asDemo, setAsDemo] = useState(false);
 
   const load = useCallback(async () => {
     const data: Info | null = await fetch(`/api/projects/${projectId}/publish`)
@@ -267,11 +265,12 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
                     <label className="flex items-start gap-3 rounded-lg border border-line p-3">
                       <input
                         type="checkbox"
-                        checked={asDemo}
+                        // The address decides (one ending in -demo is a demo): the box follows it both ways.
+                        checked={slug.endsWith("-demo")}
                         onChange={(e) => {
-                          setAsDemo(e.target.checked);
                           editedRef.current = true;
-                          setSlug(e.target.checked ? info.demoSlug! : info.slug);
+                          const base = slug.replace(/-demo$/, "");
+                          setSlug(e.target.checked ? (base && base !== info.slug ? `${base}-demo` : info.demoSlug!) : base || info.slug);
                         }}
                         aria-describedby="publish-demo-hint"
                         className="mt-1 size-5 shrink-0 accent-ink"

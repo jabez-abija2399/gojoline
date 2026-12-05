@@ -18,6 +18,13 @@ test("an admin publishes a free demo, the business claims it, the admin follows 
   await expect(address).toHaveValue(/-demo$/);
   const slug = `werka-${who}-${Date.now().toString(36)}-demo`;
   await address.fill(slug);
+  // The box follows the address: still a demo while it ends in -demo, not once it doesn't.
+  const box = page.getByLabel("Publish as a free demo (admins)");
+  await expect(box).toBeChecked();
+  await address.fill(slug.replace(/-demo$/, ""));
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect(address).toHaveValue(slug);
   await page.getByRole("button", { name: "Publish now" }).click();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
 
@@ -48,7 +55,7 @@ test("an admin publishes a free demo, the business claims it, the admin follows 
   await expect(item).toContainText("+251911234567");
   await expect(item).toContainText("Live until");
   await expectNoSeriousA11yIssues(page);
-  await item.getByRole("button", { name: "Called back" }).click();
+  await item.getByRole("button", { name: "Mark as called back" }).click();
   await expect(item.getByText("Called back", { exact: true })).toBeVisible();
   page.once("dialog", (d) => void d.accept());
   await item.getByRole("button", { name: "Rest it now" }).click();

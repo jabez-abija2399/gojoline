@@ -1,5 +1,5 @@
 {
-  "id": "d0c46b73-8065-4116-a46e-6228c44a515f",
+  "id": "0e317e9a-4590-4de1-b5bc-d822e986ab00",
   "prevId": "50f5b328-270a-4716-8c17-93cc3b39c814",
   "version": "7",
   "dialect": "postgresql",
@@ -4589,6 +4589,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "site_claims_new_idx": {
+          "name": "site_claims_new_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"site_claims\".\"status\" = 'new'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -5159,6 +5175,22 @@
           ],
           "isUnique": false,
           "where": "\"sites\".\"showcase\" and \"sites\".\"status\" = 'published'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sites_demo_idx": {
+          "name": "sites_demo_idx",
+          "columns": [
+            {
+              "expression": "demo_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sites\".\"demo_until\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

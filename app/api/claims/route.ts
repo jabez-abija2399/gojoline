@@ -12,8 +12,9 @@ export async function POST(request: Request) {
   const svc = services();
   if (!svc.demos) return json(503, { error: "failed" });
   const network = ipBucket(await clientIp());
-  const [hour, day] = await Promise.all([svc.rateLimiter.hit(`claim:ip:${network}`, 5, 3_600_000), svc.rateLimiter.hit(`claim:ipday:${network}`, 15, 86_400_000)]);
-  if (!hour.allowed || !day.allowed) return json(429, { error: "too_many" });
+  // Generous: mobile networks put many people behind one address. Each number is capped too (lib/demos).
+  const [hour, day] = await Promise.all([svc.rateLimiter.hit(`claim:ip:${network}`, 10, 3_600_000), svc.rateLimiter.hit(`claim:ipday:${network}`, 30, 86_400_000)]);
+  if (!hour.allowed || !day.allowed) return json(429, { error: "rate_limited" });
   const length = Number(request.headers.get("content-length") ?? "0");
   if (length > 4_000) return json(413, { error: "failed" });
   const raw = await request.text().catch(() => "");
@@ -36,6 +37,8 @@ export async function POST(request: Request) {
     { demos, email: notices.email, adminEmails: notices.adminEmails, adminTelegram: notices.adminTelegram, appUrl: notices.appUrl, defer: (task) => after(() => task) },
     parsed.data,
   );
-  if (!out.ok) return json(out.error === "not_found" ? 404 : out.error === "too_many" ? 429 : 400, { error: out.error });
+  // The same number again: we already have it, which the page says as good news.
+  if (!out.ok && out.error === "too_many") return json(200, { ok: true, repeat: true });
+  if (!out.ok) return json(out.error === "not_found" ? 404 : out.error === "busy" ? 429 : 400, { error: out.error });
   return json(201, { ok: true });
 }

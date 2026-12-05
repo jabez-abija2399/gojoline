@@ -26,10 +26,14 @@ describe("a demo build", () => {
     const en = render("/")!;
     expect(en.noindex).toBe(true);
     expect(en.head).toContain(`<meta name="robots" content="noindex">`);
-    expect(en.html).toContain("Free demo made by Gojoline for Werka Coffee. Not the official website.");
+    expect(en.html).toContain("Free demo made by Gojoline for Werka Coffee. Not the official website of Werka Coffee.");
+    // The header (with its skip link) comes first, then the banner.
+    expect(en.html.indexOf("Skip to content")).toBeLessThan(en.html.indexOf("Free demo made by Gojoline"));
     expect(en.html).toContain(`href="https://gojoline.com/en/claim/werka-demo"`);
     const am = render("/am")!;
-    expect(am.html).toContain("ጎጆላይን ለWerka Coffee የሠራው ነፃ የሙከራ ድረ-ገጽ ነው።");
+    expect(am.html).toContain("ጎጆላይን ለWerka Coffee የሠራው ነፃ ናሙና ድረ-ገጽ ነው።");
+    // The claim page opens in the language the visitor is reading.
+    expect(am.html).toContain(`href="https://gojoline.com/am/claim/werka-demo"`);
   });
 
   it("a normal build has no banner and stays indexable", async () => {

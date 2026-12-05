@@ -15,7 +15,11 @@ function Submit({ op, label, working, confirm, danger }: { op: Op; label: string
       value={op}
       aria-disabled={pending}
       onClick={(e) => {
-        if (pending || (confirm && !window.confirm(confirm))) e.preventDefault();
+        if (pending) return e.preventDefault();
+        // "Give" with no account entered: no question first; the server says what's missing.
+        const account = op === "give" ? String((e.currentTarget.form?.elements.namedItem("account") as HTMLInputElement | null)?.value ?? "").trim() : "";
+        if (op === "give" && !account) return;
+        if (confirm && !window.confirm(confirm.replace("{account}", account))) e.preventDefault();
       }}
       className={`min-h-11 pointer-fine:min-h-9 rounded-lg px-4 font-medium aria-disabled:opacity-50 ${danger ? "border border-destructive text-destructive hover:bg-coral-soft" : "border border-line hover:border-faint"}`}
     >
@@ -44,7 +48,7 @@ export function DemoForm({ t, siteId, lang, resting }: { t: Messages["admin"]["d
       </div>
       <div className="flex flex-col gap-1 rounded-lg bg-paper p-3">
         <label htmlFor={`demo-account-${siteId}`} className="font-medium">{t.giveLabel}</label>
-        <p id={`demo-account-hint-${siteId}`} className="text-xs text-ink-muted">{t.giveHint}</p>
+        <p id={`demo-account-hint-${siteId}`} className="text-sm text-ink-muted">{t.giveHint}</p>
         <div className="flex flex-wrap gap-2">
           <input
             ref={accountRef}

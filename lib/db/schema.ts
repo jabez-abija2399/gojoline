@@ -237,6 +237,8 @@ export const sites = pgTable(
     index("sites_owner_idx").on(t.ownerId),
     index("sites_updated_idx").on(t.updatedAt),
     index("sites_showcase_idx").on(t.publishedAt).where(sql`${t.showcase} and ${t.status} = 'published'`),
+    // Demo sites only (a handful): the admin list and the daily expiry.
+    index("sites_demo_idx").on(t.demoUntil).where(sql`${t.demoUntil} is not null`),
   ],
 );
 
@@ -259,7 +261,7 @@ export const siteClaims = pgTable(
     status: text("status", { enum: ["new", "done"] }).notNull().default("new"),
     createdAt: createdAt(),
   },
-  (t) => [index("site_claims_site_idx").on(t.siteId, t.createdAt)],
+  (t) => [index("site_claims_site_idx").on(t.siteId, t.createdAt), index("site_claims_new_idx").on(t.createdAt).where(sql`${t.status} = 'new'`)],
 );
 
 /** Form definitions captured from site.json at publish time; submissions are checked against them. */

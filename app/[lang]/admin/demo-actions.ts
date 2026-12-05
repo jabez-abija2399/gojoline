@@ -50,10 +50,16 @@ const claimDone = z.object({ claimId: z.uuid(), lang: z.enum(["en", "am"]) });
 /** A claim the admin has called back. */
 export async function markClaimDone(form: FormData): Promise<void> {
   const user = await currentUser();
-  if (!user || !isAdmin(user)) return;
-  const parsed = claimDone.safeParse({ claimId: form.get("claimId"), lang: form.get("lang") });
+  const lang = form.get("lang") === "am" ? "am" : "en";
+  if (!user || !isAdmin(user)) redirect(`/${lang}/admin?tab=demos&done=failed`);
+  const parsed = claimDone.safeParse({ claimId: form.get("claimId"), lang });
   const demos = services().demos;
-  if (!parsed.success || !demos) return;
-  await demos.markClaim(parsed.data.claimId, "done");
-  revalidatePath(`/${parsed.data.lang}/admin`);
+  if (!parsed.success || !demos) redirect(`/${lang}/admin?tab=demos&done=failed`);
+  try {
+    await demos.markClaim(parsed.data.claimId, "done");
+  } catch (e) {
+    reportError("claim mark failed", e);
+    redirect(`/${lang}/admin?tab=demos&done=failed`);
+  }
+  revalidatePath(`/${lang}/admin`);
 }

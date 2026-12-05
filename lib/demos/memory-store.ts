@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { parseContact } from "@/lib/contact";
 import type { MemoryProjectStore } from "@/lib/projects/memory-store";
-import { isDemoSlug } from "@/lib/sites/slug";
 import type { MemorySiteStore } from "@/lib/sites/memory-store";
 import type { DemoClaim, DemoStore } from "./types";
 
@@ -16,7 +15,7 @@ export class MemoryDemoStore implements DemoStore {
   ) {}
 
   private demos() {
-    return [...this.sites.all()].filter((s) => isDemoSlug(s.slug) && s.demoUntil);
+    return [...this.sites.all()].filter((s) => s.demoUntil);
   }
   private nameOf(projectId: string) {
     const owner = this.projects.ownerOf(projectId);
@@ -25,7 +24,7 @@ export class MemoryDemoStore implements DemoStore {
 
   async setUntil(siteId: string, until: Date) {
     const s = await this.sites.byId(siteId);
-    if (s && isDemoSlug(s.slug)) s.demoUntil = until;
+    if (s?.demoUntil) s.demoUntil = until;
   }
   async bySlug(slug: string) {
     const site = this.demos().find((s) => s.slug === slug && s.status === "published");
@@ -36,15 +35,21 @@ export class MemoryDemoStore implements DemoStore {
     return Promise.all(demos.map(async (site) => ({ site, projectName: await this.nameOf(site.projectId), claims: this.claims.filter((c) => c.siteId === site.id).reverse() })));
   }
   async expired(now: Date) {
-    return this.demos().filter((s) => s.status === "published" && !s.offlineAt && s.demoUntil! < now);
+    return this.demos().filter((s) => s.status === "published" && !s.offlineAt && s.demoUntil! < now).sort((a, b) => +a.demoUntil! - +b.demoUntil!);
   }
   async addClaim(input: Omit<DemoClaim, "id" | "status" | "createdAt">) {
     const claim: DemoClaim = { ...input, id: randomUUID(), status: "new", createdAt: new Date() };
     this.claims.push(claim);
     return claim;
   }
-  async recentClaims(siteId: string, since: Date) {
-    return this.claims.filter((c) => c.siteId === siteId && c.createdAt >= since).length;
+  async recentClaims(siteId: string, since: Date, phone?: string) {
+    return this.claims.filter((c) => c.siteId === siteId && c.createdAt >= since && (!phone || c.phone === phone)).length;
+  }
+  async purgeClaims(before: Date) {
+    const keep = this.claims.filter((c) => c.createdAt >= before);
+    const n = this.claims.length - keep.length;
+    this.claims.splice(0, this.claims.length, ...keep);
+    return n;
   }
   async newClaims() {
     return this.claims.filter((c) => c.status === "new").length;
@@ -60,7 +65,7 @@ export class MemoryDemoStore implements DemoStore {
   }
   async giveProject(siteId: string, fromOwnerId: string, toOwnerId: string) {
     const site = await this.sites.byId(siteId);
-    if (!site || site.ownerId !== fromOwnerId || !site.demoUntil || !isDemoSlug(site.slug) || this.projects.ownerOf(site.projectId) !== fromOwnerId) return false;
+    if (!site || site.ownerId !== fromOwnerId || !site.demoUntil || site.status === "taken_down" || this.projects.ownerOf(site.projectId) !== fromOwnerId) return false;
     this.sites.drop(site.projectId);
     this.claims.splice(0, this.claims.length, ...this.claims.filter((c) => c.siteId !== siteId));
     this.projects.giveTo(site.projectId, toOwnerId);

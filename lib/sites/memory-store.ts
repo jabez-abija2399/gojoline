@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { isDemoSlug } from "./slug";
 import type { Site, SiteAdminStore, SiteStore } from "./types";
 
 export class MemorySiteStore implements SiteStore, SiteAdminStore {
@@ -15,14 +14,15 @@ export class MemorySiteStore implements SiteStore, SiteAdminStore {
     return [...this.sites.values()].some((s) => s.slug === slug && s.projectId !== exceptProjectId);
   }
   async countPublished(ownerId: string, exceptProjectId: string) {
-    return [...this.sites.values()].filter((s) => s.ownerId === ownerId && s.projectId !== exceptProjectId && s.status === "published" && !isDemoSlug(s.slug)).length;
+    return [...this.sites.values()].filter((s) => s.ownerId === ownerId && s.projectId !== exceptProjectId && s.status === "published" && !s.demoUntil).length;
   }
-  async reserve(ownerId: string, projectId: string, slug: string, provider: string) {
+  async reserve(ownerId: string, projectId: string, slug: string, provider: string, demoUntil?: Date) {
     if (this.sites.has(projectId) || (await this.slugTaken(slug, projectId))) return false;
     this.sites.set(projectId, {
       id: randomUUID(), projectId, ownerId, slug, provider, providerProjectId: null, url: null, status: "pending",
       publishedVersion: null, lastDeploymentId: null, customDomain: null, publishedAt: null, takenDownReason: null,
       siteKey: randomBytes(18).toString("base64url"),
+      demoUntil: demoUntil ?? null,
     });
     return true;
   }

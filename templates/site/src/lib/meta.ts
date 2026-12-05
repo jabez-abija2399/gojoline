@@ -16,7 +16,8 @@ export const publishMeta = {
   /** The host answers with its own resting page when the owner takes the site offline (Cloudflare). */
   restAtHost: import.meta.env.VITE_REST_AT_HOST === "1",
   /** A free demo Gojoline made for a business that hasn't claimed it yet: banner, no search engines. */
-  demo: demoMeta(import.meta.env.VITE_DEMO as string | undefined),
+  // Only demo builds keep the parser (the condition is fixed at build time).
+  demo: import.meta.env.VITE_DEMO ? demoMeta(import.meta.env.VITE_DEMO as string) : null,
 };
 
 export interface DemoMeta {

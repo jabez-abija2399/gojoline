@@ -226,8 +226,9 @@ async function main() {
   writeFileSync(join(root, "first-load.json"), JSON.stringify(firstLoad, null, 2) + "\n");
 
   if (demo) {
-    // A free demo the business hasn't claimed: no search engine should list it.
-    writeFileSync(join(dist, "robots.txt"), "User-agent: *\nDisallow: /\n");
+    // A free demo the business hasn't claimed: crawlers may read it (so they see every page's
+    // noindex), but there's no sitemap to invite them.
+    writeFileSync(join(dist, "robots.txt"), "User-agent: *\nAllow: /\n");
   } else if (base) {
     const entries = urls.filter((u) => !unlisted.has(u)).map((u) => `  <url><loc>${base}${u === "/" ? "/" : u}</loc></url>`).join("\n");
     writeFileSync(join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`);

@@ -768,7 +768,7 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
                 <li key={site.id} className="flex flex-col gap-3 rounded-xl border border-line bg-white p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-semibold">{projectName}</p>
+                      <p lang={langOf(projectName)} className="break-words font-semibold">{projectName}</p>
                       <p className="font-mono text-xs text-ink-muted">{site.slug}</p>
                     </div>
                     <span className={`rounded-full px-3 py-1 text-xs font-semibold ${resting ? "bg-paper text-ink-muted" : "border border-lagoon bg-white text-lagoon"}`}>
@@ -780,7 +780,7 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
                   )}
                   {claims.length > 0 && (
                     <div className="flex flex-col gap-2">
-                      <p className="font-medium">{format(d.claims, { n: open.length })}</p>
+                      {open.length > 0 && <p className="font-medium">{format(d.claims, { n: open.length })}</p>}
                       <ul className="flex flex-col gap-2">
                         {claims.slice(0, 10).map((c) => (
                           <li key={c.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-paper p-3">
@@ -801,6 +801,7 @@ export default async function AdminPage({ params, searchParams }: PageProps<"/[l
                           </li>
                         ))}
                       </ul>
+                      {claims.length > 10 && <p className="text-ink-muted">{format(d.more, { n: claims.length - 10 })}</p>}
                     </div>
                   )}
                   <DemoForm t={d} siteId={site.id} lang={lang} resting={resting} />

@@ -63,7 +63,7 @@ export function siteAddress(site: Pick<PublicSite, "url" | "customDomain"> | nul
 }
 
 /** Live and taking answers: published (so not taken down) and not resting. */
-const takesSignups = (site: PublicSite | null): site is PublicSite => site !== null && site.status === "published" && !site.offline;
+const takesSignups = (site: PublicSite | null): site is PublicSite => site !== null && site.status === "published" && !site.offline && !site.demo;
 
 export interface NewsletterDeps {
   store: NewsletterStore;
