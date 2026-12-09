@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { FinalCta } from "@/components/landing/final-cta";
 import { TemplatesBrowser } from "@/components/landing/templates-browser";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
@@ -10,6 +9,8 @@ import { getMessages } from "@/lib/i18n";
 import { TEMPLATE_FEATURES, TEMPLATE_STYLES, templateCatalog } from "@/lib/landing/catalog";
 import { z } from "zod";
 import { TEMPLATE_CATEGORIES, type TemplateCategory } from "@/lib/landing/template-categories";
+import { TEMPLATE_INFO } from "@/lib/landing/template-info";
+import { looksSignedIn } from "@/lib/auth/signed-in";
 
 /** The category in the address (?category=food); anything else means all templates. */
 async function pickedCategory(searchParams: PageProps<"/[lang]/templates">["searchParams"]): Promise<TemplateCategory | null> {
@@ -31,6 +32,10 @@ export default async function TemplatesPage({ params }: PageProps<"/[lang]/templ
   if (!isLocale(lang)) notFound();
   const t = getMessages(lang);
   const g = t.landing.gallery;
+  // The cookie alone (no database trip on a public page): /build checks the real session and sends anyone else to sign-in.
+  const signedIn = await looksSignedIn();
+  // Two more kinds of business each template suits, for its card (the first is its own name, near enough).
+  const goodFor = Object.fromEntries(Object.entries(TEMPLATE_INFO).map(([id, info]) => [id, info.designedFor[lang].slice(1, 3)]));
   return (
     <>
       <SiteHeader locale={lang} t={t} nav current="templates" />
@@ -44,7 +49,9 @@ export default async function TemplatesPage({ params }: PageProps<"/[lang]/templ
             items={templateCatalog(lang)}
             labels={t.builder.templates}
             about={g.about}
+            goodFor={goodFor}
             locale={lang}
+            signedIn={signedIn}
             categories={[...TEMPLATE_CATEGORIES]}
             styles={[...TEMPLATE_STYLES]}
             features={[...TEMPLATE_FEATURES]}
@@ -63,6 +70,19 @@ export default async function TemplatesPage({ params }: PageProps<"/[lang]/templ
               none: g.none,
               seeAll: g.seeAll,
               seeAllOne: g.seeAllOne,
+              common: g.common,
+              shownOf: g.shownOf,
+              showAll: g.showAll,
+              goodFor: g.goodFor,
+              useThis: g.useThis,
+              view: g.view,
+              actionFor: g.actionFor,
+              ownTitle: g.ownTitle,
+              ownText: g.ownText,
+              promptLabel: t.landing.hero.promptLabel,
+              placeholder: t.landing.hero.placeholder,
+              listSeparator: t.landing.templatePreview.listSeparator,
+              build: t.landing.final.cta,
               listLabel: g.listLabel,
               categories: g.categories,
               styles: g.styles,
@@ -70,7 +90,6 @@ export default async function TemplatesPage({ params }: PageProps<"/[lang]/templ
             }}
           />
         </div>
-        <FinalCta t={t.landing.final} locale={lang} eyebrow={t.landing.eyebrows.final} templates={t.landing.nav.templates} />
       </main>
       <SiteFooter locale={lang} t={t} />
     </>

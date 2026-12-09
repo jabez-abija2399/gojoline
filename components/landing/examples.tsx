@@ -43,7 +43,7 @@ export function Examples({ t, names, locale }: { t: Messages["landing"]; names: 
             </li>
           ))}
         </ul>
-        <Link href={`/${locale}/templates`} className="group mx-auto inline-flex min-h-11 items-center gap-1 font-medium text-link underline-offset-4 hover:underline">
+        <Link href={`/${locale}/templates?all=1`} className="group mx-auto inline-flex min-h-11 items-center gap-1 font-medium text-link underline-offset-4 hover:underline">
           {t.nav.seeTemplates}
           <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-1 rtl:rotate-180" />
         </Link>
