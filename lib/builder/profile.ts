@@ -26,7 +26,9 @@ export interface BusinessProfile {
 
 export const PROFILE_MAX = { name: 80, trade: 60, area: 80, phone: 30, telegram: 40 } as const;
 
-export const emptyProfile = (): BusinessProfile => ({ name: "", trade: "", area: "", phone: "", telegram: "", feel: [] });
+export const GUESS_CHARS = 1500;
+
+export const emptyProfile =(): BusinessProfile => ({ name: "", trade: "", area: "", phone: "", telegram: "", feel: [] });
 
 /** Words that say what kind of business it is, in English and Amharic (matched case-insensitively). */
 const TRADE_WORDS: Record<Trade, string[]> = {
@@ -111,9 +113,12 @@ const NAME_EN = [
   new RegExp(`\\b(?:I am|I'm|I’m|We are)\\s+${CAP_RUN}`, "u"),
 ];
 // Amharic: "… ሰላም ቡና ይባላል", "ሐና በቀለ እባላለሁ", "ስሙ … ነው".
-const AM_WORD = "[\\p{Script=Ethiopic}A-Za-z0-9'’&-]+";
+// Ge'ez letters without its punctuation (፡ ። ፣ … U+1360–1368), so "ስሜ፡ሐና፡እባላለሁ" splits into words.
+const AM_CHAR = "\\u1200-\\u135F\\u1369-\\u137FA-Za-z0-9'’&-";
+const AM_WORD = `[${AM_CHAR}]+`;
 const NAME_AM = [
-  new RegExp(`(${AM_WORD}(?:\\s+${AM_WORD}){0,3})\\s+(?:ይባላል|ይባላሉ|እባላለሁ|እንባላለን|የሚባል)`, "u"),
+  // Starts only at the start of a word: one long word can't make it try every position inside it.
+  new RegExp(`(?<![${AM_CHAR}])(${AM_WORD}(?:\\s+${AM_WORD}){0,3})\\s+(?:ይባላል|ይባላሉ|እባላለሁ|እንባላለን|የሚባል)`, "u"),
   new RegExp(`(?:ስሙ|ስማችን|ስሜ)\\s+(${AM_WORD}(?:\\s+${AM_WORD}){0,3}?)\\s+(?:ነው|ይባላል)`, "u"),
 ];
 /** "ካፌ" → "ካ"… the stem without its last syllable, so "ካፌዬ" (my café) and "ክሊኒካችን" (our clinic) match. */
@@ -147,7 +152,9 @@ export function guessName(text: string): string {
 }
 
 /** Everything the first message already says, for the card to start from. */
-export function guessProfile(text: string, tradeLabel: (t: Trade) => string): BusinessProfile {
+export function guessProfile(full: string, tradeLabel: (t: Trade) => string): BusinessProfile {
+  // Owners say who they are near the start; reading only that keeps the guesses quick on a long message.
+  const text = full.slice(0, GUESS_CHARS);
   const trade = guessTrade(text);
   return {
     name: guessName(text),

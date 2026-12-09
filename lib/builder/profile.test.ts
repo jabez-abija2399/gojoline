@@ -46,6 +46,15 @@ describe("business profile guesses", () => {
     expect(guessName("Build me a website")).toBe("");
   });
 
+  it("stays quick on long messages with no spaces", () => {
+    for (const text of ["ሀ".repeat(4000), Array.from({ length: 1000 }, () => "ሰላም").join("፡"), "a".repeat(4000), `${"Selam ".repeat(700)}`]) {
+      const started = performance.now();
+      guessName(text);
+      guessProfile(text, (t) => t);
+      expect(performance.now() - started, text.slice(0, 12)).toBeLessThan(50);
+    }
+  });
+
   it("checks what the owner changed", () => {
     expect(profileProblems({ ...emptyProfile(), phone: "12", telegram: "@ok" })).toEqual({ phone: true, telegram: true });
     expect(profileProblems({ ...emptyProfile(), phone: "0911223344", telegram: "https://t.me/selam_coffee" })).toEqual({});
