@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 test("dashboard: Home first, no Content section, old Content links open Home", async ({ page }, info) => {
   await signIn(page);
@@ -7,6 +7,7 @@ test("dashboard: Home first, no Content section, old Content links open Home", a
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill("Bole Buna");
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   // The dialog fills in a suggested address first; type over it only after that.
@@ -59,6 +60,7 @@ test("overview: live status, real numbers, latest answers and what to do next", 
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill("Bole Buna");
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const projectId = page.url().split("/").pop()!;
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();

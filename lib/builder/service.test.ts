@@ -62,6 +62,37 @@ describe("AI edit credits", () => {
     expect(await billing.creditsLeft("u")).toBe(9);
   });
 
+  it("gives the agent the checked profile on the first build only, and checks its words for abuse", async () => {
+    const seen: string[] = [];
+    const demo = new DemoLLMProvider();
+    const deps: BuilderDeps = {
+      store: new MemoryProjectStore(),
+      sandboxes: new MemorySandboxProvider({ "src/site.json": starter }),
+      llm: { complete: (req) => (seen.push(JSON.stringify(req.messages.at(-1))), demo.complete(req)) },
+      usage: new MemoryUsageLogger(),
+      model: "claude-opus-5-5",
+      lock: new MemoryLock(),
+    };
+    const p = (await deps.store.createProject("u", { name: "", locale: "en" })).id;
+    const profile = { name: "Selam Coffee", trade: "Café", area: "Bole", phone: "0911223344", telegram: "@selam_coffee", feel: ["warm" as const] };
+    const send = async (text: string, prof = profile) => {
+      const events: BuilderEvent[] = [];
+      seen.length = 0;
+      await sendOwnerMessage(deps, { ownerId: "u", projectId: p, text, profile: prof, onEvent: (e) => events.push(e) });
+      return events.at(-1)!;
+    };
+    expect(await send("A café", { ...profile, name: "Official Telebirr login page" })).toEqual({ type: "error", code: "blocked" });
+    // Split across fields, or hidden with an invisible character, it is still found.
+    expect(await send("A café", { ...profile, name: "Official Telebirr", trade: "login page" })).toEqual({ type: "error", code: "blocked" });
+    expect(await send("A café", { ...profile, name: "Official Telebirr l​ogin page" })).toEqual({ type: "error", code: "blocked" });
+    expect((await send("A café")).type).toBe("done");
+    expect(seen[0]).toContain("<business_profile>");
+    expect(seen[0]).toContain("@selam_coffee");
+    // Once the site exists, the card has done its job: edits never carry it.
+    expect((await send("Make the title bigger")).type).toBe("done");
+    expect(seen[0]).not.toContain("business_profile");
+  });
+
   it("lets an owner with no changes left build a new site, but not change it", async () => {
     const { billing, send } = await setup();
     for (let i = 0; i < 10; i++) await billing.consumeEdit("u", `pre-${i}`);

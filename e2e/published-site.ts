@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, wri
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { expect, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
-import { signIn } from "./helpers";
+import { buildFirst, signIn } from "./helpers";
 
 /** Signs in, builds a site from `prompt` with the e2e AI and publishes it at a fresh address; returns its project id. */
 export async function publishedSite(page: Page, info: TestInfo, prompt: string, prefix: string): Promise<string> {
@@ -12,6 +12,7 @@ export async function publishedSite(page: Page, info: TestInfo, prompt: string, 
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill(prompt);
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const projectId = page.url().split("/").pop()!;
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();

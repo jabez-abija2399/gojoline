@@ -7,6 +7,9 @@ describe("userTurn", () => {
     expect(userTurn("Café in Bole", null, [], ["en"])).toContain('<site_languages>["en"] (English, chosen by the owner)</site_languages>');
     expect(userTurn("Café", null, [], ["am", "en"])).toContain("Amharic and English");
     expect(userTurn("Make it green", "{}")).not.toContain("site_languages");
+    // The checked profile comes before the owner's own words.
+    const withProfile = userTurn("A café", null, [], ["en"], undefined, "<business_profile>{}</business_profile>\n\n");
+    expect(withProfile.indexOf("<business_profile>")).toBeLessThan(withProfile.indexOf("<owner_message>"));
   });
 
   it("never passes the starter as the owner's site: a new site gets it only as a labelled format example", () => {

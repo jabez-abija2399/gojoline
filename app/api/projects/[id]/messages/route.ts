@@ -2,6 +2,7 @@ import { ndjsonSender } from "@/lib/builder/stream";
 import { z } from "zod";
 import { json, guardBuilder } from "@/lib/api/guard";
 import { sendOwnerMessage, type BuilderEvent } from "@/lib/builder/service";
+import { businessProfileSchema } from "@/lib/builder/profile-schema";
 
 export const maxDuration = 300;
 
@@ -14,6 +15,8 @@ const body = z
     confirmSize: z.enum(["medium", "large"]).optional(),
     /** The changes shown when the owner agreed; a higher cost now asks again. */
     confirmCost: z.number().int().min(1).max(50).optional(),
+    /** The details the owner checked before the first build (ignored once the site has a version). */
+    profile: businessProfileSchema.optional(),
   })
   .strict();
 const idSchema = z.uuid();
@@ -35,7 +38,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/projects/[i
       const send = (event: BuilderEvent) => out?.send(event);
       // No abort signal: if the phone drops the connection, the change (already paid for) still
       // finishes and is saved; the owner sees it when they come back.
-      await sendOwnerMessage(g.builder, { ownerId: g.owner, projectId: id, text: parsed.data.text, languages: parsed.data.languages, confirmSize: parsed.data.confirmSize, confirmCost: parsed.data.confirmCost, onEvent: send });
+      await sendOwnerMessage(g.builder, { ownerId: g.owner, projectId: id, text: parsed.data.text, languages: parsed.data.languages, confirmSize: parsed.data.confirmSize, confirmCost: parsed.data.confirmCost, profile: parsed.data.profile, onEvent: send });
       out.close();
     },
     cancel() {

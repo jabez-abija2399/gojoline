@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 // Runs against the deterministic demo AI (E2E=1). /api/test/credits sets the changes left.
 const chat = (page: Page) => page.getByRole("textbox", { name: /Your message|መልዕክትዎ/ });
@@ -15,6 +15,7 @@ async function ownerAtZero(page: Page, lang: "en" | "am" = "en", plan?: "starter
   await page.getByRole("button", { name: lang === "en" ? "Start a new site" : "አዲስ ድረ-ገጽ ይጀምሩ" }).click();
   await expect(page).toHaveURL(new RegExp(`/${lang}/build/[0-9a-f-]{36}$`));
   await say(page, "Selam Coffee");
+  await buildFirst(page, lang);
   await expect(page.getByRole("log").getByText(/Free first build|ነጻ የመጀመሪያ ግንባታ/)).toBeVisible();
   const res = await page.request.post("/api/test/credits", { data: { left: 0, ...(plan ? { plan } : {}) } });
   expect(await res.json()).toEqual({ credits: 0 });

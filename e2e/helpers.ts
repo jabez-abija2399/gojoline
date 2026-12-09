@@ -41,6 +41,11 @@ export async function expectNoHorizontalScroll(page: Page) {
 
 let counter = 0;
 
+/** A new site's first message shows the details card first: build from it as it was filled in. */
+export async function buildFirst(page: Page, lang: "en" | "am" = "en") {
+  await page.getByRole("button", { name: lang === "en" ? "Build my site" : "ድረ-ገጼን ሥሩልኝ" }).click();
+}
+
 /** Signs in with a fresh email (or the given contact) using the e2e-only code lookup. */
 export async function signIn(page: Page, opts: { lang?: "en" | "am"; contact?: string; normalized?: string } = {}) {
   const lang = opts.lang ?? "en";

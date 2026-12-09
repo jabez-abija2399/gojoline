@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, openAccountMenu, billingTab, payFor, signIn, unfold } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, openAccountMenu, billingTab, payFor, signIn, unfold } from "./helpers";
 
 /** A second browser on the same device as the test's own page. */
 async function newPage(browser: Browser, opts: { userAgent?: string } = {}) {
@@ -18,6 +18,7 @@ async function publishNewSite(page: Page, name: string) {
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill(name);
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Publish your site" });

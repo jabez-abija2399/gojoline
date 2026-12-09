@@ -4,8 +4,10 @@ import { addBlock } from "@/lib/template/blocks";
 import { reportError } from "@/lib/observability/report";
 import { randomUUID } from "node:crypto";
 import { keywordCheck } from "@/lib/safety/keywords";
+import { normalizeText } from "@/lib/safety/guard";
 import { runAgent, type AgentEvent, type AgentRunResult } from "@/lib/agent/loop";
 import { agentSystemPrompt, formatExampleWithoutLook, userTurn } from "@/lib/agent/prompt";
+import { profileBlock, type BusinessProfile } from "./profile";
 import type { LLMProvider, MessageParam } from "@/lib/providers/llm/types";
 import type { UsageLogger } from "@/lib/providers/llm/usage-log";
 import type { Lock } from "@/lib/lock";
@@ -151,6 +153,8 @@ export async function sendOwnerMessage(
     confirmSize?: RequestSize;
     /** The changes the owner agreed to pay; if the request now costs more (settings changed), it asks again. */
     confirmCost?: number;
+    /** Checked by the owner before the first build; only a site with no version yet uses it. */
+    profile?: BusinessProfile;
   },
 ): Promise<void> {
   const { store } = deps;
@@ -161,7 +165,10 @@ export async function sendOwnerMessage(
   // Before any lock, AI or charge: a paused builder costs the owner nothing.
   if (deps.paused) return input.onEvent({ type: "error", code: "paused" });
   // Clearly harmful requests (phishing, scams...) never reach the agent and cost no credit.
-  if (keywordCheck(input.text).length) return input.onEvent({ type: "error", code: "blocked" });
+  // The profile card's words reach the agent too, so they are checked with the message, as one
+  // normalised text: a phrase split across fields or hidden with look-alike letters is still found.
+  const checked = input.profile ? [input.text, input.profile.name, input.profile.trade, input.profile.area, input.profile.telegram].join("\n") : input.text;
+  if (keywordCheck(normalizeText(checked)).length) return input.onEvent({ type: "error", code: "blocked" });
   const token = await deps.lock.acquire(`project:${project.id}`, LOCK_TTL_MS);
   if (!token) return input.onEvent({ type: "error", code: "busy" });
   let chargedRef: string | null = null;
@@ -236,7 +243,7 @@ export async function sendOwnerMessage(
       workspace: lazy,
       system: agentSystemPrompt(),
       history: historyFrom(previous),
-      userContent: userTurn(input.text, siteJson, photos, input.languages, siteJson ? undefined : starterSiteJson()),
+      userContent: userTurn(input.text, siteJson, photos, input.languages, siteJson ? undefined : starterSiteJson(), !latest && input.profile ? profileBlock(input.profile) : ""),
       model: deps.model,
       usage: deps.usage,
       context: { userId: input.ownerId, projectId: project.id },

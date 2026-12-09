@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 test("installable: manifest, service worker and offline page are served", async ({ page, request }) => {
   const manifest = await (await request.get("/manifest.webmanifest")).json();
@@ -97,6 +97,7 @@ test("install pop-up after the first site is made: not over the builder on a pho
   const sheet = page.getByRole("complementary", { name: /ጎጆላይንን ወደ (ስልክዎ|ኮምፒውተርዎ) ያክሉ/ });
   await page.getByRole("textbox", { name: /መልዕክትዎ/ }).fill("Selam Coffee");
   await page.getByRole("textbox", { name: /መልዕክትዎ/ }).press("Enter");
+  await buildFirst(page, "am");
   await expect(page.getByRole("log").getByText(/ነጻ የመጀመሪያ ግንባታ/)).toBeVisible();
   // The chat box and the celebration stay clear on a phone.
   await page.waitForTimeout(2500);

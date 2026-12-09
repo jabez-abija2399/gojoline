@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 test("publish a site, then publish changes to the same address", async ({ page }) => {
   await signIn(page);
@@ -8,6 +8,7 @@ test("publish a site, then publish changes to the same address", async ({ page }
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill("Bole Bakery");
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
 
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
@@ -78,6 +79,7 @@ test("a publish can be closed while it runs", async ({ page }) => {
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill("Adama Tailor");
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   // Hold the answer back to see the dialog while the publish runs.
   let release: () => void = () => undefined;

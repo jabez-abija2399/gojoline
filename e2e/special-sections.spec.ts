@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 // Special sections wait for an admin's check of their exact code and content (2026-12-01).
 // The demo model can't write code: /api/test/custom-section saves a version with one.
@@ -13,6 +13,7 @@ async function siteWaitingForCheck(page: Page, name: string) {
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill(name);
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   expect((await page.request.post("/api/test/custom-section", { data: { projectId } })).ok()).toBe(true);
   await page.reload();

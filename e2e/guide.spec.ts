@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, openAppMenu, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, openAppMenu, signIn } from "./helpers";
 
 /** The guide is checked at 360 px (phones) and 1366 px (a common laptop). */
 async function sizeFor(page: Page, project: string) {
@@ -130,6 +130,7 @@ test("guide is linked from the start screen, the menu and a site's dashboard", a
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill("Bole Buna");
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const projectId = page.url().split("/").pop()!;
   await page.goto(`/en/dashboard/${projectId}`);
