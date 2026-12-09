@@ -151,8 +151,8 @@ test("the gallery in Amharic: category chips, accessible, no sideways scroll", a
 });
 
 const CAFE = {
-  en: { crumbs: "Where you are", templates: "Templates", category: "Food and drink", current: "Café or restaurant", name: "Bole Buna House", example: "Example: Bole Buna House", who: "Juice bars", whoTitle: "Designed for", chips: "What's included", chip: "Menu with prices", chip2: "English and Amharic", use: "Use this template", address: "Example address", phone: "Phone", computer: "Computer" },
-  am: { crumbs: "ያሉበት ቦታ", templates: "አብነቶች", category: "ምግብና መጠጥ", current: "ካፌ ወይም ምግብ ቤት", name: "ቦሌ ቡና ቤት", example: "ምሳሌ፦ ቦሌ ቡና ቤት", who: "ጭማቂ ቤቶች", whoTitle: "የሚስማማቸው", chips: "ምን ምን አለው", chip: "ምናሌ ከዋጋ ጋር", chip2: "እንግሊዝኛና አማርኛ", use: "ይህን አብነት ይጠቀሙ", address: "የምሳሌ አድራሻ", phone: "ስልክ", computer: "ኮምፒውተር" },
+  en: { crumbs: "Where you are", templates: "Templates", category: "Food and drink", current: "Café or restaurant", name: "Bole Buna House", example: "Example: Bole Buna House", who: "Juice bars", whoTitle: "Designed for", chips: "What's included", chip: "Menu with prices", chip2: "English and Amharic", use: "Use this template", address: "Example address", phone: "Phone", computer: "Computer", siteLanguage: "Site language", notePhone: "Example site, as it looks on a phone", noteComputer: "Example site, as it looks on a computer" },
+  am: { crumbs: "ያሉበት ቦታ", templates: "አብነቶች", category: "ምግብና መጠጥ", current: "ካፌ ወይም ምግብ ቤት", name: "ቦሌ ቡና ቤት", example: "ምሳሌ፦ ቦሌ ቡና ቤት", who: "ጭማቂ ቤቶች", whoTitle: "የሚስማማቸው", chips: "ምን ምን አለው", chip: "ምናሌ ከዋጋ ጋር", chip2: "እንግሊዝኛና አማርኛ", use: "ይህን አብነት ይጠቀሙ", address: "የምሳሌ አድራሻ", phone: "ስልክ", computer: "ኮምፒውተር", siteLanguage: "የድረ-ገጹ ቋንቋ", notePhone: "የምሳሌ ድረ-ገጽ፣ በስልክ እንደሚታየው", noteComputer: "የምሳሌ ድረ-ገጽ፣ በኮምፒውተር እንደሚታየው" },
 };
 
 for (const lang of ["en", "am"] as const) {
@@ -188,6 +188,18 @@ for (const lang of ["en", "am"] as const) {
     await expect(frame).toBeVisible();
     await expect(frame.getByText(/bole-buna-house/)).toBeVisible();
     await expect(frame.getByText(copy.address)).toBeAttached();
+    // Said plainly under the device: an example, on a phone or a computer.
+    await expect(page.locator("[data-example-note]").filter({ visible: true })).toHaveText(wide ? copy.noteComputer : copy.notePhone);
+    // Phones get 44 px buttons in both switches.
+    if (!wide) for (const b of await page.locator("[role=group] button[aria-pressed]").filter({ visible: true }).all()) expect((await b.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // The same example in the other language: the site's own switch, the visitor's language first.
+    const languages = page.getByRole("group", { name: copy.siteLanguage });
+    await expect(languages.getByRole("button", { name: lang === "en" ? "English" : "አማርኛ" })).toHaveAttribute("aria-pressed", "true");
+    await expect(frame.locator("iframe")).toHaveAttribute("src", lang === "en" ? "/demo/cafe" : "/demo/cafe/am");
+    await languages.getByRole("button", { name: lang === "en" ? "አማርኛ" : "English" }).click();
+    await expect(frame.locator("iframe")).toHaveAttribute("src", lang === "en" ? "/demo/cafe/am" : "/demo/cafe");
+    await expect(frame.getByText(lang === "en" ? /bole-buna-house\S*\/am/ : /bole-buna-house\S*$/)).toBeVisible();
+    await languages.getByRole("button", { name: lang === "en" ? "English" : "አማርኛ" }).click();
 
     // Large screens: the summary beside the preview. Phones: summary, then the preview, then who it suits.
     const summary = await page.getByRole("region", { name: copy.current }).boundingBox();

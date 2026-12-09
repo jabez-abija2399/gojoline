@@ -216,6 +216,10 @@ export const en = {
       listSeparator: ", ",
       usedBy: "Used by {n} sites",
       address: "Example address",
+      siteLanguage: "Site language",
+      langNames: { en: "English", am: "አማርኛ" },
+      examplePhone: "Example site, as it looks on a phone",
+      exampleComputer: "Example site, as it looks on a computer",
       highlights: {
         menu: "Menu with prices",
         prices: "Prices shown",
