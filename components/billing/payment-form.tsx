@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ImagePlus, Landmark, Smartphone, Building2, ShieldCheck, X } from "lucide-react";
+import { ArrowDown, ChevronDown, ImagePlus, Landmark, Send, Smartphone, Building2, ShieldCheck, X } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import { format } from "@/lib/i18n/format";
 import { productName } from "@/lib/billing/plans";
 import { shrinkImage } from "@/lib/billing/shrink-image";
+import { groupDigits } from "@/lib/billing/digits";
 import { CopyButton } from "./copy-button";
 import { useBillingTabs } from "./billing-tabs";
 
@@ -53,6 +54,7 @@ export function PaymentForm({
   topupCredits,
   product,
   accounts,
+  supportUrl,
   onSent,
 }: {
   t: Messages["billing"];
@@ -64,8 +66,10 @@ export function PaymentForm({
   /** What is being paid for: chosen on the plan cards above (one place to choose). */
   product: ProductId;
   accounts: PayAccounts;
-  /** The payment was received for checking. */
-  onSent: () => void;
+  /** Our Telegram, for anyone stuck while paying. */
+  supportUrl: string;
+  /** The payment was received for checking (its transaction number, as the server stores it). */
+  onSent: (reference: string) => void;
 }) {
   const p = t.pay;
   const tabs = useBillingTabs();
@@ -144,7 +148,7 @@ export function PaymentForm({
     const d = res ? await res.json().catch(() => ({})) : {};
     if (res?.ok) {
       setState({ kind: "idle" });
-      onSent();
+      onSent(reference);
     } else fail(typeof d.error === "string" ? d.error : "failed");
   };
 
@@ -164,7 +168,7 @@ export function PaymentForm({
   const amount = format(t.price, { price: birr(price.final) });
   const account = method === "telebirr" ? { label: p.telebirrNumber, value: accounts.telebirrNumber } : { label: p.accountNumber, value: accounts.cbeAccount };
   const hint = { telebirr: p.telebirrHint, cbe: p.cbeHint, other: p.otherHint }[method];
-  const big = "font-display text-2xl font-bold tracking-wide tabular-nums break-all";
+  const big = "font-display text-2xl font-bold tracking-wide tabular-nums break-words";
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
@@ -262,7 +266,7 @@ export function PaymentForm({
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="flex min-w-0 flex-col">
               <span className="text-sm font-medium text-ink-muted">{account.label}</span>
-              <span className={big}>{account.value}</span>
+              <span lang="en" dir="ltr" translate="no" className={`${big} text-start`}>{groupDigits(account.value)}</span>
             </div>
             <CopyButton value={account.value.replace(/\s+/g, "")} what={account.label} copy={p.copy} copied={p.copied} />
           </div>
@@ -284,6 +288,27 @@ export function PaymentForm({
             </div>
             <CopyButton value={(price.final / 100).toString()} what={p.amount} copy={p.copy} copied={p.copied} />
           </div>
+        </div>
+        {/* "I've paid": the hand-off to step 3, where the transaction number goes. */}
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              refRef.current?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+              refRef.current?.focus({ preventScroll: true });
+            }}
+            aria-describedby="pay-paid-hint"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-ink bg-white px-5 font-semibold text-ink hover:bg-sunken sm:w-fit"
+          >
+            <ArrowDown aria-hidden="true" className="size-5" />
+            {p.paidCta}
+          </button>
+          <p id="pay-paid-hint" className="text-sm text-ink-muted">{p.paidHint}</p>
+          <a href={supportUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center gap-2 text-sm font-medium text-ink underline underline-offset-4 lg:min-h-9">
+            <Send aria-hidden="true" className="size-4" />
+            {p.stuck}
+            <span className="sr-only"> {p.newTab}</span>
+          </a>
         </div>
       </Step>
 

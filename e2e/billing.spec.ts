@@ -17,12 +17,17 @@ test("an owner sends a payment and an admin approves it", async ({ page, browser
   await billingTab(page, "Pay");
   for (const n of [1, 2, 3]) await expect(page.getByRole("heading", { name: new RegExp(`^Step ${n}:`) })).toBeVisible();
   await expect(page.getByText("Telebirr number").first()).toBeVisible();
-  await expect(page.getByText("0911000000", { exact: true })).toBeVisible();
+  // Grouped as people read it out, in Western digits.
+  await expect(page.getByText("0911 000 000", { exact: true })).toBeVisible();
   await expect(page.getByText("Account holder name")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Stuck while paying? Ask us on Telegram (opens in a new tab)" })).toHaveAttribute("href", "https://t.me/gojoline_bot");
   await expectNoHorizontalScroll(page);
   await expectNoSeriousA11yIssues(page);
 
   await payFor(page, "starter_month");
+  // "I've sent the money" leads on to the transaction number.
+  await page.getByRole("button", { name: "I've sent the money" }).click();
+  await expect(page.getByLabel("Transaction number")).toBeFocused();
   await page.getByRole("button", { name: "Send for checking" }).click();
   await expect(page.locator("main").getByRole("alert")).toContainText("transaction number");
   await expect(page.getByLabel("Transaction number")).toBeFocused();
@@ -34,10 +39,16 @@ test("an owner sends a payment and an admin approves it", async ({ page, browser
   await page.getByLabel("Photo of the receipt or SMS").setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByText("photo.jpg selected")).toBeVisible();
   await page.getByRole("button", { name: "Send for checking" }).click();
-  const status = page.getByRole("status").filter({ hasText: "Thank you" });
-  await expect(status).toBeFocused();
+  // Focus moves to the status heading; the region is named by it.
+  await expect(page.getByRole("heading", { name: /^Thank you/ })).toBeFocused();
+  const status = page.getByRole("region", { name: /^Thank you/ });
   await expect(status.getByRole("list", { name: "Payment progress" })).toContainText("Checking");
-  await expect(status.getByRole("link", { name: "Questions? Message us on Telegram" })).toHaveAttribute("href", "https://t.me/gojoline_bot");
+  await expect(status.getByRole("link", { name: "Questions? Message us on Telegram (opens in a new tab)" })).toHaveAttribute("href", "https://t.me/gojoline_bot");
+  // What was sent, to keep: it arrives with the refresh after sending.
+  const kept = status.locator("dl");
+  await expect(kept).toContainText(reference);
+  await expect(kept).toContainText("Starter, 1 month");
+  await expect(status.getByText(/take a screenshot/)).toBeVisible();
   await expectNoSeriousA11yIssues(page);
 
   // The same transaction number cannot be used twice, even typed differently.
@@ -97,7 +108,9 @@ test("payment steps: plan cards choose the product, Telebirr or CBE, copy button
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\d+(\.\d+)?$/);
   await page.getByText("Bank transfer (CBE)").click();
   await expect(page.getByText("Account number", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("1000123456789")).toBeVisible();
+  await expect(page.getByText("1000 1234 5678 9", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Copy Account number" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("1000123456789");
 
   // The code field is folded away until asked for.
   await expect(page.getByLabel("Discount code (optional)")).toBeHidden();
@@ -118,6 +131,9 @@ test("Amharic Plan page at phone width, and dark mode", async ({ page }) => {
   await billingTab(page, "ይክፈሉ");
   await expect(page.getByRole("heading", { name: /ደረጃ 1/ })).toBeVisible();
   await expect(page.getByText("የቴሌብር ቁጥር").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "ገንዘቡን ልኬያለሁ" })).toBeVisible();
+  // The number reads left to right in Western digits inside the Amharic page.
+  await expect(page.getByText("0911 000 000", { exact: true })).toHaveAttribute("dir", "ltr");
   await expectNoSeriousA11yIssues(page);
   await expectNoHorizontalScroll(page);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -139,8 +155,13 @@ test("an admin changes a price and the Plan page shows it", async ({ page }) => 
   await expect(page.getByRole("alert").filter({ hasText: "check the highlighted field" })).toBeVisible();
   const value = test.info().project.name === "mobile" ? "9500" : "9600.50";
   await price.fill(value);
+  // When payments are checked: the founder's own promise, shown to people waiting (same text in both projects).
+  const checkWindow = page.getByRole("group", { name: "When you check payments" });
+  await checkWindow.getByLabel("In English").fill("Every day, 8:00 to 20:00. Usually within 2 hours.");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("group", { name: "When you check payments" }).getByLabel("In English")).toHaveValue("Every day, 8:00 to 20:00. Usually within 2 hours.");
   await page.goto("/en/billing");
   await page.getByRole("group", { name: "How often you pay" }).getByRole("button", { name: /Yearly/ }).click();
   await expect(page.locator("li").filter({ has: page.getByRole("heading", { name: "Business", level: 3 }) })).toContainText(/(9,500|9,600\.5) Birr/);
@@ -256,10 +277,16 @@ test("a long transaction number wraps in the payments list; the page says the pa
   await page.getByLabel("Photo of the receipt or SMS").setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByRole("button", { name: /^Remove/ })).toBeVisible();
   await page.getByRole("button", { name: "Send for checking" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Thank you" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Thank you/ })).toBeVisible();
   await page.goto("/en/billing");
   await expect(page.getByRole("heading", { name: "We're checking your payment", level: 2 })).toBeVisible();
   await expect(page.getByRole("link", { name: "See status" })).toHaveAttribute("href", "?tab=pay");
+  // The status screen keeps what was sent, after a reload too, with the checking window (the
+  // admin's words once saved, else the general line).
+  await billingTab(page, "Pay");
+  const kept = page.getByRole("region", { name: "We're checking your payment" });
+  await expect(kept.locator("dl")).toContainText(reference);
+  await expect(kept.getByText(/Every day, 8:00 to 20:00|usually takes less than a day/)).toBeVisible();
   await billingTab(page, "History");
   await unfold(page, /Your payments/);
   await expect(page.getByText(`No. ${reference}`)).toBeVisible();

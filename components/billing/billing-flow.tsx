@@ -22,9 +22,12 @@ const birr = (minor: number) =>
 const PAID: PaidPlan[] = ["starter", "business"];
 type Period = "month" | "year";
 
-/** A payment waiting for an admin, as the owner sees it. */
+/** A payment waiting for an admin, as the owner sees it (already formatted on the server). */
 export interface PendingPayment {
-  text: string;
+  product: string;
+  amount: string;
+  reference: string;
+  date: string;
 }
 
 interface Props {
@@ -44,6 +47,8 @@ interface Props {
   notReady: string;
   /** The newest payment still being checked, if any. */
   pending: PendingPayment | null;
+  /** When payments get checked, in the founder's words (Admin → Settings); null: the general line. */
+  checkWindow: string | null;
   supportUrl: string;
   /** "Compare all features" under the plan cards. */
   compare: { href: string; text: string };
@@ -65,6 +70,7 @@ export function BillingFlow({
   accounts,
   notReady,
   pending,
+  checkWindow,
   supportUrl,
   compare,
   planTop,
@@ -79,7 +85,10 @@ export function BillingFlow({
   const [checking, setChecking] = useState<"none" | "pending" | "sent">(
     pending ? "pending" : "none",
   );
-  const statusRef = useRef<HTMLDivElement>(null);
+  // The transaction number just sent: until the refresh brings that payment, an older one isn't shown.
+  const [sentRef, setSentRef] = useState<string | null>(null);
+  const shown = pending && (checking !== "sent" || pending.reference === sentRef) ? pending : null;
+  const statusRef = useRef<HTMLHeadingElement>(null);
   const tabs = useBillingTabs();
   useEffect(() => {
     if (checking === "sent") statusRef.current?.focus();
@@ -296,10 +305,10 @@ export function BillingFlow({
               {notReady}
             </p>
           ) : checking !== "none" ? (
-            <div
-              ref={statusRef}
-              tabIndex={-1}
-              role="status"
+            // Not a live region as a whole (it holds a card, a list and buttons): focus goes to the
+            // heading, and only the short "sent" message is announced.
+            <section
+              aria-labelledby="pay-status-title"
               className="flex flex-col gap-4 rounded-2xl border border-line bg-white p-5"
             >
               <div className="flex items-start gap-3">
@@ -309,15 +318,32 @@ export function BillingFlow({
                 >
                   <Clock className="size-5" />
                 </span>
-                <div className="flex flex-col gap-1">
-                  <p className="font-display text-lg font-bold">
-                    {checking === "sent" ? t.submitted : p.checkingTitle}
-                  </p>
-                  {checking === "pending" && pending && (
-                    <p className="text-ink-muted">{pending.text}</p>
-                  )}
-                </div>
+                <h3 id="pay-status-title" ref={statusRef} tabIndex={-1} className="pt-1.5 font-display text-lg font-bold focus:outline-none">
+                  {checking === "sent" ? t.submitted : p.checkingTitle}
+                </h3>
               </div>
+              {checking === "sent" && <p role="status" className="sr-only">{t.submitted}</p>}
+              {/* What was sent, to screenshot or come back to (from the server; right after sending it
+                  arrives with the refresh). Numbers stay in Western digits, left to right. Phones:
+                  each label above its value, so the transaction number keeps its line. */}
+              {shown && (
+                <div className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-4">
+                  <h4 className="font-semibold">{p.keepTitle}</h4>
+                  <dl className="grid grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-4 sm:gap-y-1">
+                    <dt className="text-sm text-ink-muted sm:text-base">{p.sentFor}</dt>
+                    <dd className="font-medium">{shown.product}</dd>
+                    <dt className="mt-2 text-sm text-ink-muted sm:mt-0 sm:text-base">{p.sentAmount}</dt>
+                    <dd className="font-medium tabular-nums">{shown.amount}</dd>
+                    <dt className="mt-2 text-sm text-ink-muted sm:mt-0 sm:text-base">{p.sentRef}</dt>
+                    <dd lang="en" dir="ltr" translate="no" className="font-mono text-lg font-semibold tracking-wide text-start wrap-anywhere">
+                      {shown.reference}
+                    </dd>
+                    <dt className="mt-2 text-sm text-ink-muted sm:mt-0 sm:text-base">{p.sentDate}</dt>
+                    <dd>{shown.date}</dd>
+                  </dl>
+                  <p className="text-sm text-ink-muted">{p.keepHint}</p>
+                </div>
+              )}
               <ol aria-label={p.timeline} className="grid grid-cols-3 gap-2">
                 {[p.tlSent, p.tlChecking, p.tlApproved].map((label, i) => (
                   <li
@@ -327,7 +353,7 @@ export function BillingFlow({
                   >
                     <span
                       aria-hidden="true"
-                      className={`h-1.5 rounded-full ${i === 0 ? "bg-ink" : i === 1 ? "animate-pulse bg-ink/60" : "bg-line"}`}
+                      className={`h-1.5 rounded-full ${i === 0 ? "bg-ink" : i === 1 ? "motion-safe:animate-pulse bg-ink/60" : "bg-line"}`}
                     />
                     <span
                       className={`flex items-center gap-1 text-sm ${i < 2 ? "font-semibold text-ink" : "text-ink-muted"}`}
@@ -340,14 +366,18 @@ export function BillingFlow({
                   </li>
                 ))}
               </ol>
-              <p className="text-ink-muted">{p.checkingTime}</p>
+              {/* The founder's own checking hours when set, always with what happens on approval. */}
+              <p className="text-ink">{checkWindow ? `${checkWindow} ${p.afterApproval}` : p.checkingTime}</p>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <a
                   href={supportUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex min-h-11 items-center gap-2 font-medium text-ink underline underline-offset-4 lg:min-h-9"
                 >
                   <Send aria-hidden="true" className="size-4" />
                   {p.support}
+                  <span className="sr-only"> {p.newTab}</span>
                 </a>
                 <button
                   type="button"
@@ -357,7 +387,7 @@ export function BillingFlow({
                   {p.another}
                 </button>
               </div>
-            </div>
+            </section>
           ) : (
             <PaymentForm
               t={t}
@@ -366,7 +396,9 @@ export function BillingFlow({
               topupCredits={topupCredits}
               product={product}
               accounts={accounts}
-              onSent={() => {
+              supportUrl={supportUrl}
+              onSent={(reference) => {
+                setSentRef(reference);
                 setChecking("sent");
                 // The payment list below shows it as "Being checked".
                 router.refresh();

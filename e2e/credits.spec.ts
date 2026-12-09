@@ -199,7 +199,7 @@ test("discount code: an admin makes one, the owner sees the price before sending
   await owner.getByLabel("Transaction number").fill(reference);
   await owner.getByLabel("Photo of the receipt or SMS").setInputFiles("e2e/fixtures/photo.jpg");
   await owner.getByRole("button", { name: "Send for checking" }).click();
-  await expect(owner.getByRole("status").filter({ hasText: "Thank you" })).toBeFocused();
+  await expect(owner.getByRole("heading", { name: /^Thank you/ })).toBeFocused();
   await ctx.close();
 
   await page.goto("/en/admin?tab=payments");
