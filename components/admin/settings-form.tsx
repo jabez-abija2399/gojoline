@@ -24,7 +24,7 @@ function Save({ t }: { t: Messages["admin"] }) {
 }
 
 /** Prices (Birr) and the accounts customers pay into. */
-export function SettingsForm({ t, tb, lang, values, topupCredits }: { t: Messages["admin"]; tb: Messages["billing"]; lang: string; values: { prices: Record<string, string>; telebirrNumber: string; cbeAccount: string; accountName: string }; topupCredits: number }) {
+export function SettingsForm({ t, tb, lang, values, topupCredits }: { t: Messages["admin"]; tb: Messages["billing"]; lang: string; values: { prices: Record<string, string>; telebirrNumber: string; cbeAccount: string; accountName: string; checkWindowEn: string; checkWindowAm: string }; topupCredits: number }) {
   // The yearly saving follows what the admin types (prices as typed, before saving).
   const [typed, setTyped] = useState(values.prices);
   const saving = (plan: "starter" | "business") => {
@@ -73,6 +73,12 @@ export function SettingsForm({ t, tb, lang, values, topupCredits }: { t: Message
         {field("cbeAccount", t.settingsCbe, values.cbeAccount, { inputMode: "numeric", maxLength: 60 })}
         {field("accountName", t.settingsAccountName, values.accountName, { maxLength: 120 })}
         <p className="text-ink-muted">{t.settingsAccountsHint}</p>
+      </fieldset>
+      <fieldset className="grid gap-3">
+        <legend className="mb-2 text-base font-semibold">{t.settingsCheckWindow}</legend>
+        <p id="check-window-hint" className="text-ink-muted">{t.settingsCheckWindowHint}</p>
+        {field("checkWindowEn", t.settingsCheckWindowEn, values.checkWindowEn, { maxLength: 160, lang: "en", "aria-describedby": "check-window-hint" })}
+        {field("checkWindowAm", t.settingsCheckWindowAm, values.checkWindowAm, { maxLength: 160, lang: "am", "aria-describedby": "check-window-hint" })}
       </fieldset>
       {state.status !== "idle" && (
         <p ref={msgRef} tabIndex={-1} role={state.status === "ok" ? "status" : "alert"} className={state.status === "ok" ? "font-medium text-ink" : "text-destructive"}>

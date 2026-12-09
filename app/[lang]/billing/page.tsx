@@ -326,17 +326,14 @@ export default async function BillingPage({
             pending={
               pendingPayment
                 ? {
-                    text: format(b.pay.pendingWhat, {
-                      product: topupName(
-                        b.productNames,
-                        pendingPayment.product,
-                      ),
-                      price: formatBirr(pendingPayment.amountMinor),
-                      date: dateFmt.format(pendingPayment.createdAt),
-                    }),
+                    product: topupName(b.productNames, pendingPayment.product),
+                    amount: format(b.price, { price: formatBirr(pendingPayment.amountMinor) }),
+                    reference: pendingPayment.reference,
+                    date: dateFmt.format(pendingPayment.createdAt),
                   }
                 : null
             }
+            checkWindow={(lang === "am" ? settings.checkWindowAm : settings.checkWindowEn) || null}
             supportUrl={CONTACT_URL}
             compare={{
               href: `/${lang}/pricing#compare`,

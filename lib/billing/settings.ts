@@ -12,6 +12,12 @@ export const billingSettingsSchema = z.object({
   telebirrNumber: z.string().trim().max(40),
   cbeAccount: z.string().trim().max(60),
   accountName: z.string().trim().max(120),
+  /**
+   * When payments get checked, in the founder's own words ("Every day, 8:00 to 20:00"); shown to
+   * customers waiting for approval. Empty: they see the general "usually less than a day" line.
+   */
+  checkWindowEn: z.string().trim().max(160).default(""),
+  checkWindowAm: z.string().trim().max(160).default(""),
 });
 export type BillingSettings = z.infer<typeof billingSettingsSchema>;
 
@@ -81,6 +87,8 @@ export function defaultBillingSettings(env: NodeJS.ProcessEnv = process.env): Bi
     telebirrNumber: env.PAYMENT_TELEBIRR_NUMBER ?? "",
     cbeAccount: env.PAYMENT_CBE_ACCOUNT ?? "",
     accountName: env.PAYMENT_ACCOUNT_NAME ?? "",
+    checkWindowEn: "",
+    checkWindowAm: "",
   };
 }
 

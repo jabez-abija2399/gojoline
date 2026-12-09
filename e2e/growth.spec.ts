@@ -97,7 +97,7 @@ test("a business joins through an invite link; when the admin approves its first
   await invited.page.getByLabel("Transaction number").fill(reference);
   await invited.page.getByLabel("Photo of the receipt or SMS").setInputFiles("e2e/fixtures/photo.jpg");
   await invited.page.getByRole("button", { name: "Send for checking" }).click();
-  await expect(invited.page.getByRole("status").filter({ hasText: "Thank you" })).toBeVisible();
+  await expect(invited.page.getByRole("heading", { name: /^Thank you/ })).toBeVisible();
   // The first-touch cookie has done its job.
   expect((await invited.ctx.cookies()).some((c) => c.name.endsWith("gojo_src"))).toBe(false);
 

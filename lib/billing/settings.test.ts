@@ -33,6 +33,17 @@ describe("billing settings", () => {
     await settings.set("billing", { prices: { topup: -5 } });
     expect((await loadBillingSettings(settings, {} as NodeJS.ProcessEnv)).prices.topup).toBe(24_900);
   });
+
+  it("keeps settings saved before the checking window existed, and promises nothing until one is set", async () => {
+    const settings = new MemorySettingsStore();
+    await settings.set("billing", { prices: { topup: 30_000 }, telebirrNumber: "0911", cbeAccount: "", accountName: "Gojoline" });
+    const loaded = await loadBillingSettings(settings, {} as NodeJS.ProcessEnv);
+    expect(loaded).toMatchObject({ telebirrNumber: "0911", checkWindowEn: "", checkWindowAm: "" });
+    expect(loaded.prices.topup).toBe(30_000);
+    await settings.set("billing", { ...loaded, checkWindowEn: "x".repeat(161) });
+    // Too long to be a line on the status screen: the saved value is ignored as a whole (safe defaults).
+    expect((await loadBillingSettings(settings, {} as NodeJS.ProcessEnv)).checkWindowEn).toBe("");
+  });
 });
 
 describe("payment notices", () => {

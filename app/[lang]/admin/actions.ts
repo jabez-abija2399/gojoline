@@ -102,6 +102,8 @@ export async function saveBillingSettings(_prev: SettingsState, form: FormData):
     telebirrNumber: String(form.get("telebirrNumber") ?? ""),
     cbeAccount: String(form.get("cbeAccount") ?? ""),
     accountName: String(form.get("accountName") ?? ""),
+    checkWindowEn: String(form.get("checkWindowEn") ?? ""),
+    checkWindowAm: String(form.get("checkWindowAm") ?? ""),
   });
   if (!parsed.success) return { status: "invalid", field: String(parsed.error.issues[0]?.path[0] ?? "") };
   try {
