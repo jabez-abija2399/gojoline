@@ -267,6 +267,10 @@
 .bg-ink :focus-visible {
   outline-color: var(--gojo-paper);
 }
+/* …except inside a white card on ink (the closing band's box), where paper would vanish. */
+.bg-ink .bg-white :focus-visible {
+  outline-color: var(--gojo-link);
+}
 
 /* Landing page headings: a warm serif at medium weight with tight tracking (set on the page
    by lib/fonts-landing.ts). Ge'ez script keeps its own face, weight and spacing. */

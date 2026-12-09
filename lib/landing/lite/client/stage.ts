@@ -1,6 +1,7 @@
 import { clearLandingPrompt, saveLandingPrompt } from "@/components/builder/start-prompt";
 import type { SiteLanguages } from "@/components/builder/language-choice";
 import { stickyStart } from "@/components/landing/sticky-start";
+import { CHIPS_PER_SET } from "@/lib/landing/chips";
 import { LITE_DATA_ID, type LiteData } from "../data";
 import { setAttr, setHidden } from "./dom";
 
@@ -42,6 +43,20 @@ export function stage() {
   }
 
   for (const chip of all("[data-stage-chip]")) chip.addEventListener("click", () => pick(Number(chip.dataset.stageChip)));
+  // "More examples" (tablet width up): the next set of chips; phones swipe through them all.
+  let set = 0;
+  const chips = all("[data-stage-chip]");
+  const sets = Math.ceil(chips.length / CHIPS_PER_SET);
+  document.querySelector("[data-stage-shuffle]")?.addEventListener("click", () => {
+    set = (set + 1) % sets;
+    const shown: string[] = [];
+    for (const chip of chips) {
+      const on = Math.floor(Number(chip.dataset.stageChip) / CHIPS_PER_SET) === set;
+      chip.toggleAttribute("data-off", !on);
+      if (on) shown.push(chip.textContent?.trim() ?? "");
+    }
+    if (status && data) status.textContent = data.setShown.replace("{list}", shown.join(", "));
+  });
   box.addEventListener("input", examples);
   box.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) form.requestSubmit();
@@ -55,6 +70,20 @@ export function stage() {
     const text = box.value;
     if (text.trim()) saveLandingPrompt({ text, languages: languages.length ? languages : [locale] });
     location.assign(form.hasAttribute("data-signed-in") ? next : `/${locale}/sign-in?next=${next}`);
+  });
+
+  // The closing band's box (final-start.tsx): the same hand-off, in the page's language.
+  const final = document.querySelector<HTMLFormElement>("form[data-final-start]");
+  final?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const locale = document.documentElement.lang === "am" ? "am" : "en";
+    const next = `/${locale}/build`;
+    const text = final.querySelector("textarea")?.value ?? "";
+    if (text.trim()) saveLandingPrompt({ text, languages: [locale] });
+    location.assign(final.hasAttribute("data-signed-in") ? next : `/${locale}/sign-in?next=${next}`);
+  });
+  final?.querySelector("textarea")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) final.requestSubmit();
   });
 
   const sticky = document.querySelector<HTMLAnchorElement>("[data-sticky-start]");

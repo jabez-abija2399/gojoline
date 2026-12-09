@@ -11,7 +11,7 @@ import { StickyStartButton } from "./sticky-start-button";
  * The first screen: the promise, one box to describe your business (the page's one coral action),
  * what makes starting easy, and a still picture of the site Gojoline makes for it.
  */
-export function Hero({ t, locale, sites, text, install, templates, signedIn, lite = false }: { lite?: boolean; t: Messages["landing"]["hero"]; locale: Locale; sites: HeroSite[]; text: HeroText; install: Messages["pwa"]; templates: { href: string; label: string }; signedIn: boolean }) {
+export function Hero({ t, locale, sites, text, install, signedIn, lite = false }: { lite?: boolean; t: Messages["landing"]["hero"]; locale: Locale; sites: HeroSite[]; text: HeroText; install: Messages["pwa"]; signedIn: boolean }) {
   const intro = (
     <div className="flex flex-col gap-3 text-center lg:text-start">
       <h1 id="hero-title" className={`relative isolate display text-balance text-[clamp(2rem,8vw,4.25rem)] ${locale === "am" ? "leading-[1.3]" : "leading-[1.08]"}`}>
@@ -52,7 +52,7 @@ export function Hero({ t, locale, sites, text, install, templates, signedIn, lit
     <>
       <section aria-labelledby="hero-title" className="relative isolate overflow-x-clip pt-6 pb-14 md:pt-10 md:pb-20">
         <div aria-hidden="true" className="hero-glow" />
-        <HeroStart locale={locale} sites={sites} t={text} intro={intro} trust={trust} more={templates} signedIn={signedIn} />
+        <HeroStart locale={locale} sites={sites} t={text} intro={intro} trust={trust} signedIn={signedIn} />
         {/* Only in the script-light copy of the page: what its script needs to know. */}
         {lite && <LiteIsland sites={sites} text={text} />}
       </section>

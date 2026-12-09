@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, BedDouble, Check, ChevronRight, Coffee, ShoppingBag, Sparkles, Stethoscope, UserRound } from "lucide-react";
+import { ArrowUp, BedDouble, Check, Coffee, Croissant, GraduationCap, Pill, Scissors, ShoppingBag, Shuffle, Sparkles, Stethoscope, UserRound, Wrench } from "lucide-react";
+import { CHIPS_PER_SET } from "@/lib/landing/chips";
 import { LanguageChoice, type SiteLanguages } from "@/components/builder/language-choice";
 import { clearLandingPrompt, saveLandingPrompt } from "@/components/builder/start-prompt";
 import type { Locale } from "@/lib/i18n/config";
@@ -39,10 +39,13 @@ export interface HeroText {
   /** The picture's label; {name}. */
   mockLabel: string;
   ready: string;
+  /** The button that shows the next set of chips. */
+  otherIdeas: string;
+  /** Read to screen readers after it; {list}. */
+  setShown: string;
 }
 
-const SITE_ICONS = { cafe: Coffee, hotel: BedDouble, clinic: Stethoscope, shop: ShoppingBag, personal: UserRound } as const;
-
+const SITE_ICONS = { cafe: Coffee, hotel: BedDouble, clinic: Stethoscope, shop: ShoppingBag, personal: UserRound, salon: Scissors, school: GraduationCap, garage: Wrench, bakery: Croissant, pharmacy: Pill } as const;
 /**
  * The top of the home page (docs/DECISIONS.md, Phase 1): one box to describe your business, with
  * chips for common trades that fill it in, and beside it a still picture of what Gojoline makes:
@@ -50,10 +53,13 @@ const SITE_ICONS = { cafe: Coffee, hotel: BedDouble, clinic: Stethoscope, shop: 
  * description (start-prompt.ts) while the visitor signs in, then their first site builds.
  * The script-light home page drives the same markup (lib/landing/lite/client/stage.ts).
  */
-export function HeroStart({ locale, sites, t, intro, trust, more, signedIn = false }: { locale: Locale; sites: HeroSite[]; t: HeroText; intro: React.ReactNode; trust: React.ReactNode; more: { href: string; label: string }; signedIn?: boolean }) {
+export function HeroStart({ locale, sites, t, intro, trust, signedIn = false }: { locale: Locale; sites: HeroSite[]; t: HeroText; intro: React.ReactNode; trust: React.ReactNode; signedIn?: boolean }) {
   const router = useRouter();
   const [index, setIndex] = useState(0);
-  const [picked, setPicked] = useState<"filled" | "kept" | null>(null);
+  const [set, setSet] = useState(0);
+  const sets = Math.ceil(sites.length / CHIPS_PER_SET);
+  // What screen readers hear after a chip or "More examples".
+  const [status, setStatus] = useState("");
   const [text, setText] = useState("");
   const [languages, setLanguages] = useState<SiteLanguages>([locale]);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -75,7 +81,13 @@ export function HeroStart({ locale, sites, t, intro, trust, more, signedIn = fal
     // Never replace the visitor's own words: only an empty box or an earlier example.
     const fill = !text.trim() || sites.some((x) => x.prompt === text);
     if (fill) setText(sites[i]!.prompt);
-    setPicked(fill ? "filled" : "kept");
+    setStatus((fill ? t.picked : t.pickedKept).replace("{name}", sites[i]!.name));
+  };
+  const nextSet = () => {
+    const n = (set + 1) % sets;
+    setSet(n);
+    const shown = sites.slice(n * CHIPS_PER_SET, (n + 1) * CHIPS_PER_SET).map((s) => s.label);
+    setStatus(t.setShown.replace("{list}", shown.join(", ")));
   };
 
   return (
@@ -95,24 +107,27 @@ export function HeroStart({ locale, sites, t, intro, trust, more, signedIn = fal
             className="flex w-full min-w-0 flex-col gap-1 rounded-3xl border border-line bg-white p-2 text-start has-[textarea:focus-visible]:outline has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-link"
           >
             <input type="hidden" name="next" value={next} />
-            {/* Common trades: each fills the box with an example and shows its real site. */}
-            <div role="group" data-stage-chips="" aria-label={t.chipsLabel} className="chips-scroll -mx-2 flex items-center gap-2 overflow-x-auto px-2 py-1.5 sm:flex-wrap sm:overflow-visible">
+            {/* Common trades: each fills the box with an example and shows its real site. Phones swipe
+                through all of them (the row fades at the edge); larger screens show five at a time. */}
+            <div role="group" data-stage-chips="" aria-label={t.chipsLabel} className="chips-scroll -mx-2 flex items-center gap-2 overflow-x-auto px-2 py-1.5 max-sm:[mask-image:linear-gradient(to_right,#000_85%,transparent)] sm:flex-wrap sm:overflow-visible">
               {sites.map((s, i) => {
                 const Icon = SITE_ICONS[s.id as keyof typeof SITE_ICONS] ?? Sparkles;
                 return (
-                  <button key={s.id} type="button" data-stage-chip={i} aria-pressed={i === index} onClick={() => pick(i)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-white ps-3 pe-4 text-sm font-medium text-ink transition-colors hover:border-faint aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white lg:min-h-9">
+                  <button key={s.id} type="button" data-stage-chip={i} data-off={Math.floor(i / CHIPS_PER_SET) !== set ? "" : undefined} aria-pressed={i === index} onClick={() => pick(i)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-white ps-3 pe-4 text-sm font-medium text-ink transition-colors hover:border-faint aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white sm:data-off:hidden lg:min-h-9">
                     <Icon aria-hidden="true" className="size-4 shrink-0" />
                     {s.label}
                   </button>
                 );
               })}
-              <Link href={more.href} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink lg:min-h-9">
-                {more.label}
-                <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
-              </Link>
+              {sets > 1 && (
+                <button type="button" data-stage-shuffle="" onClick={nextSet} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-dashed border-line px-3 text-sm font-medium text-ink transition-colors hover:border-faint max-sm:hidden lg:min-h-9">
+                  <Shuffle aria-hidden="true" className="size-4" />
+                  {t.otherIdeas}
+                </button>
+              )}
             </div>
             <p role="status" data-stage-status="" className="sr-only">
-              {picked ? (picked === "filled" ? t.picked : t.pickedKept).replace("{name}", site.name) : ""}
+              {status}
             </p>
             <label htmlFor="hero-prompt" className="sr-only">
               {t.promptLabel}

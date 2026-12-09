@@ -90,7 +90,8 @@ test.describe("landing page", () => {
     await expect(page.locator("html")).toHaveAttribute("data-lite", "");
     await page.getByRole("textbox", { name: "Describe your website" }).fill("Kaldi Books in Piassa");
     await page.getByRole("group", { name: "Site language" }).getByText("Both").click();
-    await page.getByRole("button", { name: "Build my site" }).click();
+    // The hero's button (the closing band has its own box and button too).
+    await page.getByRole("button", { name: "Build my site" }).first().click();
     await expect(page).toHaveURL(/\/en\/sign-in\?next=/);
     let sent: unknown = null;
     page.on("request", (r) => {
@@ -196,7 +197,8 @@ test("signed in: every way in leads to Your sites, never to the sign-in page", a
   await expect(toSites).toHaveCount(1);
   await expect(toSites).toHaveAttribute("href", "/en/build");
   await expect(header.getByRole("link", { name: "Sign in" }).filter({ visible: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Open your sites" })).toHaveAttribute("href", "/en/build");
+  // The closing band's box leads to Your sites too.
+  await expect(page.locator("form[data-final-start]")).toHaveAttribute("action", "/en/build");
   await expect(page.locator('a[href*="/sign-in"]')).toHaveCount(0);
 
   // The description typed on the landing page goes straight to "Your sites": a new account
@@ -249,7 +251,7 @@ test("hero: nothing moves by itself; a chip fills the empty box and shows that s
   await expect(page.locator("#hero-prompt")).toHaveValue(/habesha kemis/);
   await expect(page.locator("[data-stage-mock]:not([hidden])")).toHaveCount(1);
   // The brand rule: one coral action on the first screen (the box's "Build my site").
-  const coral = await page.getByRole("button", { name: "Build my site" }).evaluate((b) => getComputedStyle(b).backgroundColor);
+  const coral = await page.getByRole("button", { name: "Build my site" }).first().evaluate((b) => getComputedStyle(b).backgroundColor);
   const onScreen = await page.evaluate((bg) => {
     const visible = (el: Element) => {
       const r = el.getBoundingClientRect();
@@ -292,4 +294,41 @@ test("examples: real sites marked as examples, and the measured numbers in plain
   await expectNoSeriousA11yIssues(page);
   await list.getByRole("link", { name: /Clinic/ }).click();
   await expect(page).toHaveURL(/\/en\/templates\/clinic$/);
+});
+
+test("hero: ten trades (phones swipe through all; larger screens show five, More examples the rest); each fills the empty box", async ({ page }, info) => {
+  await page.goto("/en");
+  const chips = page.getByRole("group", { name: "Gojoline for" });
+  const more = chips.getByRole("button", { name: "More examples" });
+  if (info.project.name === "mobile") {
+    // One swipe row with every trade; no extra button off the edge.
+    await expect(more).toBeHidden();
+    await chip(page, "Garage").scrollIntoViewIfNeeded();
+  } else {
+    await expect(chip(page, "Salon")).toBeHidden();
+    await more.click();
+    await expect(chip(page, "Café")).toBeHidden();
+    await expect(page.locator("[data-stage-status]")).toHaveText("Now showing: Salon, School, Garage, Bakery, Pharmacy.");
+  }
+  await pickBusiness(page, "Garage");
+  await expectPicked(page, "Garage");
+  await expect(page.locator("#hero-prompt")).toHaveValue(/car garage in Kality/);
+  await expect(page.locator("[data-stage-mock]:not([hidden])")).toHaveCount(1);
+  if (info.project.name !== "mobile") {
+    // Round again: back to the first five.
+    await more.click();
+    await expect(chip(page, "Café")).toBeVisible();
+  }
+  await expectNoSeriousA11yIssues(page);
+});
+
+test("closing band: its own box hands the description to sign-in like the hero's", async ({ page }) => {
+  await page.goto("/am");
+  const box = page.getByRole("textbox", { name: "ምን ይገነባሉ?" });
+  await box.scrollIntoViewIfNeeded();
+  await box.fill("በአዳማ ያለ የመኪና ኪራይ");
+  await page.locator("form[data-final-start]").getByRole("button", { name: "ድረ-ገጼን ሥራልኝ" }).click();
+  await expect(page).toHaveURL(/\/am\/sign-in\?next=%2Fam%2Fbuild|\/am\/sign-in\?next=\/am\/build/);
+  const saved = await page.evaluate(() => Object.values({ ...sessionStorage }).join(" "));
+  expect(saved).toContain("በአዳማ ያለ የመኪና ኪራይ");
 });

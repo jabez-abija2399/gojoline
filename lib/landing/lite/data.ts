@@ -27,6 +27,8 @@ export interface LiteSite {
 
 export interface LiteData {
   sites: LiteSite[];
+  /** Read to screen readers after "More examples"; {list}. */
+  setShown: string;
 }
 
 /** JSON that is safe inside a <script> element. */

@@ -69,7 +69,6 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
           install={t.pwa}
           locale={lang}
           sites={heroSites}
-          templates={{ href: `/${lang}/templates`, label: h.moreChip }}
           text={{
             chipsLabel: h.chipsLabel,
             promptLabel: h.promptLabel,
@@ -83,6 +82,8 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
             pickedKept: h.pickedKept,
             mockLabel: h.mockLabel,
             ready: t.landing.live.readyIn,
+            otherIdeas: h.otherIdeas,
+            setShown: h.setShown,
           }}
         />
         {/* Each section below the first screen hydrates on its own: short tasks, not one long one. */}
@@ -131,7 +132,7 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
           <Faq t={t.landing.faq} eyebrow={t.landing.eyebrows.faq} />
         </Suspense>
         <Suspense>
-          <FinalCta t={t.landing.final} locale={lang} eyebrow={t.landing.eyebrows.final} templates={t.landing.nav.templates} />
+          <FinalCta t={t.landing.final} locale={lang} eyebrow={t.landing.eyebrows.final} templates={t.landing.nav.templates} start={{ label: t.landing.final.title, placeholder: h.placeholder }} />
         </Suspense>
       </main>
       <Suspense>

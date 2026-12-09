@@ -11,6 +11,7 @@ export function liteData(sites: HeroSite[], text: HeroText): LiteData {
       picked: text.picked.replace("{name}", s.name),
       kept: text.pickedKept.replace("{name}", s.name),
     })),
+    setShown: text.setShown,
   };
 }
 
