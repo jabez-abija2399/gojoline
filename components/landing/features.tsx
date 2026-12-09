@@ -21,7 +21,9 @@ export interface MockText {
   ask: string;
   saved: string;
   plan: string;
+  /** Today's Starter price ("399 Birr") and its period ("/ month"), shown as /pricing shows them. */
   price: string;
+  period: string;
   address: string;
   checking: string;
   ready: string;
@@ -79,7 +81,10 @@ export function FeatureMock({ kind, m }: { kind: FeatureKey; m: MockText }) {
       <div aria-hidden="true" className={`${card} flex items-center justify-between gap-4 p-5`}>
         <div>
           <p className="text-ink-muted">{m.plan}</p>
-          <p className="text-3xl display">{m.price}</p>
+          <p className="text-3xl display">
+            {m.price}
+            <span className="whitespace-nowrap font-sans text-base font-normal text-ink-muted"> {m.period}</span>
+          </p>
         </div>
         <span className="flex size-12 items-center justify-center rounded-full bg-coral text-on-coral">
           <Banknote className="size-6" />

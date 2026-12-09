@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { markInstallAnswered } from "./install-memory";
 import { useInstall } from "./use-install";
+import { UiWords } from "./ui-words";
 
 /**
  * "Install the app": the browser's own install prompt on Android and desktop Chrome/Edge;
@@ -36,9 +37,9 @@ export function InstallApp({ t, className }: { t: { install: string; iosTitle: s
         </svg>
         {t.install}
       </button>
-      <dialog ref={dialogRef} data-install-steps="" onClose={() => setOpen(false)} className="m-auto w-[min(92vw,26rem)] rounded-2xl p-6 backdrop:bg-ink/50">
+      <dialog ref={dialogRef} data-install-steps="" onClose={() => setOpen(false)} className="m-auto w-[min(92vw,26rem)] rounded-2xl p-6 backdrop:bg-scrim">
         <h2 className="text-xl font-bold">{t.iosTitle}</h2>
-        <p className="mt-3 whitespace-pre-line text-ink-muted">{t.iosSteps}</p>
+        <p className="mt-3 whitespace-pre-line text-ink-muted"><UiWords text={t.iosSteps} /></p>
         <form method="dialog" className="mt-5">
           <button className="min-h-11 rounded-lg bg-ink px-5 font-medium text-white">{t.close}</button>
         </form>

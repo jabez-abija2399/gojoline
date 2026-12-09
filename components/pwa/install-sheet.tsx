@@ -6,6 +6,7 @@ import { Share, X } from "lucide-react";
 import { shouldShowInstall, type InstallMemory } from "@/lib/pwa/install-rules";
 import { countInstallVisit, GOOD_MOMENT_EVENT, markInstallAnswered, readInstallMemory, snoozeInstall } from "./install-memory";
 import { useInstall } from "./use-install";
+import { UiWords } from "./ui-words";
 
 export interface InstallSheetText {
   sheetTitle: string;
@@ -106,11 +107,11 @@ export function InstallSheet({ t, busy = false, largeOnly = false }: { t: Instal
           {!canPrompt && ios && (
             <ol className="flex list-decimal flex-col gap-1 rounded-xl bg-paper py-3 ps-8 pe-3 text-ink">
               <li>
-                {before}
+                <UiWords text={before ?? ""} />
                 <Share aria-hidden="true" className="mx-0.5 inline size-4 align-[-2px]" />
-                {after}
+                <UiWords text={after ?? ""} />
               </li>
-              <li>{t.sheetIosStep2}</li>
+              <li><UiWords text={t.sheetIosStep2} /></li>
             </ol>
           )}
           <div className="flex flex-col-reverse gap-2 lg:flex-row lg:justify-end">

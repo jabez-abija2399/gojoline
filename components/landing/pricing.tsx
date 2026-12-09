@@ -3,7 +3,7 @@ import type { Messages } from "@/lib/i18n";
 import { format } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/config";
 import { monthsFree, PLAN_IDS, yearlySaving, type PlanFeatures, type PlanId, type Product } from "@/lib/billing/plans";
-import { offerPrice, type LaunchOffer } from "@/lib/billing/discounts";
+import { offerPrice, priceToday, type LaunchOffer } from "@/lib/billing/discounts";
 import { offerBadgeText } from "@/lib/billing/offer-text";
 import { OfferBadge, WasPrice } from "@/components/pricing/offer-price";
 import { BillingToggle, type BillingPeriod } from "@/components/pricing/billing-toggle";
@@ -18,7 +18,7 @@ export async function Pricing({ t, locale, prices, period, features, offer = nul
   const signedIn = await looksSignedIn();
   const birr = (minor: number) => `${formatBirr(minor)} ${t.landing.pricing.birr}`;
   // After any launch offer, like the cards below, so the toggle's "N months free" agrees with them.
-  const pay = (id: Product) => offerPrice(offer, id, prices[id], now) ?? prices[id];
+  const pay = (id: Product) => priceToday(offer, id, prices[id], now);
   const free = Math.min(monthsFree(pay("starter_month"), pay("starter_year")), monthsFree(pay("business_month"), pay("business_year")));
   return (
     <section aria-labelledby="pricing-title">
@@ -38,8 +38,8 @@ export async function Pricing({ t, locale, prices, period, features, offer = nul
             const offered = p === "free" ? null : offerPrice(offer, `${p}_${period}`, shown, now);
             // Prices people actually pay (after any launch offer), so the "or … a year" line and the
             // yearly saving agree with the big price on the card.
-            const monthPay = p === "free" ? 0 : (offerPrice(offer, `${p}_month`, month, now) ?? month);
-            const yearPay = p === "free" ? 0 : (offerPrice(offer, `${p}_year`, year, now) ?? year);
+            const monthPay = p === "free" ? 0 : priceToday(offer, `${p}_month`, month, now);
+            const yearPay = p === "free" ? 0 : priceToday(offer, `${p}_year`, year, now);
             return (
               <li key={p} className={`reveal relative flex flex-col gap-4 rounded-3xl border p-6 ${popular ? "pt-9 " : ""}${popular ? "border-ink bg-paper shadow-lg ring-2 ring-ink" : "border-line bg-white"}`}>
                 {popular && <span className="absolute -top-4 start-6 rounded-full bg-ink px-3 py-1 font-semibold text-white">{t.landing.pricing.popular}</span>}

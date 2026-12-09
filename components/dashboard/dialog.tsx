@@ -24,7 +24,7 @@ export function Modal({ open, onClose, title, closeLabel, children, labelId, wid
         // A tap on the dimmed backdrop closes it.
         if (e.target === ref.current) onClose();
       }}
-      className={`m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-ink/50 sm:m-auto sm:rounded-2xl ${wide ? "sm:max-w-xl" : "sm:max-w-md"}`}
+      className={`m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-scrim sm:m-auto sm:rounded-2xl ${wide ? "sm:max-w-xl" : "sm:max-w-md"}`}
     >
       {open && (
         <div className="flex flex-col gap-4 p-5">

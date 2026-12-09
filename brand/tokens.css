@@ -27,6 +27,7 @@
   --gojo-sun: #FFD23F;         /* highlight: fills only, never text */
   --gojo-scrim: rgb(18 18 18 / 0.5); /* veil behind drawers and dialogs: dark in both modes */
   --gojo-device: #2B2926;      /* the preview's phone frame: a dark device in both modes */
+  --gojo-on-fixed: #FFFFFF;    /* text and icons on colours that don't change in dark mode (network badges) */
 
   /* Typography */
   --gojo-font-display: "Outfit", system-ui, sans-serif;

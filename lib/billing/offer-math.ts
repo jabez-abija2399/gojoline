@@ -88,3 +88,8 @@ export function offerPrice(offer: LaunchOffer | null, product: Product, baseMino
   const q = quote(product, baseMinor, { offer, code: null, now });
   return q.source === "offer" ? q.finalMinor : null;
 }
+
+/** What a product costs today: the launch offer's price while one applies, else the list price. Every page that names a price uses this, so they always agree. */
+export function priceToday(offer: LaunchOffer | null, product: Product, baseMinor: number, now: Date): number {
+  return offerPrice(offer, product, baseMinor, now) ?? baseMinor;
+}
