@@ -2,8 +2,11 @@ import "server-only";
 import { PRESET_IDS, presetSiteJson, type PresetId } from "@/lib/template/presets";
 import shots from "./showcase-shots.json";
 
-/** The five kinds of business the hero offers as a starting description. */
-export const HERO_IDS = ["cafe", "hotel", "clinic", "shop", "personal"] as const satisfies readonly PresetId[];
+/**
+ * The kinds of business the hero offers as a starting description, five at a time ("Other
+ * businesses" shows the next five). Trades only: no religious site (DECISIONS 2026-12-09).
+ */
+export const HERO_IDS = ["cafe", "hotel", "clinic", "shop", "personal", "salon", "school", "garage", "bakery", "pharmacy"] as const satisfies readonly PresetId[];
 export type HeroId = (typeof HERO_IDS)[number];
 
 /** One real Gojoline site (a starter template) and the picture of its home page. */
