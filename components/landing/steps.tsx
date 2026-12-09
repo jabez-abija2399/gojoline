@@ -15,13 +15,15 @@ interface Props {
   address: string;
   /** The two site languages, as the owner sees them named. */
   languages: string;
+  /** The guide video, under the steps. */
+  video?: React.ReactNode;
 }
 
 /**
  * The three steps on ink: the steps listed at the side, and beside them three large panels
  * that each show what the owner really sees at that step.
  */
-export function Steps({ t, prompt, buildSteps, buildTitle, bot, site, address, languages }: Props) {
+export function Steps({ t, prompt, buildSteps, buildTitle, bot, site, address, languages, video }: Props) {
   const s = t.steps;
   const steps = [s.one, s.two, s.three];
   const panel = "relative isolate flex min-h-80 items-center lg:min-h-[26rem] justify-center overflow-hidden rounded-[1.75rem] p-5 sm:p-10";
@@ -49,7 +51,8 @@ export function Steps({ t, prompt, buildSteps, buildTitle, bot, site, address, l
             ))}
           </ol>
         </div>
-        <div aria-hidden="true" className="flex flex-col gap-4 sm:gap-6 lg:gap-24">
+        {/* Pictures of each step: from tablet width up (on phones the steps' words and the video carry it). */}
+        <div aria-hidden="true" className="flex flex-col gap-4 max-md:hidden sm:gap-6 lg:gap-24">
           {/* 1. What the owner writes. */}
           <div className={`${panel} bg-coral how-panel`} style={{ viewTimelineName: "--step-1" }}>
             <Mosaic cols={28} rows={12} className="fill-white opacity-50" />
@@ -113,6 +116,7 @@ export function Steps({ t, prompt, buildSteps, buildTitle, bot, site, address, l
           </div>
         </div>
       </div>
+      {video}
     </section>
   );
 }

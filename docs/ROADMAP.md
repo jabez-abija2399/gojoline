@@ -175,6 +175,8 @@ Each brief becomes its own art direction and starter, so no two look like variat
 - [x] Section registry inside the site template (one place per section): `templates/site/src/sections/registry.ts`
 - [x] Tap-to-add blocks in the builder (no AI cost): "Add a section" gallery, 13 blocks
 - [x] Static home page without React for signed-out visitors (script-light /en and /am, `lib/landing/lite`)
+- [x] Redesign Phase 0 (2026-12-09): one price everywhere (`priceToday()`), English iOS button names marked `lang="en"`, `text-on-fixed` token and guard test (`docs/research/reports/Site builder design inspiration.md`)
+- [x] Redesign Phase 1 (2026-12-09): home page around one prompt. The hero is the box itself (trade chips fill it, language choice, the one coral button, a trust line) beside a still picture of the site it makes; no autoplay, marquee, read-progress bar or edge lines; seven sections (hero, example sites with the measured numbers, how it works with the video as a poster, four features, prices at today's rate, questions, closing band); on phones a bottom "Build my site" button once the box has scrolled away. The script-light page drives the same markup
 
 ## Live sites: static and dynamic (2026-12-01)
 Strategy "Bake, Overlay, Act": `docs/research/static-dynamic-2026-12.md`.

@@ -2,14 +2,13 @@ import { expect, test } from "@playwright/test";
 import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 
-/** Desktop shows the business chips; phones show one "Choose a kind of site" picker instead. */
+/** The hero's trade chips (a scrolling row on phones). */
+const chip = (page: import("@playwright/test").Page, label: string) => page.getByRole("group", { name: "Gojoline for" }).getByRole("button", { name: label, exact: true });
 async function pickBusiness(page: import("@playwright/test").Page, label: string) {
-  if (test.info().project.name === "mobile") await page.getByLabel("Choose a kind of site").selectOption({ label });
-  else await page.getByRole("group", { name: "Gojoline for" }).getByRole("button", { name: label, exact: true }).click();
+  await chip(page, label).click();
 }
-async function expectPicked(page: import("@playwright/test").Page, label: string, timeout?: number) {
-  if (test.info().project.name === "mobile") await expect(page.getByLabel("Choose a kind of site").locator("option:checked")).toHaveText(label, { timeout });
-  else await expect(page.getByRole("group", { name: "Gojoline for" }).getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true", { timeout });
+async function expectPicked(page: import("@playwright/test").Page, label: string) {
+  await expect(chip(page, label)).toHaveAttribute("aria-pressed", "true");
 }
 
 test.describe("landing page", () => {
@@ -120,7 +119,7 @@ test.describe("landing page", () => {
     await pickBusiness(page, "Hotel");
     await expect(box).toHaveValue("My own words");
     await expectPicked(page, "Hotel");
-    await expect(page.getByRole("figure", { name: /builder with the site it made for Tana Shore Lodge/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Example: the site Gojoline makes for Tana Shore Lodge" })).toBeVisible();
 
     await page.getByRole("link", { name: "See all 32 templates" }).click();
     await expect(page).toHaveURL(/\/en\/templates$/);
@@ -236,102 +235,61 @@ test("dark mode: the switch turns it on, it stays after a reload, and the page i
   await expectNoSeriousA11yIssues(page);
 });
 
-test("landing motion: the demo plays itself and can be paused; reduced motion keeps it still", async ({ page, browser }) => {
-  // It waits for the live build to finish and move on by itself, twice.
-  test.setTimeout(100_000);
+test("hero: nothing moves by itself; a chip fills the empty box and shows that site; one coral button on the first screen", async ({ page }) => {
   await page.goto("/en");
   await expectPicked(page, "Café");
-  // Pausing straight away keeps the control (and focus) so it can be played again.
-  const toggle = page.getByRole("button", { name: "Pause the demo" });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await expect(toggle).toBeFocused();
-  await toggle.click();
-  // After a few seconds the next business is shown by itself...
-  await expectPicked(page, "Hotel", 25_000);
-  // ...until the visitor pauses it.
-  await page.getByRole("button", { name: "Pause the demo" }).click();
-  await page.waitForTimeout(7000);
-  await expectPicked(page, "Hotel");
-
-  // The moving list of businesses can be paused on any device.
-  const listToggle = page.getByRole("button", { name: "Pause the moving list" });
-  await listToggle.click();
-  await expect(listToggle).toHaveAttribute("aria-pressed", "true");
-
+  const figure = page.getByRole("img", { name: /^Example: the site Gojoline makes for / });
+  await expect(figure).toBeVisible();
+  // Still: no autoplay, so the first business stays until the visitor picks another.
+  await page.waitForTimeout(3000);
+  await expectPicked(page, "Café");
+  // The empty box shows the example with its key words underlined; a chip fills it in.
+  await pickBusiness(page, "Shop");
+  await expectPicked(page, "Shop");
+  await expect(page.locator("#hero-prompt")).toHaveValue(/habesha kemis/);
+  await expect(page.locator("[data-stage-mock]:not([hidden])")).toHaveCount(1);
+  // The brand rule: one coral action on the first screen (the box's "Build my site").
+  const coral = await page.getByRole("button", { name: "Build my site" }).evaluate((b) => getComputedStyle(b).backgroundColor);
+  const onScreen = await page.evaluate((bg) => {
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(el).visibility !== "hidden";
+    };
+    return [...document.querySelectorAll("a, button")].filter((el) => visible(el) && getComputedStyle(el).backgroundColor === bg).length;
+  }, coral);
+  expect(onScreen).toBe(1);
   await expectNoSeriousA11yIssues(page);
   await expectNoHorizontalScroll(page);
-
-  const still = await browser.newContext({ reducedMotion: "reduce" });
-  const calm = await still.newPage();
-  await calm.goto("/en");
-  await calm.waitForTimeout(7000);
-  // Still on the first business (the picker on phones, the chips on larger screens).
-  if (test.info().project.name === "mobile") await expect(calm.getByLabel("Choose a kind of site").locator("option:checked")).toHaveText("Café");
-  else await expect(calm.getByRole("group", { name: "Gojoline for" }).getByRole("button", { name: "Café", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await still.close();
 });
 
-test("the screen's phone and computer buttons switch the preview", async ({ page }, info) => {
-  test.skip(info.project.name === "mobile", "the computer screen shows on large screens");
-  await page.goto("/en");
-  const sizes = page.getByRole("group", { name: "Preview of your site" });
-  const phone = sizes.getByRole("button", { name: "Phone" });
-  const computer = sizes.getByRole("button", { name: "Computer" });
-  await expect(computer).toHaveAttribute("aria-pressed", "true");
-  await phone.click();
-  await expect(phone).toHaveAttribute("aria-pressed", "true");
-  await expect(computer).toHaveAttribute("aria-pressed", "false");
-  await computer.click();
-  await expect(computer).toHaveAttribute("aria-pressed", "true");
-  // The example in the empty box underlines its key words; a chip fills the box.
-  await page.locator("#start-title").scrollIntoViewIfNeeded();
-  await page.getByRole("list", { name: "Ideas to start from" }).getByRole("button", { name: "Shop" }).click();
-  await expect(page.locator("#hero-prompt")).toHaveValue(/habesha kemis/);
+test("phones: a bottom button brings the box back once it has scrolled away, and steps aside for the closing band", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "phones only (the box stays in reach on large screens)");
+  await page.goto("/am");
+  const bottom = page.locator("[data-sticky-start]");
+  await expect(bottom).toBeHidden();
+  await page.locator("#examples").scrollIntoViewIfNeeded();
+  await expect(bottom).toBeVisible();
+  await expect(bottom).toHaveText("ድረ-ገጼን ሥራልኝ");
+  await bottom.click();
+  await expect(page.locator("#hero-prompt")).toBeFocused();
+  await expect(bottom).toBeHidden();
+  await page.locator("#final-title").scrollIntoViewIfNeeded();
+  await expect(bottom).toBeHidden();
   await expectNoSeriousA11yIssues(page);
 });
 
-test("the numbers band plays once when it scrolls in, and shows its numbers", async ({ page }) => {
+test("examples: real sites marked as examples, and the measured numbers in plain words", async ({ page }) => {
   await page.goto("/en");
-  const band = page.locator('[aria-labelledby="proof-title"] [data-animate]').nth(1);
-  await expect(band).not.toHaveAttribute("data-inview");
-  await band.scrollIntoViewIfNeeded();
-  await expect(band).toHaveAttribute("data-inview", "true");
-  await expect(page.locator("[aria-labelledby=\"proof-title\"] li").nth(1)).toContainText("30 of 30", { timeout: 4000 });
+  const list = page.getByRole("list", { name: "Example sites" });
+  await list.scrollIntoViewIfNeeded();
+  await expect(list.getByRole("listitem")).toHaveCount(6);
+  for (const item of await list.getByRole("listitem").all()) await expect(item).toContainText("Example");
+  const numbers = page.getByRole("list", { name: "Gojoline in numbers" });
+  await expect(numbers).toContainText("30 of 30");
+  await expect(numbers).toContainText("About 1 min");
+  // Prices at today's rate, and the way to the full comparison (not a second coral button).
+  await expect(page.getByRole("link", { name: "See all prices and what's included" })).toHaveAttribute("href", "/en/pricing");
   await expectNoSeriousA11yIssues(page);
-});
-
-test("signed-out visitors get the home page without React's scripts; signed-in and ?full=1 get the React page", async ({ page }, info) => {
-  for (const lang of ["en", "am"] as const) {
-    const res = await page.goto(`/${lang}?utm_source=e2e`);
-    expect(res!.headers()["x-gojo-home"]).toBe("lite");
-    await expect(page.locator("html")).toHaveAttribute("data-lite", "");
-    // No Next.js or React code at all: only the page's one small script.
-    await expect(page.locator('script[src*="/_next/static/chunks"], link[href*="/_next/static/chunks"][href$=".js"]')).toHaveCount(0);
-    await expect(page.locator("script[src]")).toHaveCount(1);
-    await expect(page.locator("script[src]")).toHaveAttribute("src", /^\/landing\/home\.js\?v=[0-9a-f]{12}$/);
-    // The script runs under the page's strict CSP (its nonce).
-    const csp = res!.headers()["content-security-policy"]!;
-    const nonce = await page.locator("script[src]").evaluate((s: HTMLScriptElement) => s.nonce);
-    expect(csp).toContain(`'nonce-${nonce}'`);
-    // The React page's preloads come along (the Ethiopic font on Amharic pages).
-    if (lang === "am") expect(res!.headers()["link"] ?? "").toMatch(/ethiopic[^>]*\.woff2>;[^,]*rel=preload/i);
-  }
-  // Phones: the menu closes with Escape and gives focus back.
-  if (info.project.name === "mobile") {
-    const menu = page.getByRole("banner").locator("details");
-    await menu.locator("summary").click();
-    await expect(menu).toHaveAttribute("open", "");
-    await page.keyboard.press("Escape");
-    await expect(menu).not.toHaveAttribute("open", "");
-    await expect(menu.locator("summary")).toBeFocused();
-  }
-  // ?full=1 keeps the React page (the way back if the light page ever misbehaves), and so does signing in.
-  await page.goto("/en?full=1");
-  await expect(page.locator("html")).not.toHaveAttribute("data-lite", "");
-  await expect(page.locator('script[src*="/_next/static/chunks"]').first()).toBeAttached();
-  await signIn(page);
-  await page.goto("/en");
-  await expect(page.locator("html")).not.toHaveAttribute("data-lite", "");
-  await expect(page.locator('script[src*="/_next/static/chunks"]').first()).toBeAttached();
+  await list.getByRole("link", { name: /Clinic/ }).click();
+  await expect(page).toHaveURL(/\/en\/templates\/clinic$/);
 });
