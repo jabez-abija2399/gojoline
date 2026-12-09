@@ -12,30 +12,17 @@ export const LITE_SCRIPT_PATH = "/landing/home.js";
 /** The JSON island's element id. */
 export const LITE_DATA_ID = "landing-lite-data";
 
-/** A picture's attributes as next/image writes them. */
-export interface LitePic {
-  src: string;
-  srcSet?: string;
-  sizes?: string;
-  width: number;
-  height: number;
-}
-
-/** One business in the hero's demo, with every text already filled in. */
+/** One business in the hero, with every text already filled in (its picture is in the HTML). */
 export interface LiteSite {
   id: string;
-  name: string;
+  /** The example description a chip puts in the box. */
   prompt: string;
-  reply: string;
-  /** The finished site's address, e.g. "bole-buna.gojoline.site". */
-  address: string;
-  /** The demo figure's label. */
+  /** The picture's label. */
   figure: string;
   /** Read to screen readers when the visitor picks it. */
   picked: string;
-  /** Fetched a second before this business swaps in. */
-  prefetch: string;
-  sections: { d: LitePic; m: LitePic }[];
+  /** Read instead when the box keeps the visitor's own words. */
+  kept: string;
 }
 
 export interface LiteData {
