@@ -12,7 +12,15 @@ import type { Locale } from "@/lib/i18n/config";
  * the site's language is the page's (the builder lets them change it). The script-light page wires
  * the same markup (lib/landing/lite/client/stage.ts).
  */
-export function FinalStart({ locale, signedIn, t }: { locale: Locale; signedIn: boolean; t: { label: string; placeholder: string; build: string } }) {
+export function FinalStart({ locale, signedIn, t, id = "final-prompt", light = false }: {
+  locale: Locale;
+  signedIn: boolean;
+  t: { label: string; placeholder: string; build: string };
+  /** The text box's id (one per page). */
+  id?: string;
+  /** On a light page (the templates gallery) rather than the ink band: a border and an ink focus ring. */
+  light?: boolean;
+}) {
   const router = useRouter();
   const [text, setText] = useState("");
   const next = `/${locale}/build`;
@@ -26,14 +34,14 @@ export function FinalStart({ locale, signedIn, t }: { locale: Locale; signedIn: 
         if (text.trim()) saveLandingPrompt({ text, languages: [locale] });
         router.push(signedIn ? next : `/${locale}/sign-in?next=${next}`);
       }}
-      className="reveal flex w-full max-w-xl flex-col gap-2 rounded-3xl bg-white p-2 text-start shadow-[0_24px_70px_-28px_rgb(0_0_0/0.6)] has-[textarea:focus-visible]:outline has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-white sm:flex-row sm:items-end"
+      className={`flex w-full max-w-xl flex-col gap-2 rounded-3xl bg-white p-2 text-start has-[textarea:focus-visible]:outline has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-offset-2 sm:flex-row sm:items-end ${light ? "border border-line has-[textarea:focus-visible]:outline-ink" : "reveal shadow-[0_24px_70px_-28px_rgb(0_0_0/0.6)] has-[textarea:focus-visible]:outline-white"}`}
     >
-      <input type="hidden" name="next" value={next} />
-      <label htmlFor="final-prompt" className="sr-only">
+      {!signedIn && <input type="hidden" name="next" value={next} />}
+      <label htmlFor={id} className="sr-only">
         {t.label}
       </label>
       <textarea
-        id="final-prompt"
+        id={id}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {

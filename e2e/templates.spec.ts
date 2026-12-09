@@ -62,12 +62,23 @@ test("a live demo is served with the site's own strict headers and can't be fram
   expect((await request.get("/demo/hotel/am/rooms")).status()).toBe(200);
 });
 
-test("the templates page: search and filters narrow the list, and a card opens the full preview", async ({ page }) => {
+test("the templates page: twelve common trades first, search and filters narrow the list, and a card opens the full preview", async ({ page }) => {
   await page.goto("/en/templates");
   const list = page.getByRole("list", { name: "Example sites" });
-  await expect(list.getByRole("listitem")).toHaveCount(32);
+  // First the twelve everyday trades, then "Show all".
+  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await expect(page.getByRole("heading", { level: 2, name: "Common businesses (12 of 32)" })).toBeVisible();
+  await expect(list.getByRole("listitem").first()).toContainText("Also good for: Restaurants, Juice bars");
+  // No chip claims "All" while only the common twelve show; "All" means all of them.
+  await expect(page.getByRole("navigation", { name: "Category" }).getByRole("link", { name: "All", exact: true })).toHaveAttribute("href", "/en/templates?all=1");
+  await expect(page.getByRole("navigation", { name: "Category" }).locator("[aria-current=page]")).toHaveCount(0);
   await expectNoHorizontalScroll(page);
   await expectNoSeriousA11yIssues(page);
+  await page.getByRole("link", { name: "Show all 32 templates" }).click();
+  await expect(page).toHaveURL(/\/en\/templates\?all=1$/);
+  await expect(list.getByRole("listitem")).toHaveCount(32);
+  // The link went away with the first view: the keyboard lands on the full list's heading.
+  await expect(page.getByRole("heading", { level: 2, name: "All templates (32)" })).toBeFocused();
   await page.getByRole("searchbox", { name: "Search templates" }).fill("prayer");
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(page.getByText("1 result")).toBeVisible();
@@ -89,9 +100,25 @@ test("the templates page: search and filters narrow the list, and a card opens t
   await expect(page.getByRole("heading", { name: /Health and beauty/ })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).first().click();
   await expect(page).toHaveURL(/\/en\/templates$/);
-  await expect(list.getByRole("listitem")).toHaveCount(32);
-  await list.getByRole("link", { name: /Salon or barber/ }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await list.getByRole("link", { name: "Salon or barber", exact: true }).click();
   await expect(page).toHaveURL(/\/en\/templates\/salon$/);
+});
+
+test("a card's Use this goes to sign-in and remembers the template; the own-words box keeps the description", async ({ page }) => {
+  await page.goto("/en/templates");
+  const list = page.getByRole("list", { name: "Example sites" });
+  await expect(list.getByRole("link", { name: "Preview: Hotel or guest house" })).toHaveAttribute("href", "/en/templates/hotel");
+  await list.getByRole("link", { name: "Use this: Hotel or guest house" }).click();
+  await expect(page).toHaveURL(/\/en\/sign-in\?next=\/en\/build$/);
+  expect(await page.evaluate(() => sessionStorage.getItem("gojoline:preset"))).toContain('"hotel"');
+
+  await page.goto("/am/templates");
+  const own = page.getByRole("region", { name: "ንግድዎን እዚህ አላገኙትም?" });
+  await own.getByRole("textbox", { name: "ስለ ድረ-ገጽዎ ይጻፉ" }).fill("በመርካቶ የልብስ ስፌት ቤት አለኝ");
+  await own.getByRole("button", { name: "ድረ-ገጼን ሥራልኝ" }).click();
+  await expect(page).toHaveURL(/\/am\/sign-in\?next=\/am\/build$/);
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).toContain("የልብስ ስፌት");
 });
 
 test.describe("templates without JavaScript", () => {
@@ -104,10 +131,12 @@ test.describe("templates without JavaScript", () => {
     await expect(page.getByRole("heading", { level: 2, name: /Faith and community/ })).toBeVisible();
     const list = page.getByRole("list", { name: "Example sites" });
     await expect(list.getByRole("listitem")).toHaveCount(4);
-    // Each card says its category.
-    await expect(list.getByRole("link", { name: /Mosque/ })).toContainText("Faith and community");
-    // An unknown category shows everything.
+    // Each card says its category and style.
+    await expect(list.getByRole("listitem").filter({ hasText: "Mosque" })).toContainText("Faith and community · ");
+    // An unknown category shows the first view; "Show all" is a plain link too.
     await page.goto("/en/templates?category=nope");
+    await expect(page.getByRole("list", { name: "Example sites" }).getByRole("listitem")).toHaveCount(12);
+    await page.getByRole("link", { name: "Show all 32 templates" }).click();
     await expect(page.getByRole("list", { name: "Example sites" }).getByRole("listitem")).toHaveCount(32);
   });
 });

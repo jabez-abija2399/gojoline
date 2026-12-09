@@ -70,7 +70,7 @@ test.describe("landing page", () => {
     await page.getByRole("navigation", { name: "Main" }).filter({ visible: true }).getByRole("link", { name: "Templates" }).click();
     await expect(page).toHaveURL(/\/en\/templates$/);
     await expect(page.getByRole("heading", { level: 1, name: "Start from a real site" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Example sites" }).getByRole("listitem")).toHaveCount(32);
+    await expect(page.getByRole("list", { name: "Example sites" }).getByRole("listitem")).toHaveCount(12);
     await expectNoSeriousA11yIssues(page);
     await expectNoHorizontalScroll(page);
     await openMenu();
@@ -123,8 +123,9 @@ test.describe("landing page", () => {
     await expect(page.getByRole("img", { name: "Example: the site Gojoline makes for Tana Shore Lodge" })).toBeVisible();
 
     await page.getByRole("link", { name: "See all 32 templates" }).click();
-    await expect(page).toHaveURL(/\/en\/templates$/);
-    await page.getByRole("list", { name: "Example sites" }).getByRole("link", { name: /Clinic/ }).click();
+    await expect(page).toHaveURL(/\/en\/templates\?all=1$/);
+    await expect(page.getByRole("list", { name: "Example sites" }).getByRole("listitem")).toHaveCount(32);
+    await page.getByRole("list", { name: "Example sites" }).getByRole("link", { name: "Clinic", exact: true }).click();
     // Every section of the template first, then the choice.
     await expect(page).toHaveURL(/\/en\/templates\/clinic$/);
     await expect(page.getByRole("heading", { level: 1, name: "Clinic" })).toBeVisible();
