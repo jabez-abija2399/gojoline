@@ -16,7 +16,8 @@ export function Collapsible({ title, titleId, children, defaultOpen = false, cou
         <button type="button" aria-expanded={open} aria-controls={body} onClick={() => setOpen((o) => !o)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 text-start lg:hidden">
           <span>
             {title}
-            {count && <span className="ms-2 text-sm font-medium text-ink-muted">{count}</span>}
+            {/* A real space too, so the count isn't read run together with the title ("payments1"). */}
+            {count && <>{" "}<span className="text-sm font-medium text-ink-muted">{count}</span></>}
           </span>
           <ChevronDown aria-hidden="true" className={`size-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
         </button>

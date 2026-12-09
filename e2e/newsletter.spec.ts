@@ -9,7 +9,7 @@ async function publishedSite(page: Page, info: TestInfo): Promise<string> {
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const projectId = page.url().split("/").pop()!;
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await expect(page.getByLabel("Your site's address")).toHaveValue(/\w/);
   await page.getByLabel("Your site's address").fill(`nl-${info.project.name}-${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Publish now" }).click();

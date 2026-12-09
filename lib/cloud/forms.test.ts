@@ -67,19 +67,25 @@ describe("template and cloud form schemas (one definition, no drift)", () => {
 describe("checkSubmission", () => {
   const form = extractForms(starter)[0]!;
   it("accepts valid answers and drops unknown fields", () => {
-    expect(checkSubmission(form, { name: " Abebe ", phone: "0911 234 567", date: "2026-12-01", guests: "4", extra: "x" })).toEqual({
+    expect(checkSubmission(form, { name: " Abebe ", phone: "0911 234 567", date: "2099-12-01", guests: "4", extra: "x" })).toEqual({
       ok: true,
-      data: { name: "Abebe", phone: "0911 234 567", date: "2026-12-01", guests: "4" },
+      data: { name: "Abebe", phone: "0911 234 567", date: "2099-12-01", guests: "4" },
     });
   });
   it.each([
-    [{ phone: "0911234567", date: "2026-12-01" }, "name"],
-    [{ name: "A", phone: "call me", date: "2026-12-01" }, "phone"],
+    [{ phone: "0911234567", date: "2099-12-01" }, "name"],
+    [{ name: "A", phone: "call me", date: "2099-12-01" }, "phone"],
     [{ name: "A", phone: "0911234567", date: "tomorrow" }, "date"],
-    [{ name: "A", phone: "0911234567", date: "2026-12-01", guests: "lots" }, "guests"],
-    [{ name: "x".repeat(301), phone: "0911234567", date: "2026-12-01" }, "name"],
+    [{ name: "A", phone: "0911234567", date: "2099-12-01", guests: "lots" }, "guests"],
+    [{ name: "x".repeat(301), phone: "0911234567", date: "2099-12-01" }, "name"],
+    [{ name: "A", phone: "0911234567", date: "2020-01-01" }, "date"],
   ])("rejects %j at %s", (answers, field) => {
     expect(checkSubmission(form, answers)).toEqual({ ok: false, field });
+  });
+  it("lets other date fields be in the past, but never an impossible day", () => {
+    const f = { ...form, fields: [{ name: "date_of_birth", label: { en: "Born" }, type: "date" as const, required: true }, { name: "last_visit", label: { en: "Last visit" }, type: "date" as const }] };
+    expect(checkSubmission(f, { date_of_birth: "1990-05-01", last_visit: "2025-03-02" }).ok).toBe(true);
+    expect(checkSubmission(f, { date_of_birth: "1990-13-45" })).toEqual({ ok: false, field: "date_of_birth" });
   });
   it("checks select options and emails", () => {
     const f = { ...form, fields: [{ name: "size", label: { en: "Size" }, type: "select" as const, options: [{ en: "Small", am: "ትንሽ" }] }, { name: "email", label: { en: "E" }, type: "email" as const }] };

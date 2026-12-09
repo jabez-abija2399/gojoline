@@ -3,11 +3,15 @@ import { SectionTitle } from "../components/SectionTitle";
 import { uiText, type UiKey } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import { publishMeta } from "../lib/meta";
-import { rangeHint, rangeProblem, withRange } from "../lib/form-range";
+import { dateProblem, rangeHint, rangeProblem, todayIso, wantsFutureDate, withRange } from "../lib/form-range";
 import type { FormField, FormSection } from "../lib/types";
 
-/** "confirm": a sign-up list (only an email) waits for the address to confirm from its email. */
-type Status = "idle" | "sending" | "sent" | "confirm" | "error" | "tooMany";
+/**
+ * "confirm": a sign-up list (only an email) waits for the address to confirm from its email.
+ * "previewed": the owner tried the form before publishing; nothing was sent, and we say so rather
+ * than show the visitor's "thank you" (which would suggest it works already).
+ */
+type Status = "idle" | "sending" | "sent" | "confirm" | "previewed" | "error" | "tooMany";
 
 const checks: Partial<Record<FormField["type"], { re: RegExp; message: UiKey }>> = {
   email: { re: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, message: "fieldEmail" },
@@ -24,6 +28,10 @@ export function Form({ section }: { section: FormSection }) {
   const formRef = useRef<HTMLFormElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const [sentTo, setSentTo] = useState("");
+  // Today's date for booking fields' `min`, set in the visitor's browser after load: the prerendered
+  // page would otherwise keep the day it was published on (and differ from it while hydrating).
+  const [today, setToday] = useState<string>();
+  useEffect(() => setToday(todayIso()), []);
   // Only an email: a sign-up list, confirmed from the visitor's inbox first (Gojoline's double opt-in).
   const signup = section.fields.length === 1 && section.fields[0]!.type === "email";
   const live = Boolean(publishMeta.dataApiUrl && publishMeta.siteId && publishMeta.siteKey);
@@ -32,7 +40,7 @@ export function Form({ section }: { section: FormSection }) {
   // "Use another email" brings the form back: focus goes to its email field, not the page.
   const again = useRef(false);
   useEffect(() => {
-    if (status === "sent" || status === "confirm") doneRef.current?.focus();
+    if (status === "sent" || status === "confirm" || status === "previewed") doneRef.current?.focus();
     else if (status === "idle" && again.current) {
       again.current = false;
       formRef.current?.querySelector<HTMLElement>(`#${idPrefix}-${section.fields[0]!.name}`)?.focus();
@@ -50,7 +58,7 @@ export function Form({ section }: { section: FormSection }) {
       const c = checks[f.type];
       if (c && !c.re.test(v)) found[f.name] = c.message;
       else {
-        const range = rangeProblem(f, v);
+        const range = rangeProblem(f, v) ?? dateProblem(f, v);
         if (range) found[f.name] = range;
       }
     }
@@ -70,7 +78,7 @@ export function Form({ section }: { section: FormSection }) {
     }
     if (signup) setSentTo(String(data.get(section.fields[0]!.name) ?? "").trim());
     if (!live) {
-      setStatus(signup ? "confirm" : "sent");
+      setStatus("previewed");
       return;
     }
     const answers: Record<string, string> = {};
@@ -110,6 +118,19 @@ export function Form({ section }: { section: FormSection }) {
                 setStatus("idle");
               }}>
               {uiText("formUseOther", lang)}
+            </button>
+          </div>
+        ) : status === "previewed" ? (
+          <div ref={doneRef} role="status" tabIndex={-1} className="flex flex-col gap-3 rounded-site border border-line bg-primary-soft p-6">
+            <p className="text-lg font-semibold">{uiText("formPreviewSent", lang)}</p>
+            <p className="text-muted">
+              {uiText("formPreviewVisitorSees", lang)} {text(section.successMessage)}
+            </p>
+            <button type="button" className="btn btn-outline w-fit" onClick={() => {
+                again.current = true;
+                setStatus("idle");
+              }}>
+              {uiText("formPreviewAgain", lang)}
             </button>
           </div>
         ) : status === "sent" ? (
@@ -157,7 +178,7 @@ export function Form({ section }: { section: FormSection }) {
                       {...common}
                       type={f.type}
                       maxLength={f.type === "number" ? undefined : 300}
-                      min={f.type === "number" ? f.min : undefined}
+                      min={f.type === "number" ? f.min : wantsFutureDate(f) ? today : undefined}
                       max={f.type === "number" ? f.max : undefined}
                       step={whole ? 1 : undefined}
                       autoComplete={f.type === "email" ? "email" : f.type === "tel" ? "tel" : f.name === "name" ? "name" : undefined}

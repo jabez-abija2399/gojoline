@@ -36,7 +36,8 @@ beforeEach(async () => {
   deps = { cloud, limiter: new MemoryRateLimiter(), notifier: { notify: async (s) => void notified.push(s) }, entitlements: async () => ({ answersPerMonth: 2_000, telegramNotify: alerts }) };
 }, 30_000);
 
-const good = () => ({ answers: { name: "Abebe", phone: "0911234567", date: "2026-12-01", guests: "2" }, lang: "am", _hp: "", _ms: 5000 });
+// A booking date far ahead: a booking for a day that has passed is refused (lib/cloud/forms.ts).
+const good = () => ({ answers: { name: "Abebe", phone: "0911234567", date: "2099-12-01", guests: "2" }, lang: "am", _hp: "", _ms: 5000 });
 const call = (over: Partial<Parameters<typeof handleSubmission>[1]> = {}) =>
   handleSubmission(deps, { projectId, formKey: "booking", origin: ORIGIN, siteKey, ip: "1.1.1.1", body: good(), ...over });
 
@@ -89,7 +90,7 @@ describe("handleSubmission", () => {
   });
 
   it("validates answers", async () => {
-    const r = await call({ body: { ...good(), answers: { name: "A", phone: "x", date: "2026-12-01" } } });
+    const r = await call({ body: { ...good(), answers: { name: "A", phone: "x", date: "2099-12-01" } } });
     expect(r).toMatchObject({ status: 422, body: { field: "phone" } });
   });
 

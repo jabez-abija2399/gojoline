@@ -17,7 +17,7 @@ async function siteWaitingForCheck(page: Page, name: string) {
   expect((await page.request.post("/api/test/custom-section", { data: { projectId } })).ok()).toBe(true);
   await page.reload();
   const slug = `${name.toLowerCase().replace(/\W+/g, "-")}-${Date.now().toString(36)}`;
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Publish your site" });
   await dialog.getByLabel("Your site's address").fill(slug);
   await dialog.getByRole("button", { name: "Publish now" }).click();
@@ -32,7 +32,7 @@ async function siteWaitingForCheck(page: Page, name: string) {
 /** Publishes again from the top bar (the dialog's own button is hidden while a check is pending). */
 async function publishAgain(page: Page, dialog: ReturnType<Page["getByRole"]>) {
   await dialog.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await dialog.getByRole("button", { name: "Publish now" }).click();
 }
 

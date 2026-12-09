@@ -86,9 +86,13 @@ export function yearlySaving(monthMinor: number, yearMinor: number): number {
   return Math.max(0, monthMinor * 12 - yearMinor);
 }
 
-/** Whole months a yearly price saves (rounded down), e.g. 2 for 4,990 vs 499 a month. */
+/**
+ * Whole months a yearly price saves (rounded down), e.g. 2 for 4,990 vs 499 a month. A few percent
+ * of a month is forgiven: a launch offer rounds both prices (3,992 vs 399 saves 1.99 months), and
+ * that is still "2 months free", not 1.
+ */
 export function monthsFree(monthMinor: number, yearMinor: number): number {
-  return monthMinor > 0 ? Math.floor(yearlySaving(monthMinor, yearMinor) / monthMinor) : 0;
+  return monthMinor > 0 ? Math.floor(yearlySaving(monthMinor, yearMinor) / monthMinor + 0.03) : 0;
 }
 
 /** "50 MB", "500 MB", "2 GB": storage sizes as people say them. */

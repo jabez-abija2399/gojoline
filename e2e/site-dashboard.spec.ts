@@ -12,7 +12,7 @@ async function publishedSite(page: Page, info: TestInfo, prefix: string): Promis
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const projectId = page.url().split("/").pop()!;
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const address = page.getByLabel("Your site's address");
   await expect(address).toHaveValue(/\w/);
   // The suggested address can arrive again while typing: type until the field holds exactly ours.

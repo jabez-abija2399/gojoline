@@ -11,7 +11,7 @@ test("download your website: Business only, the live site as a ZIP; staff see th
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const id = page.url().split("/").pop()!;
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Publish your site" });
   const slug = `dl-${project.name}-${Date.now().toString(36)}`;
   // The dialog suggests an address a moment after opening: wait for it, then replace it.

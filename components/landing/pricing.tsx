@@ -17,7 +17,9 @@ export async function Pricing({ t, locale, prices, period, features, offer = nul
   // Signed in already: straight to Your sites or to the Plan page (the choice preselected), no sign-in hop.
   const signedIn = await looksSignedIn();
   const birr = (minor: number) => `${formatBirr(minor)} ${t.landing.pricing.birr}`;
-  const free = Math.min(monthsFree(prices.starter_month, prices.starter_year), monthsFree(prices.business_month, prices.business_year));
+  // After any launch offer, like the cards below, so the toggle's "N months free" agrees with them.
+  const pay = (id: Product) => offerPrice(offer, id, prices[id], now) ?? prices[id];
+  const free = Math.min(monthsFree(pay("starter_month"), pay("starter_year")), monthsFree(pay("business_month"), pay("business_year")));
   return (
     <section aria-labelledby="pricing-title">
       <div className="mx-auto max-w-6xl px-4 pt-12 pb-8 sm:px-6 md:pt-20">
@@ -34,6 +36,10 @@ export async function Pricing({ t, locale, prices, period, features, offer = nul
             const shown = period === "year" ? year : month;
             // The launch offer on this card's price (as switched above), with the old price struck through.
             const offered = p === "free" ? null : offerPrice(offer, `${p}_${period}`, shown, now);
+            // Prices people actually pay (after any launch offer), so the "or … a year" line and the
+            // yearly saving agree with the big price on the card.
+            const monthPay = p === "free" ? 0 : (offerPrice(offer, `${p}_month`, month, now) ?? month);
+            const yearPay = p === "free" ? 0 : (offerPrice(offer, `${p}_year`, year, now) ?? year);
             return (
               <li key={p} className={`reveal relative flex flex-col gap-4 rounded-3xl border p-6 ${popular ? "pt-9 " : ""}${popular ? "border-ink bg-paper shadow-lg ring-2 ring-ink" : "border-line bg-white"}`}>
                 {popular && <span className="absolute -top-4 start-6 rounded-full bg-ink px-3 py-1 font-semibold text-white">{t.landing.pricing.popular}</span>}
@@ -50,8 +56,8 @@ export async function Pricing({ t, locale, prices, period, features, offer = nul
                     {p === "free"
                       ? tp.freeForever
                       : period === "year"
-                        ? monthsFree(month, year) > 0 && format(tp.yearSaving, { amount: formatBirr(yearlySaving(month, year)), months: monthsFree(month, year) })
-                        : format(monthsFree(month, year) > 0 ? tp.orYearly : tp.orYearlyPlain, { price: formatBirr(year), months: monthsFree(month, year) })}
+                        ? monthsFree(monthPay, yearPay) > 0 && format(tp.yearSaving, { amount: formatBirr(yearlySaving(monthPay, yearPay)), months: monthsFree(monthPay, yearPay) })
+                        : format(monthsFree(monthPay, yearPay) > 0 ? tp.orYearly : tp.orYearlyPlain, { price: formatBirr(yearPay), months: monthsFree(monthPay, yearPay) })}
                   </p>
                 </div>
                 <PlanHighlights plan={p} t={tp.hl} className="flex-1" features={features} />

@@ -11,7 +11,7 @@ test("someone reports a live site and an admin takes it down", async ({ page, br
   await chat.fill("Shady Shop");
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const address = page.getByLabel("Your site's address");
   await expect(address).toHaveValue(/\w/);
   const slug = `shady-${test.info().project.name}-${Date.now().toString(36)}`;
@@ -56,7 +56,7 @@ test("someone reports a live site and an admin takes it down", async ({ page, br
 
   // The owner can no longer publish it.
   await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await page.getByRole("button", { name: "Publish my latest changes" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("taken down");
 });

@@ -41,18 +41,20 @@ export function LanguageChoice({ title, labels, value, onChange, name, className
         {OPTIONS.map((opt) => {
           const key = opt.join("+");
           const checked = value.join("+") === key;
+          const text = key === "en" ? labels.en : key === "am" ? labels.am : labels.both;
           // The look follows the radio itself (:has(:checked)), so it is right without script too.
           return (
             <label
               key={key}
               className={`inline-flex min-h-11 cursor-pointer items-center rounded-full font-medium transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-link ${
                 compact
-                  ? "px-2.5 text-sm text-ink-muted hover:text-ink has-[:checked]:bg-white has-[:checked]:text-ink has-[:checked]:shadow-sm lg:min-h-8 sm:px-3"
+                  ? "px-2.5 text-sm text-ink-muted hover:text-ink has-[:checked]:bg-white has-[:checked]:text-ink has-[:checked]:shadow-sm lg:min-h-9 sm:px-3"
                   : "border border-line bg-white px-4 hover:border-faint has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white has-[:checked]:hover:border-ink"
               }`}
             >
-              <input type="radio" name={name} value={key} className="sr-only" checked={checked} onChange={() => onChange(opt)} />
-              {key === "en" ? labels.en : key === "am" ? labels.am : labels.both}
+              {/* Named explicitly: some tools read the bare value ("en+am") when the radio is visually hidden. */}
+              <input type="radio" name={name} value={key} aria-label={text} className="sr-only" checked={checked} onChange={() => onChange(opt)} />
+              {text}
             </label>
           );
         })}

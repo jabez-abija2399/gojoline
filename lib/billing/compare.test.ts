@@ -30,6 +30,13 @@ describe("yearly prices", () => {
     expect(yearlySaving(100, 5000)).toBe(0);
     expect(monthsFree(0, 0)).toBe(0);
   });
+  it("still count two months after a launch offer rounds both prices", () => {
+    // 20% off: 399 a month and 3,992 a year saves 796 Birr, 1.99 months.
+    expect(monthsFree(39_900, 399_200)).toBe(2);
+    expect(monthsFree(103_900, 1_039_200)).toBe(2);
+    // A real shortfall still rounds down: 1.5 months is 1.
+    expect(monthsFree(40_000, 420_000)).toBe(1);
+  });
   it("labels storage", () => {
     expect([storageLabel(50 * 1024 * 1024), storageLabel(2048 * 1024 * 1024)]).toEqual(["50 MB", "2 GB"]);
   });
