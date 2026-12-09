@@ -10,7 +10,7 @@ test("an admin publishes a free demo, the business claims it, the admin follows 
   await chat.fill("Werka Coffee");
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const address = page.getByLabel("Your site's address");
   await expect(address).toHaveValue(/\w/);
   // The admin-only choice switches the address to one ending in -demo.
@@ -78,7 +78,7 @@ test("an ordinary owner can't publish at a -demo address", async ({ page }) => {
   await chat.fill("Selam Shop");
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await expect(page.getByLabel("Your site's address")).toHaveValue(/\w/);
   await expect(page.getByLabel("Publish as a free demo (admins)")).toHaveCount(0);
   await page.getByLabel("Your site's address").fill(`selam-${test.info().project.name}-${Date.now().toString(36)}-demo`);

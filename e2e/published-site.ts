@@ -14,7 +14,7 @@ export async function publishedSite(page: Page, info: TestInfo, prompt: string, 
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const projectId = page.url().split("/").pop()!;
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const address = page.getByLabel("Your site's address");
   await expect(address).toHaveValue(/\w/);
   const slug = `${prefix}-${info.project.name}-${Date.now().toString(36)}`;

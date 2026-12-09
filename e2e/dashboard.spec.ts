@@ -8,7 +8,7 @@ test("dashboard: Home first, no Content section, old Content links open Home", a
   await chat.fill("Bole Buna");
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   // The dialog fills in a suggested address first; type over it only after that.
   await expect(page.getByLabel("Your site's address")).toHaveValue(/\w/);
   await page.getByLabel("Your site's address").fill(`bole-buna-${Date.now().toString(36)}`);
@@ -61,7 +61,7 @@ test("overview: live status, real numbers, latest answers and what to do next", 
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const projectId = page.url().split("/").pop()!;
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await expect(page.getByLabel("Your site's address")).toHaveValue(/\w/);
   await page.getByLabel("Your site's address").fill(`overview-${info.project.name}-${Date.now().toString(36)}`);
   await page.getByRole("button", { name: "Publish now" }).click();

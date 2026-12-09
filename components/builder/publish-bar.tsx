@@ -179,7 +179,8 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
       className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-ink px-3 text-sm font-medium lg:min-h-9 text-white transition-colors hover:bg-ink-hover disabled:opacity-50 sm:px-4"
     >
       <Rocket aria-hidden="true" className="hidden size-4 sm:block" />
-      {t.publish}
+      {/* Already live: "Publish changes", so it isn't read as "not published yet" (same verb as the dialog). */}
+      {published ? t.publishLive : t.publish}
     </button>
   );
 

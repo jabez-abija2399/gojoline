@@ -10,7 +10,7 @@ test("publish a site, then publish changes to the same address", async ({ page }
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Publish your site" });
   const address = dialog.getByLabel("Your site's address");
   await expect(address).toHaveValue("bole-bakery");
@@ -35,7 +35,7 @@ test("publish a site, then publish changes to the same address", async ({ page }
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("Live at")).toBeVisible();
 
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await expect(page.getByLabel("Your site's address")).toHaveCount(0);
   await expect(page.getByRole("dialog").getByText(`https://${slug}.sites.example`)).toBeVisible();
   // The own-address guide: .et from ethio telecom, .com from a seller, then connect.
@@ -66,7 +66,7 @@ test("publish a site, then publish changes to the same address", async ({ page }
     await route.fulfill({ status: 200, headers: { "content-type": "application/x-ndjson; charset=utf-8" }, body: cut });
   });
   await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await page.getByRole("button", { name: "Publish my latest changes" }).click();
   await expect(page.getByText("We lost the connection. Checking whether your site went online")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible({ timeout: 20_000 });
@@ -89,7 +89,7 @@ test("a publish can be closed while it runs", async ({ page }) => {
     await held;
     await route.fulfill({ status: 200, headers: { "content-type": "application/x-ndjson; charset=utf-8" }, body });
   });
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Publish your site" });
   await dialog.getByLabel("Your site's address").fill(`adama-tailor-${Date.now().toString(36)}`);
   await dialog.getByRole("button", { name: "Publish now" }).click();

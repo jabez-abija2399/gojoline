@@ -52,14 +52,16 @@ export function PlanComparison({ t, planNames, headingLevel = 2, id = "compare",
         <table className="w-full min-w-[20rem] table-fixed border-collapse text-start text-sm sm:text-base">
           <caption className="sr-only">{t.caption}</caption>
           <colgroup>
-            <col className="w-[8.5rem] sm:w-2/5" />
+            <col className="w-[6.5rem] min-[400px]:w-[8.5rem] sm:w-2/5" />
             {PLAN_IDS.map((p) => <col key={p} />)}
           </colgroup>
           <thead>
             <tr className="border-b border-line">
               <th scope="col" className="sticky start-0 z-[1] bg-white px-3 py-3 text-start font-medium text-ink-muted sm:px-4">{t.feature}</th>
               {PLAN_IDS.map((p) => (
-                <th key={p} scope="col" className="px-1.5 py-3 text-center font-semibold [overflow-wrap:anywhere] sm:px-3">
+                // Plan names don't break mid-word ("Busines / s" at 375 px): on narrow phones the feature
+                // column gives up room instead. Breaking anywhere stays only as a last resort.
+                <th key={p} scope="col" className="px-0.5 py-3 text-center font-semibold [overflow-wrap:anywhere] min-[400px]:px-1.5 sm:px-3">
                   {planNames[p]}
                 </th>
               ))}

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { formFieldSchema, formSectionSchema } from "@/templates/site/src/lib/schema";
-import { rangeProblem } from "@/templates/site/src/lib/form-range";
+import { dateProblem, isRealDate, rangeProblem } from "@/templates/site/src/lib/form-range";
 
 /**
  * Form definitions as written in site.json. One definition: the site template's own form schema
@@ -98,12 +98,15 @@ export function checkSubmission(form: FormDef, answers: unknown): SubmissionChec
       f.type === "email" ? z.email().safeParse(value).success
       : f.type === "tel" ? /^[+\d][\d\s\-()]{5,20}$/.test(value)
       : f.type === "number" ? /^-?\d{1,9}(\.\d{1,2})?$/.test(value)
-      : f.type === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(value)
+      : f.type === "date" ? isRealDate(value)
       : f.type === "time" ? /^\d{2}:\d{2}$/.test(value)
       : f.type === "select" ? (f.options ?? []).some((o) => o.en === value || o.am === value)
       : true;
     if (!valid) return { ok: false, field: f.name };
     if (rangeProblem(f, value)) return { ok: false, field: f.name, reason: "range", ...(f.min !== undefined ? { min: f.min } : {}), ...(f.max !== undefined ? { max: f.max } : {}) };
+    // A booking or order for a day already gone. "Today" is the visitor's, which can be up to a
+    // day behind UTC (UTC-12): compare with the UTC date 36 hours ago, whatever the server's zone.
+    if (dateProblem(f, value, new Date(Date.now() - 36 * 60 * 60 * 1000).toISOString().slice(0, 10))) return { ok: false, field: f.name };
     data[f.name] = value;
   }
   return { ok: true, data };

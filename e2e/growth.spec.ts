@@ -19,7 +19,7 @@ async function publishNewSite(page: Page, name: string) {
   await chat.fill(name);
   await chat.press("Enter");
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Publish your site" });
   await dialog.getByLabel("Your site's address").fill(`${name.toLowerCase().replace(/\W+/g, "-")}-${Date.now().toString(36)}`);
   await dialog.getByRole("button", { name: "Publish now" }).click();
@@ -56,7 +56,7 @@ test("the Made with Gojoline badge links home on a Free site and is gone on a pa
   // On Starter the same site publishes without it.
   await page.request.post("/api/test/credits", { data: { left: 10, plan: "starter" } });
   await page.reload();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await page.getByRole("button", { name: "Publish my latest changes" }).click();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
   // The showcase-and-posts choice is offered here, off by default, and saves.

@@ -96,7 +96,7 @@ export function BillingFlow({
   };
   const maxFree = Math.max(
     ...PAID.map((x) =>
-      monthsFree(prices[`${x}_month`].base, prices[`${x}_year`].base),
+      monthsFree(prices[`${x}_month`].final, prices[`${x}_year`].final),
     ),
   );
   // Coral is kept for "Send for checking"; the plan most owners pick gets the filled ink button.
@@ -150,18 +150,20 @@ export function BillingFlow({
               const id: ProductId | null =
                 x === "free" ? null : `${x}_${period}`;
               const price = id ? prices[id] : null;
+              // Compare the prices people actually pay (after any launch offer), so the saving
+              // matches the price shown above it.
               const saving =
                 x !== "free" && period === "year"
                   ? yearlySaving(
-                      prices[`${x}_month`].base,
-                      prices[`${x}_year`].base,
+                      prices[`${x}_month`].final,
+                      prices[`${x}_year`].final,
                     )
                   : 0;
               const months =
                 x !== "free"
                   ? monthsFree(
-                      prices[`${x}_month`].base,
-                      prices[`${x}_year`].base,
+                      prices[`${x}_month`].final,
+                      prices[`${x}_year`].final,
                     )
                   : 0;
               return (
