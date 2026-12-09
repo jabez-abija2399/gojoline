@@ -21,6 +21,9 @@ import { firstSections } from "@/lib/landing/hero-sections";
 import { services } from "@/lib/server/services";
 import { EXAMPLE_SLUG } from "@/lib/sites/slug";
 import { LITE_RENDER_HEADER } from "@/lib/landing/lite/data";
+import { launchOffer } from "@/lib/app/shell-data";
+import { priceToday } from "@/lib/billing/offer-math";
+import { formatBirr } from "@/components/pricing/plan-highlights";
 
 export default async function LandingPage({ params, searchParams }: PageProps<"/[lang]">) {
   const { lang } = await params;
@@ -41,7 +44,9 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
   const b = t.builder;
   const f = t.landing.features;
   const bot = services().telegram?.username ?? "gojoline_bot";
-  const { prices } = await services().billing.settings();
+  const [{ prices }, offer] = await Promise.all([services().billing.settings(), launchOffer()]);
+  // What Starter costs today, as /pricing shows it: the launch offer's price while one is on.
+  const starterMonth = priceToday(offer, "starter_month", prices.starter_month, new Date());
   // The example address is built the way publishing builds real ones, and its name is reserved.
   // Fetched by the script-light home page's renderer (app/api/lite-home): add what its script needs.
   // Anyone can send this header, so it must only ever add public data: never skip auth, limits or checks.
@@ -121,7 +126,8 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
               ask: b.next.prices.label,
               saved: b.versionSaved.replace("{n}", "2"),
               plan: t.billing.plans.starter,
-              price: `${new Intl.NumberFormat("en-US").format(prices.starter_month / 100)} ${t.landing.pricing.birr} ${t.landing.pricing.perMonth}`,
+              price: `${formatBirr(starterMonth)} ${t.landing.pricing.birr}`,
+              period: t.plans.perMonth,
               address: exampleAddress,
               checking: b.tlChecking,
               ready: b.tlReady,

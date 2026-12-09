@@ -27,6 +27,7 @@
   --color-sun: var(--gojo-sun);
   --color-scrim: var(--gojo-scrim);
   --color-device: var(--gojo-device);
+  --color-on-fixed: var(--gojo-on-fixed);
 
   --font-display: var(--font-outfit), var(--font-ethiopic), system-ui, sans-serif;
   --font-sans: var(--font-inter), var(--font-ethiopic), system-ui, sans-serif;

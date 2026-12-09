@@ -10,12 +10,17 @@ type T = Messages["admin"]["posts"];
 type Network = "telegram" | "facebook" | "instagram" | "tiktok";
 const NETWORKS: Network[] = ["telegram", "facebook", "instagram", "tiktok"];
 
-/** Each network's badge: its colour and a simple icon (no brand logos in our icon set). */
+/**
+ * Each network's badge: its colour and a simple icon (no brand logos in our icon set). The
+ * network colours (the networks' own, kept as they are) don't change in dark mode, so the icon is
+ * `text-on-fixed`: `text-white` follows the panel colour there (app/globals.css) and would turn
+ * dark on dark (TikTok's #111).
+ */
 const BADGE: Record<Network, { Icon: typeof Send; cls: string }> = {
-  telegram: { Icon: Send, cls: "bg-[#229ED9] text-white" },
-  facebook: { Icon: ThumbsUp, cls: "bg-[#1877F2] text-white" },
-  instagram: { Icon: Camera, cls: "bg-[linear-gradient(135deg,#F58529,#DD2A7B_55%,#8134AF)] text-white" },
-  tiktok: { Icon: Music2, cls: "bg-[#111] text-white" },
+  telegram: { Icon: Send, cls: "bg-[#229ED9] text-on-fixed" },
+  facebook: { Icon: ThumbsUp, cls: "bg-[#1877F2] text-on-fixed" },
+  instagram: { Icon: Camera, cls: "bg-[linear-gradient(135deg,#F58529,#DD2A7B_55%,#8134AF)] text-on-fixed" },
+  tiktok: { Icon: Music2, cls: "bg-[#111] text-on-fixed" },
 };
 
 const input = "min-h-11 w-full rounded-lg border border-input bg-white px-3 text-base";
@@ -52,7 +57,7 @@ function NetworkCard({ network: n, lang, t, view, appUrl, message }: { network: 
   return (
     <li id={`connect-${n}`} className="flex min-w-0 scroll-mt-28 flex-col gap-3 rounded-xl border border-line bg-white p-4">
       <div className="flex items-center gap-3">
-        <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${cls}`}>
+        <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-line ${cls}`}>
           <Icon className="size-5" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
