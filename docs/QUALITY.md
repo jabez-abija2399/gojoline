@@ -36,6 +36,7 @@ Every slice meets these before it is ticked in `docs/ROADMAP.md`. They apply to 
 - Generated sites render and hydrate with Preact through preact/compat (decision 2026-12-02): the heaviest page CI builds (café with posts, pay, booking and reviews) loads 42.0 KB gzip (101.4 KB with React), and Lighthouse mobile LCP fell 250–340 ms on every measured page (simulated: café, salon, resort 1.45–1.55 s); CI fails any built page's first load or page script over 50 KB (`templates/site/scripts/check-first-load.mjs`, warning from 46 KB), and a page with special sections over 50 KB (`MAX_PAGE_JS_GZIP`). A page must hydrate its prerendered markup exactly: the e2e tests and `test/site-hydration.test.tsx` fail on any difference (`src/lib/hydration-check.ts`).
 - AI speed: stream every response; time to first token shown to the user ≤ 2 s; first preview ≤ 60 s.
 - Lighthouse CI runs in GitHub Actions and fails the build below the budgets.
+- The builder (signed in, so Lighthouse CI can't reach it) has its own first-load JS budget: 190 KiB gzip for `/[lang]/build` and `/[lang]/build/[id]`, checked from the build (`scripts/route-js.mjs`) and in a browser (`e2e/builder-js.spec.ts`).
 
 ## Security
 

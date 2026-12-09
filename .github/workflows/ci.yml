@@ -61,6 +61,11 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+      # The builder's first-load JS (decision 2026-12-09): 190 KiB gzip, measured from the build.
+      - name: Builder JS budget (190 KiB gzip)
+        run: |
+          node scripts/route-js.mjs "/[lang]/build/[id]/page" 194560
+          node scripts/route-js.mjs "/[lang]/build/page" 194560
       - name: Lighthouse CI (mobile budgets from docs/QUALITY.md)
         run: npx --yes @lhci/cli@0.16.1 autorun
 
