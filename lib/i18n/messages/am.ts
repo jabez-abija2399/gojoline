@@ -217,6 +217,10 @@ export const am: Messages = {
       listSeparator: "፣ ",
       usedBy: "{n} ንግዶች ተጠቅመውበታል",
       address: "የምሳሌ አድራሻ",
+      siteLanguage: "የድረ-ገጹ ቋንቋ",
+      langNames: { en: "English", am: "አማርኛ" },
+      examplePhone: "የምሳሌ ድረ-ገጽ፣ በስልክ እንደሚታየው",
+      exampleComputer: "የምሳሌ ድረ-ገጽ፣ በኮምፒውተር እንደሚታየው",
       highlights: {
         menu: "ምናሌ ከዋጋ ጋር",
         prices: "ዋጋዎች ይታያሉ",

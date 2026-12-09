@@ -170,7 +170,25 @@ export default async function TemplatePage({ params }: PageProps<"/[lang]/templa
                 name={preview.name}
                 pages={preview.pages}
                 host={exampleAddress(preview.id)}
-                t={{ pages: p.pages, view: p.view, desktop: p.desktop, phone: p.phone, pageHeading: p.pageHeading, liveTitle: p.liveTitle, openTab: p.openTab, address: p.address, sectionsLabel: p.sectionsLabel, screenLabel: p.screenLabel, kinds: p.kinds }}
+                languages={preview.languages}
+                lang={preview.lang}
+                t={{
+                  pages: p.pages,
+                  view: p.view,
+                  desktop: p.desktop,
+                  phone: p.phone,
+                  pageHeading: p.pageHeading,
+                  liveTitle: p.liveTitle,
+                  openTab: p.openTab,
+                  address: p.address,
+                  sectionsLabel: p.sectionsLabel,
+                  screenLabel: p.screenLabel,
+                  siteLanguage: p.siteLanguage,
+                  langNames: p.langNames,
+                  examplePhone: p.examplePhone,
+                  exampleComputer: p.exampleComputer,
+                  kinds: p.kinds,
+                }}
               />
             </section>
           </div>

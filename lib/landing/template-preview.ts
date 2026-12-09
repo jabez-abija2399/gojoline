@@ -28,6 +28,8 @@ export interface PreviewPage {
   path: string;
   /** The live demo of this page in the visitor's language ("/demo/hotel/am/rooms"). */
   src: string;
+  /** The live demo of this page in each language the site has. */
+  srcs: Partial<Record<"en" | "am", string>>;
   parts: PreviewPart[];
 }
 
@@ -36,6 +38,10 @@ export interface TemplatePreview {
   name: string;
   tagline: string;
   pages: PreviewPage[];
+  /** The site's languages, its first (default) one first. */
+  languages: ("en" | "am")[];
+  /** The language the demo opens in: the visitor's, when the site has it. */
+  lang: "en" | "am";
   sectionCount: number;
   prev: PresetId;
   next: PresetId;
@@ -48,13 +54,14 @@ export function templatePreview(id: string, locale: "en" | "am"): TemplatePrevie
   const site = JSON.parse(presetSiteJson(id)) as { name: Text; tagline?: Text; languages: ("en" | "am")[]; pages: { path: string; title: Text; nav?: Text; sections: RawSection[] }[] };
   // The demo's first language has no prefix; the other is under /<lang> (scripts/template-demos.mjs).
   const lang = site.languages.includes(locale) ? locale : site.languages[0]!;
-  const prefix = lang === site.languages[0] ? "" : `/${lang}`;
+  const demo = (l: "en" | "am", path: string) => `/demo/${id}${l === site.languages[0] ? "" : `/${l}`}${path === "/" ? "" : path}`;
   const pages = site.pages.map((p) => {
     const parts = [...p.sections, null].map((s) => {
       const title = s ? pick(s.heading) || pick(s.quote) : "";
       return { kind: s?.type ?? "footer", heading: title.length > 90 ? `${title.slice(0, 88).trimEnd()}…` : title, summary: s ? summarize(s, pick) : "" };
     });
-    return { title: pick(p.nav ?? p.title), path: p.path, src: `/demo/${id}${prefix}${p.path === "/" ? "" : p.path}`, parts };
+    const srcs = Object.fromEntries(site.languages.map((l) => [l, demo(l, p.path)]));
+    return { title: pick(p.nav ?? p.title), path: p.path, src: demo(lang, p.path), srcs, parts };
   });
   const at = PRESET_IDS.indexOf(id);
   return {
@@ -62,6 +69,8 @@ export function templatePreview(id: string, locale: "en" | "am"): TemplatePrevie
     name: pick(site.name),
     tagline: pick(site.tagline),
     pages,
+    languages: site.languages,
+    lang,
     sectionCount: pages.reduce((n, p) => n + p.parts.filter((x) => x.kind !== "footer").length, 0),
     prev: PRESET_IDS[(at - 1 + PRESET_IDS.length) % PRESET_IDS.length]!,
     next: PRESET_IDS[(at + 1) % PRESET_IDS.length]!,

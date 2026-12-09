@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore } from "react";
-import { ExternalLink, Lock, Monitor, Smartphone } from "lucide-react";
+import { ExternalLink, Languages, Lock, Monitor, Smartphone } from "lucide-react";
 import type { PreviewPage } from "@/lib/landing/template-preview";
 
 export interface PreviewLabels {
@@ -20,6 +20,13 @@ export interface PreviewLabels {
   sectionsLabel: string;
   /** "{page} page, scroll to see it all" */
   screenLabel: string;
+  /** "Site language": the group that switches the example between English and Amharic. */
+  siteLanguage: string;
+  /** Each language in its own words ("English", "አማርኛ"). */
+  langNames: Record<"en" | "am", string>;
+  /** The caption under the device: "Example site, shown as on a phone" / "… on a computer". */
+  examplePhone: string;
+  exampleComputer: string;
   kinds: Record<string, string>;
 }
 
@@ -34,16 +41,61 @@ const subscribe = (cb: () => void) => {
  * The template's real site, running (the live demo): scroll it, tap anything, change page and
  * language inside it. A large screen sees it in a monitor, a phone or tablet in a phone, until the
  * visitor picks; both show the address the site would have. The section list jumps inside it.
+ * A bilingual site's example switches between its languages (the visitor's first), to show the
+ * same site in English and Amharic.
  */
-export function TemplatePreviewer({ name, pages, host, t }: { name: string; pages: PreviewPage[]; /** "bole-buna-house.gojoline.site", or null to leave the bar empty */ host: string | null; t: PreviewLabels }) {
+export function TemplatePreviewer({ name, pages, host, languages, lang, t }: {
+  name: string;
+  pages: PreviewPage[];
+  /** "bole-buna-house.gojoline.site", or null to leave the bar empty */
+  host: string | null;
+  /** The site's languages; with two, a switch appears. */
+  languages: ("en" | "am")[];
+  /** The language the example opens in. */
+  lang: "en" | "am";
+  t: PreviewLabels;
+}) {
   const [page, setPage] = useState(0);
   const [view, setView] = useState<"auto" | "d" | "m">("auto");
+  const [siteLang, setSiteLang] = useState(lang);
   // Until the visitor picks, a large screen shows the computer layout and a smaller one the phone layout.
   const wide = useSyncExternalStore(subscribe, () => matchMedia(WIDE).matches, () => false);
   const shown = view === "auto" ? (wide ? "d" : "m") : view;
   const current = pages[page] ?? pages[0]!;
+  const sourceOf = (p: PreviewPage, l: "en" | "am") => p.srcs[l] ?? p.src;
+  // What the frame was told to open (a page or language picked here), and where it really is
+  // (the visitor can follow links and switch language inside the example, each a full page load).
+  const [src, setSrc] = useState(() => sourceOf(pages[0]!, lang));
+  const [livePath, setLivePath] = useState<string | null>(null);
+  const showPage = (i: number) => {
+    setPage(i);
+    setLivePath(null);
+    setSrc(sourceOf(pages[i] ?? pages[0]!, siteLang));
+  };
+  const showLang = (l: "en" | "am") => {
+    setSiteLang(l);
+    setLivePath(null);
+    setSrc(sourceOf(current, l));
+  };
+  /** After each load inside the frame: follow its address and language (the demo is same-origin). */
+  const followFrame = (frame: HTMLIFrameElement) => {
+    let at: string;
+    try {
+      at = frame.contentWindow?.location.pathname ?? "";
+    } catch {
+      return;
+    }
+    if (!at.startsWith("/demo/")) return;
+    setLivePath(at);
+    const prefixed = /^\/demo\/[^/]+\/(en|am)(?:\/|$)/.exec(at)?.[1] as "en" | "am" | undefined;
+    const l = prefixed && languages.includes(prefixed) ? prefixed : languages[0];
+    if (l) setSiteLang(l);
+  };
+  const here = livePath ?? src;
   const sections = current.parts.filter((x) => x.kind !== "footer").length;
-  const address = host ? `${host}${current.path === "/" ? "" : current.path}` : null;
+  // The demo's address without its /demo/<id> folder is the address the site would have ("/am/rooms").
+  const path = here.replace(/^\/demo\/[^/]+/, "");
+  const address = host ? `${host}${path}` : null;
   // Without an address we own, the bar stays as an empty, decorative shape.
   const addressBar = (size: string) =>
     address ? (
@@ -78,8 +130,10 @@ export function TemplatePreviewer({ name, pages, host, t }: { name: string; page
           ref={(el) => {
             frames.current[v] = el;
           }}
-          key={current.src}
-          src={current.src}
+          key={src}
+          src={src}
+          lang={siteLang}
+          onLoad={(e) => followFrame(e.currentTarget)}
           title={t.liveTitle.replace("{name}", name)}
           className="block size-full border-0 bg-white"
         />
@@ -89,29 +143,41 @@ export function TemplatePreviewer({ name, pages, host, t }: { name: string; page
   const button = "inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition";
   return (
     <div data-view={view} className="group flex flex-col gap-6">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      {/* Pages first, the switches under them: side by side, a long page list had no room. */}
+      <div className="flex flex-col gap-3">
         {pages.length > 1 && (
           <div role="group" aria-label={t.pages} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
             {pages.map((p, i) => (
-              <button key={i} type="button" aria-pressed={i === page} onClick={() => setPage(i)} className={`${button} shrink-0 border ${i === page ? "border-ink bg-ink text-paper" : "border-line bg-white hover:border-faint"}`}>
+              <button key={i} type="button" aria-pressed={i === page} onClick={() => showPage(i)} className={`${button} shrink-0 border ${i === page ? "border-ink bg-ink text-paper" : "border-line bg-white hover:border-faint"}`}>
                 {p.title}
               </button>
             ))}
           </div>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {languages.length > 1 && (
+            <div role="group" aria-label={t.siteLanguage} className="flex w-fit items-center gap-1 rounded-full border border-line bg-white p-1 ps-3">
+              {/* Its own icon, so it doesn't read as one four-way switch with Computer / Phone. */}
+              <Languages aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+              {languages.map((l) => (
+                <button key={l} type="button" lang={l} aria-pressed={siteLang === l} onClick={() => showLang(l)} className={`${button} lg:min-h-9 ${siteLang === l ? "bg-coral-soft text-ink" : "text-ink-muted hover:text-ink"}`}>
+                  {t.langNames[l]}
+                </button>
+              ))}
+            </div>
+          )}
           <div role="group" aria-label={t.view} className="flex w-fit gap-1 rounded-full border border-line bg-white p-1">
             {(["d", "m"] as const).map((v) => {
               const on = view === v;
               return (
-                <button key={v} type="button" aria-pressed={shown === v} onClick={() => setView(v)} className={`${button} min-h-10 ${on ? "bg-coral-soft text-ink" : "text-ink-muted hover:text-ink"} ${view === "auto" ? (v === "d" ? "lg:bg-coral-soft lg:text-ink" : "max-lg:bg-coral-soft max-lg:text-ink") : ""}`}>
+                <button key={v} type="button" aria-pressed={shown === v} onClick={() => setView(v)} className={`${button} lg:min-h-9 ${on ? "bg-coral-soft text-ink" : "text-ink-muted hover:text-ink"} ${view === "auto" ? (v === "d" ? "lg:bg-coral-soft lg:text-ink" : "max-lg:bg-coral-soft max-lg:text-ink") : ""}`}>
                   {v === "d" ? <Monitor aria-hidden="true" className="size-4" /> : <Smartphone aria-hidden="true" className="size-4" />}
                   {v === "d" ? t.desktop : t.phone}
                 </button>
               );
             })}
           </div>
-          <a href={current.src} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-link hover:underline">
+          <a href={here} target="_blank" rel="noopener" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium text-link hover:underline">
             <ExternalLink aria-hidden="true" className="size-4" />
             <span className="max-sm:sr-only">{t.openTab}</span>
           </a>
@@ -161,6 +227,15 @@ export function TemplatePreviewer({ name, pages, host, t }: { name: string; page
           </div>
         </div>
       </div>
+
+      {/* Said plainly under the device: an example, and which layout it shows. */}
+      {/* Picked by the same CSS that picks the device, so the server's page is already right. */}
+      <p data-example-note="" className="-mt-2 text-center text-sm text-ink-muted lg:hidden group-data-[view=d]:hidden group-data-[view=m]:block">
+        {t.examplePhone}
+      </p>
+      <p data-example-note="" className="-mt-2 hidden text-center text-sm text-ink-muted lg:block group-data-[view=d]:block group-data-[view=m]:hidden">
+        {t.exampleComputer}
+      </p>
 
       {/* Every section of this page: tap one to jump to it inside the screen. */}
       <ol aria-label={t.sectionsLabel} className="grid gap-2 sm:grid-cols-2">
