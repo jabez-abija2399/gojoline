@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { buildFirst, signIn } from "./helpers";
 
 // The builder's first-load JS in a browser (decision 2026-12-09): every script fetched before
 // `load`, gzipped at zlib's default level, under 190 KiB. scripts/route-js.mjs checks the build's
@@ -36,11 +36,15 @@ test("the builder's first-load JS stays under 190 KiB, before and after the firs
 
   // After the first build: the preview, version and ready parts are on screen.
   const chat = page.getByRole("textbox", { name: "Your message" });
-  await chat.fill("Budget Bakery");
-  // Just reloaded: Send turns on once the page has hydrated.
+  // Just reloaded: text typed before the page hydrates is lost, so type until Send turns on.
   const send = page.getByRole("button", { name: "Send", exact: true });
-  await expect(send).toBeEnabled({ timeout: 15_000 });
+  await expect(async () => {
+    await chat.fill("");
+    await chat.fill("Budget Bakery");
+    await expect(send).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
   await send.click();
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible({ timeout: 30_000 });
   const built = await scriptsBeforeLoad(page, url);
   console.log(`builder JS, built site: ${built} B`);

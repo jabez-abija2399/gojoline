@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 
 /** The hero's trade chips (a scrolling row on phones). */
@@ -105,8 +105,9 @@ test.describe("landing page", () => {
     const res = await page.request.get(`/api/test/otp?to=${encodeURIComponent(contact)}`);
     await code.fill(((await res.json()) as { code: string }).code);
     await page.getByRole("button", { name: "Continue" }).click();
-    // No more clicks: the new site opens and builds from the description.
+    // The new site opens with the description's details to check, then builds from it.
     await expect(page).toHaveURL(/\/en\/build\/[0-9a-f-]{36}(\?setup=1)?$/);
+    await buildFirst(page);
     await expect(page.getByText("Saved as version 1").first()).toBeVisible();
     expect(sent).toMatchObject({ text: "Kaldi Books in Piassa", languages: ["en", "am"] });
   });

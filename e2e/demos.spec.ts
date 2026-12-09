@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 test("an admin publishes a free demo, the business claims it, the admin follows up", async ({ page, browser }) => {
   test.setTimeout(60_000);
@@ -9,6 +9,7 @@ test("an admin publishes a free demo, the business claims it, the admin follows 
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill("Werka Coffee");
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const address = page.getByLabel("Your site's address");
@@ -77,6 +78,7 @@ test("an ordinary owner can't publish at a -demo address", async ({ page }) => {
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill("Selam Shop");
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   await expect(page.getByLabel("Your site's address")).toHaveValue(/\w/);

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 test("download your website: Business only, the live site as a ZIP; staff see the site's files in Admin", async ({ page, browser }) => {
   const project = test.info().project;
@@ -9,6 +9,7 @@ test("download your website: Business only, the live site as a ZIP; staff see th
   const chat = page.getByRole("textbox", { name: "Your message" });
   await chat.fill("Bole Bakery");
   await chat.press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const id = page.url().split("/").pop()!;
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();

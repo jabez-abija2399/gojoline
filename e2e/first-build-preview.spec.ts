@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 // Demo AI and in-memory sandbox (E2E=1). "take your time" holds the first turn for 6 s.
 
@@ -31,6 +31,7 @@ for (const lang of ["en", "am"] as const) {
     const mobile = info.project.name === "mobile";
     await newSite(page, lang);
     await send(page, lang, "Selam Coffee take your time");
+    await buildFirst(page, lang);
     await showPreview(page, lang, mobile);
     const panel = page.locator("#panel-preview");
     const placeholder = panel.getByRole("group", { name: text[lang].building });
@@ -62,6 +63,7 @@ test("a later edit keeps the live preview with the updating chip", async ({ page
   const mobile = info.project.name === "mobile";
   await newSite(page, "en");
   await send(page, "en", "Selam Coffee");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   await send(page, "en", "Abol Cafe take your time");
   await showPreview(page, "en", mobile);
@@ -109,6 +111,7 @@ test("a first build that fails shows the recovery message, not the template", as
   const mobile = info.project.name === "mobile";
   await newSite(page, "en");
   await send(page, "en", "break it");
+  await buildFirst(page);
   await expect(page.getByText("I couldn't finish this change").first()).toBeAttached();
   await showPreview(page, "en", mobile);
   const panel = page.locator("#panel-preview");

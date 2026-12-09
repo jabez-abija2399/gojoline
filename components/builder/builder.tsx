@@ -13,6 +13,7 @@ import { PreviewControls, PreviewPanel, type Device } from "./preview-panel";
 import { PublishBar } from "./publish-bar";
 import { previewView } from "./preview-view";
 import { takeStartPrompt } from "./start-prompt";
+import type { BusinessProfile } from "@/lib/builder/profile";
 import { TabList } from "./tab-list";
 import { TopBar, type TopBarText } from "./top-bar";
 import { usePhotos } from "./use-photos";
@@ -208,11 +209,19 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
     setMessages((m) => [...m, { id: nextId(), role: "assistant", text, ...extra }]);
   }, []);
 
+  // The details the owner checked before the first build: sent with every request until a version exists.
+  const profileRef = useRef<BusinessProfile | null>(null);
+  // A first message waiting for its details to be checked (nothing run or charged yet).
+  const [profileAsk, setProfileAsk] = useState<{ text: string } | null>(null);
+  // What the owner typed on the card: kept if they change their message and it asks again.
+  const profileEdits = useRef<Partial<BusinessProfile>>({});
+
   const send = useCallback(
-    async (text: string, languages: SiteLanguages, confirmed?: { size: PendingConfirm["size"]; cost: number }) => {
-      // Going ahead with a bigger request: its message is already in the chat.
-      if (!confirmed) setMessages((m) => [...m, { id: nextId(), role: "owner", text }]);
+    async (text: string, languages: SiteLanguages, confirmed?: { size: PendingConfirm["size"]; cost: number }, shown = false) => {
+      // Going ahead with a bigger request, or after the details card: its message is already in the chat.
+      if (!confirmed && !shown) setMessages((m) => [...m, { id: nextId(), role: "owner", text }]);
       setConfirm(null);
+      setProfileAsk(null);
       const before = creditsRef.current;
       setWorking(true);
       setTimeline(startTimeline(Date.now()));
@@ -227,7 +236,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
         const res = await fetch(`/api/projects/${projectId}/messages`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, ...(versionsRef.current === 0 ? { languages } : {}), ...(confirmed ? { confirmSize: confirmed.size, confirmCost: confirmed.cost } : {}) }),
+          body: JSON.stringify({ text, ...(versionsRef.current === 0 ? { languages, ...(profileRef.current ? { profile: profileRef.current } : {}) } : {}), ...(confirmed ? { confirmSize: confirmed.size, confirmCost: confirmed.cost } : {}) }),
         });
         if (res.status === 429) return addAssistant(t.tooMany, { tone: "error" });
         if (!res.ok || !res.body) return addAssistant(t.failed, { tone: "error" });
@@ -337,16 +346,40 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
     [projectId, t, addAssistant, noCredits, locale, maybeUpgrade],
   );
 
-  // A description typed on "Your sites" starts the build as soon as the new site opens.
+  /**
+   * A site with no version yet shows the details card first (once per visit); after that, and for
+   * every later change, the message goes straight to the AI.
+   */
+  const ask = useCallback(
+    (text: string, languages: SiteLanguages) => {
+      if (versionsRef.current > 0 || profileRef.current) return void send(text, languages);
+      setSiteLanguages(languages);
+      setMessages((m) => [...m, { id: nextId(), role: "owner", text }]);
+      setProfileAsk({ text });
+    },
+    [send],
+  );
+
+  /** Takes the waiting first message out of the chat (it was never run). */
+  const dropProfileAsk = useCallback(() => {
+    if (!profileAsk) return;
+    setMessages((m) => {
+      const i = m.findLastIndex((x) => x.role === "owner" && x.text === profileAsk.text);
+      return i >= 0 ? [...m.slice(0, i), ...m.slice(i + 1)] : m;
+    });
+    setProfileAsk(null);
+  }, [profileAsk]);
+
+  // A description typed on "Your sites" opens the details card as soon as the new site opens.
   useEffect(() => {
     if (paused || initialMessages.length > 0 || initialVersions.length > 0) return;
     // After hydration, and only once: the prompt is removed from storage as it is read.
     const id = setTimeout(() => {
       const start = takeStartPrompt();
-      if (start) void send(start.text, start.languages);
+      if (start) ask(start.text, start.languages);
     }, 0);
     return () => clearTimeout(id);
-  }, [initialMessages.length, initialVersions.length, send, paused]);
+  }, [initialMessages.length, initialVersions.length, ask, paused]);
 
   const retryPreview = useCallback(() => {
     setPreviewError(false);
@@ -497,7 +530,28 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       messages={messages}
       working={working}
       timeline={timeline}
-      onSend={(text) => send(text, siteLanguages)}
+      onSend={(text) => ask(text, siteLanguages)}
+      profile={
+        profileAsk
+          ? {
+              text: profileAsk.text,
+              edits: () => profileEdits.current,
+              onEdits: (edits) => {
+                profileEdits.current = edits;
+              },
+              onBuild: (profile) => {
+                profileRef.current = profile;
+                void send(profileAsk.text, siteLanguages, undefined, true);
+              },
+              onEdit: () => {
+                dropProfileAsk();
+                setDraft(profileAsk.text);
+                setFocusChat((k) => k + 1);
+              },
+              onDiscard: dropProfileAsk,
+            }
+          : undefined
+      }
       welcome={welcome}
       languages={versions.length === 0 && !working ? { value: siteLanguages, onChange: setSiteLanguages } : undefined}
     />

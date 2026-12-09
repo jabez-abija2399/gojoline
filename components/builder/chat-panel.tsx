@@ -10,6 +10,7 @@ import { format } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n";
 import type { Timeline } from "./build-timeline";
 import type { SiteLanguages } from "./language-choice";
+import type { BusinessProfile } from "@/lib/builder/profile";
 
 // Shown once, when the first build is ready.
 const ReadyCard = dynamic(() => import("./ready-card").then((m) => m.ReadyCard));
@@ -23,6 +24,20 @@ import { PHOTO_TYPES, type UploadResult } from "./use-photos";
 
 // Only a brand-new site asks for its languages.
 const LanguageChoice = dynamic(() => import("./language-choice").then((m) => m.LanguageChoice));
+
+// Before the first build: the details found in the first message, to check. Fetched when idle on a new site.
+const loadProfile = () => import("./profile-card").then((m) => m.ProfileCard);
+// On a slow connection the card's frame shows at once (a description from "Your sites" asks before the idle fetch).
+const ProfileCard = dynamic(loadProfile, {
+  loading: () => (
+    <div aria-hidden="true" className="flex min-h-80 w-full max-w-md flex-col gap-3 self-start rounded-2xl rounded-bl-sm border border-ink bg-white p-4">
+      <span className="h-5 w-1/2 rounded bg-sunken motion-safe:animate-pulse" />
+      <span className="h-4 w-3/4 rounded bg-sunken motion-safe:animate-pulse" />
+      <span className="h-11 w-full rounded-lg bg-sunken motion-safe:animate-pulse" />
+      <span className="h-11 w-full rounded-lg bg-sunken motion-safe:animate-pulse" />
+    </div>
+  ),
+});
 
 export interface UiMessage {
   id: string;
@@ -80,6 +95,8 @@ interface Props {
   nextGrant: string;
   /** Asked before sending; false keeps the message unsent (e.g. no changes left: the upgrade dialog opens). */
   onBeforeSend?: () => boolean;
+  /** A first message waiting for its details to be checked (nothing is built or charged yet). */
+  profile?: { text: string; edits: () => Partial<BusinessProfile>; onEdits: (edits: Partial<BusinessProfile>) => void; onBuild: (profile: BusinessProfile) => void; onEdit: () => void; onDiscard: () => void };
 }
 
 const amharic = /[ሀ-፿]/;
@@ -87,7 +104,7 @@ const IDEAS = ["cafe", "shop", "clinic", "personal"] as const;
 const NEXT = ["contact", "orders", "news", "colours", "prices", "language"] as const;
 const chip = "min-h-11 shrink-0 whitespace-nowrap rounded-full border border-line bg-white px-3.5 text-sm font-medium lg:min-h-9 text-ink transition-colors hover:border-faint hover:bg-sunken";
 
-export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, onBlocks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend }: Props) {
+export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, onBlocks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend, profile }: Props) {
   const [undoing, setUndoing] = useState(false);
   const [attach, setAttach] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
   const listRef = useRef<HTMLDivElement>(null);
@@ -96,7 +113,12 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
   // Fetch the build timeline once the page has settled, so it shows at once when a change starts.
   useEffect(() => {
     const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
-    ric(() => void loadTimeline().catch(() => undefined));
+    ric(() => {
+      void loadTimeline().catch(() => undefined);
+      if (!hasSite) void loadProfile().catch(() => undefined);
+    });
+    // Once, on arrival: a site made later in this visit has already fetched what it needs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Shown once the run that asked has finished (the card is hidden while working).
   const waiting = !!confirm && !working;
@@ -135,6 +157,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
     if (onBeforeSend && !onBeforeSend()) return;
     // The waiting request is dropped from the chat (it was never run).
     confirm?.onDiscard();
+    profile?.onDiscard();
     setDraft("");
     setAttach({ busy: false });
     onSend(text);
@@ -217,6 +240,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
             </div>
           </div>
         )}
+        {profile && !working && <ProfileCard key={profile.text} t={t} text={profile.text} edits={profile.edits} onEdits={profile.onEdits} onBuild={profile.onBuild} onEdit={profile.onEdit} />}
         {working && timeline && <BuildTimeline t={t} timeline={timeline} />}
         {working && !timeline && (
           <p role="status" className="flex items-center gap-2 font-medium text-ink">
@@ -266,7 +290,8 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
           </ul>
         </div>
       )}
-      {languages && !paused && (
+      {/* Chosen before sending; while the details card waits it would only crowd a phone screen. */}
+      {languages && !paused && !profile && (
         <LanguageChoice
           title={t.langTitle}
           labels={{ en: t.langEn, am: t.langAm, both: t.langBothShort }}
@@ -350,7 +375,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
           <button
             type="submit"
             aria-disabled={working || !draft.trim()}
-            className={`flex size-11 shrink-0 items-center justify-center rounded-xl transition aria-disabled:opacity-50 not-aria-disabled:hover:scale-105 ${messages.at(-1)?.action || confirm || out ? "bg-ink text-white hover:bg-ink-hover" : "bg-coral text-on-coral hover:bg-coral-hover"}`}
+            className={`flex size-11 shrink-0 items-center justify-center rounded-xl transition aria-disabled:opacity-50 not-aria-disabled:hover:scale-105 ${messages.at(-1)?.action || confirm || profile || out ? "bg-ink text-white hover:bg-ink-hover" : "bg-coral text-on-coral hover:bg-coral-hover"}`}
           >
             {working ? <Loader2 aria-hidden="true" className="size-5 animate-spin" /> : <ArrowUp aria-hidden="true" className="size-5" />}
             <span className="sr-only">{t.send}</span>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, signIn } from "./helpers";
 
 // Runs against the deterministic demo AI and in-memory sandbox (E2E=1): no cost, no network.
 const TEXT = {
@@ -45,6 +45,7 @@ async function newSite(page: Page, lang: "en" | "am") {
   const chat = page.getByRole("textbox", { name: /Your message|መልዕክትዎ/ });
   await chat.fill("Selam Coffee");
   await chat.press("Enter");
+  await buildFirst(page, lang);
   await expect(page.getByText(TEXT[lang].saved1).first()).toBeVisible();
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, openAccountMenu, openAppMenu, signIn } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, openAccountMenu, openAppMenu, signIn } from "./helpers";
 
 // Runs against the deterministic demo AI and in-memory sandbox (E2E=1): no cost, no network.
 async function newSite(page: import("@playwright/test").Page, lang: "en" | "am" = "en", signedIn = false) {
@@ -21,6 +21,7 @@ test("create a site, edit it by chat, see versions and restore", async ({ page }
 
   await chat(page).fill("Selam Coffee");
   await chat(page).press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Done. I updated your site.").first()).toBeVisible();
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
 
@@ -50,6 +51,7 @@ test("a change that breaks the site is undone", async ({ page }) => {
   await newSite(page);
   await chat(page).fill("break it");
   await chat(page).press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("I couldn't finish this change").first()).toBeVisible();
   await page.getByRole("tab", { name: "Versions" }).filter({ visible: true }).click();
   await expect(page.getByText("No versions yet").filter({ visible: true })).toBeVisible();
@@ -60,6 +62,7 @@ test("the progress card follows the AI's real steps, and replies show bold and l
   // "slowly" makes the demo AI pause after it starts writing and building.
   await chat(page).fill("Selam Coffee slowly");
   await chat(page).press("Enter");
+  await buildFirst(page);
   // The chat's card (the preview's first-build placeholder has the same name).
   const card = page.getByRole("tabpanel", { name: "Chat" }).getByRole("group", { name: "Building your site" });
   await expect(card).toContainText("Understanding your request (done)");
@@ -87,6 +90,7 @@ test("the progress card speaks Amharic", async ({ page }) => {
   await newSite(page, "am");
   await chat(page).fill("ሰላም ቡና slowly");
   await chat(page).press("Enter");
+  await buildFirst(page, "am");
   const card = page.getByRole("tabpanel", { name: "ውይይት" }).getByRole("group", { name: "ድረ-ገጽዎ እየተሠራ ነው" });
   await expect(card).toContainText("ጥያቄዎን በመረዳት ላይ (ተጠናቋል)");
   await expect(card).toContainText("ሁሉም ነገር መሥራቱን በማረጋገጥ ላይ (በሂደት ላይ)");
@@ -99,6 +103,7 @@ test("builder works in Amharic", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("lang", "am");
   await chat(page).fill("question");
   await chat(page).press("Enter");
+  await buildFirst(page, "am");
   await expect(page.getByText("What is your business called?")).toBeVisible();
   await expectNoSeriousA11yIssues(page);
   await expectNoHorizontalScroll(page);
@@ -137,6 +142,7 @@ test("the owner picks the site's languages before the first build", async ({ pag
   });
   await chat(page).fill("Bole Bakery");
   await chat(page).press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   expect(sent).toMatchObject({ languages: ["en", "am"] });
   // Once the site exists the choice is gone: languages change by asking.
@@ -144,7 +150,7 @@ test("the owner picks the site's languages before the first build", async ({ pag
   await expectNoSeriousA11yIssues(page);
 });
 
-test("describe the business on Your sites: the new site opens and builds itself", async ({ page }, info) => {
+test("describe the business on Your sites: the new site opens with its details to check, then builds",async ({ page }, info) => {
   await signIn(page);
   // An idea fills the box with an example to edit.
   await page.getByRole("button", { name: "Café", exact: true }).click();
@@ -158,6 +164,7 @@ test("describe the business on Your sites: the new site opens and builds itself"
   });
   await page.getByRole("button", { name: "Start a new site" }).click();
   await expect(page).toHaveURL(/\/en\/build\/[0-9a-f-]{36}(\?setup=1)?$/);
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   expect(sent).toMatchObject({ text: "Kaldi Books", languages: ["en", "am"] });
   await expect(page.getByText("Your site is ready!")).toBeVisible();
@@ -192,6 +199,7 @@ test("photos: add one in the builder and hand it to the chat", async ({ page }) 
   await newSite(page);
   await chat(page).fill("Selam Coffee");
   await chat(page).press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
 
   await page.getByRole("tab", { name: "Photos" }).filter({ visible: true }).click();
@@ -224,6 +232,7 @@ test("undo the newest change for free; the changes left are shown and the menu o
   await newSite(page);
   await chat(page).fill("Selam Coffee");
   await chat(page).press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   // Nothing earlier to go back to yet.
   await expect(page.getByRole("button", { name: "Undo this change" })).toHaveCount(0);
@@ -351,6 +360,7 @@ test("a personal site starts from a CV: the notes land in the message box, then 
   await expect(upload).toBeVisible();
   await expectNoSeriousA11yIssues(page);
   await chat(page).press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
 });
 
@@ -371,6 +381,7 @@ test("another look in one tap: no AI, a new version, and Undo brings the old one
   await newSite(page);
   await chat(page).fill("Selam Coffee");
   await chat(page).press("Enter");
+  await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
   const left = await page.getByText(/\d+ changes? left/).first().textContent();
   const toChat = async () => {
@@ -414,6 +425,7 @@ test("another look in Amharic says it in good Amharic", async ({ page }, info) =
   await newSite(page, "am");
   await chat(page).fill("Selam Coffee");
   await chat(page).press("Enter");
+  await buildFirst(page, "am");
   await expect(page.getByText(/ስሪት 1/).first()).toBeVisible();
   await page.getByRole("button", { name: "ሌላ ገጽታ ይሞክሩ" }).filter({ visible: true }).click();
   const dialog = page.getByRole("dialog", { name: "ሌላ ገጽታ ይሞክሩ" });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, expectNoSeriousA11yIssues, billingTab, payFor, signIn, unfold } from "./helpers";
+import { buildFirst, expectNoHorizontalScroll, expectNoSeriousA11yIssues, billingTab, payFor, signIn, unfold } from "./helpers";
 
 // Runs against the deterministic demo AI (E2E=1); request sizes come from the word list there.
 async function newSite(page: Page, lang: "en" | "am" = "en") {
@@ -24,6 +24,7 @@ function newContext(browser: import("@playwright/test").Browser) {
 test("a bigger request asks first, then uses its changes; low and zero changes are explained", async ({ page }) => {
   await newSite(page);
   await say(page, "Selam Coffee");
+  await buildFirst(page);
   // The first build is free, whatever its size.
   await expect(log(page).getByText("Free first build · 10 changes left")).toBeVisible();
 
@@ -105,6 +106,7 @@ test("a bigger request asks first, then uses its changes; low and zero changes a
 test("Amharic: the bigger-change question and the Plan page's changes", async ({ page }) => {
   await newSite(page, "am");
   await say(page, "Selam Coffee");
+  await buildFirst(page, "am");
   await expect(log(page).getByText(/ነጻ የመጀመሪያ ግንባታ/)).toBeVisible();
   await say(page, "አዲስ ገጽ ለምግብ ዝርዝራችን ጨምር");
   const ask = page.getByRole("group", { name: /2 ለውጦች ይወስዳል/ });
@@ -271,6 +273,7 @@ test("launch offer: switched on in one click, struck-through prices, then no end
   const owner = await ctx.newPage();
   await newSite(owner);
   await say(owner, "Selam Coffee");
+  await buildFirst(owner);
   await expect(log(owner).getByText("Free first build · 10 changes left")).toBeVisible();
   await owner.request.post("/api/test/credits", { data: { left: 0 } });
   await owner.reload();
