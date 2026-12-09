@@ -1,4 +1,4 @@
-import { Check, Minus } from "lucide-react";
+import { Check, ChevronDown, Minus } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import { format } from "@/lib/i18n/format";
 import { planComparison, type Cell } from "@/lib/billing/compare";
@@ -42,13 +42,20 @@ function CellView({ cell, t }: { cell: Cell; t: Messages["plans"]["compare"] }) 
  * Admin → Settings, so everyone sees the same thing. All three plans fit at 360 px (narrow
  * feature column, small cells); on anything narrower it scrolls inside its own focusable box.
  */
-export function PlanComparison({ t, planNames, headingLevel = 2, id = "compare", features }: { t: Messages["plans"]["compare"]; planNames: Record<PlanId, string>; headingLevel?: 2 | 3; id?: string; features?: Record<PlanId, PlanFeatures> }) {
+export function PlanComparison({ t, planNames, headingLevel = 2, id = "compare", features, foldLabel }: {
+  t: Messages["plans"]["compare"];
+  planNames: Record<PlanId, string>;
+  headingLevel?: 2 | 3;
+  id?: string;
+  features?: Record<PlanId, PlanFeatures>;
+  /** The pricing page: the table folds behind this ("See all features ({n})"); no script, a plain <details>. */
+  foldLabel?: string;
+}) {
   const rows = planComparison(features);
   const H = headingLevel === 2 ? "h2" : "h3";
-  return (
-    <section id={id} className="flex scroll-mt-24 flex-col gap-3">
-      <H id={`${id}-title`} className={headingLevel === 2 ? "text-2xl font-semibold tracking-tight sm:text-3xl" : "text-lg font-semibold"}>{t.title}</H>
-      <div role="region" aria-labelledby={`${id}-title`} tabIndex={0} className="relative max-w-full overflow-x-auto rounded-2xl border border-line bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+  const table = (
+    // Links point at the section (#<id>), whose heading and fold button stay visible in every browser.
+    <div role="region" aria-labelledby={`${id}-title`} tabIndex={0} className="relative max-w-full overflow-x-auto rounded-2xl border border-line bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
         <table className="w-full min-w-[20rem] table-fixed border-collapse text-start text-sm sm:text-base">
           <caption className="sr-only">{t.caption}</caption>
           <colgroup>
@@ -81,6 +88,21 @@ export function PlanComparison({ t, planNames, headingLevel = 2, id = "compare",
           </tbody>
         </table>
       </div>
+  );
+  return (
+    <section id={id} className="flex scroll-mt-24 flex-col gap-3">
+      <H id={`${id}-title`} className={headingLevel === 2 ? "text-2xl font-semibold tracking-tight sm:text-3xl" : "text-lg font-semibold"}>{t.title}</H>
+      {foldLabel ? (
+        <details className="group/fold">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full border border-line bg-white px-5 font-semibold hover:border-faint [&::-webkit-details-marker]:hidden">
+            {format(foldLabel, { n: rows.length })}
+            <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open/fold:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <div className="mt-4">{table}</div>
+        </details>
+      ) : (
+        table
+      )}
     </section>
   );
 }

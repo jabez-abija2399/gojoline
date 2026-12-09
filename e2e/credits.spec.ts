@@ -151,6 +151,7 @@ test("an admin changes Business's monthly changes and the pricing and Plan pages
   await expect(form.getByRole("status")).toHaveText("Saved.");
 
   await page.goto("/en/pricing");
+  await page.getByText("See all features").click();
   const row = page.getByRole("table", { name: "What each plan includes" }).getByRole("row", { name: /AI changes a month/ });
   await expect(row.getByRole("cell").nth(2)).toHaveText("175");
   await expect(page.getByText("175 AI changes a month; unused ones roll over")).toBeVisible();

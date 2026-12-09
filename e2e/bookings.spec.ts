@@ -92,8 +92,18 @@ test("bookings: the owner sets hours, a customer books a time, the owner confirm
     await next.getByRole("button", { name: "Book Haircut" }).click();
     const sheet2 = next.getByRole("dialog", { name: "Book a time" });
     await expect(sheet2.getByRole("group", { name: "Choose a time" }).getByRole("radio").first()).toBeAttached();
-    await expect(sheet2.getByRole("group", { name: "Choose a day" }).getByRole("radio", { checked: true })).toHaveAttribute("aria-label", chosenDay!);
-    await expect(sheet2.getByRole("group", { name: "Choose a time" }).getByRole("radio", { name: firstTime!, exact: true })).toHaveCount(0);
+    // In the afternoon the booked time can be the day's last free one: that day is then shown as
+    // full (disabled) and the sheet opens on the next day. Otherwise the day still opens without that time.
+    const days2 = sheet2.getByRole("group", { name: "Choose a day" });
+    const bookedDay = days2.getByRole("radio", { name: chosenDay!, exact: true });
+    if ((await bookedDay.count()) > 0) {
+      // The radio is visually hidden inside its day card (a <label>): tap the card.
+      await bookedDay.locator("xpath=..").click();
+      await expect(bookedDay).toBeChecked();
+      await expect(sheet2.getByRole("group", { name: "Choose a time" }).getByRole("radio", { name: firstTime!, exact: true })).toHaveCount(0);
+    } else {
+      await expect(days2.getByRole("radio", { name: new RegExp(`^${chosenDay}, `) })).toBeDisabled();
+    }
 
     // In Amharic too, with the Ethiopian clock reading.
     await customer.goto(`${origin}/am/my-booking${new URL(customer.url()).hash}`);

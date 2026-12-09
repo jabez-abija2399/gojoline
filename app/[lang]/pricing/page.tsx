@@ -6,7 +6,7 @@ import { FinalCta } from "@/components/landing/final-cta";
 import { Pricing } from "@/components/landing/pricing";
 import { periodFrom } from "@/components/pricing/billing-toggle";
 import { PlanComparison } from "@/components/pricing/plan-comparison";
-import { PricingExtras, PricingNotes } from "@/components/pricing/pricing-extras";
+import { PricingCosts, PricingExtras, PricingNotes } from "@/components/pricing/pricing-extras";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { serif } from "@/lib/fonts-landing";
@@ -39,7 +39,8 @@ export default async function PricingPage({ params, searchParams }: PageProps<"/
       <main id="main" tabIndex={-1} className={`${serif.variable} flex-1 focus:outline-none`}>
         <Pricing t={t} locale={lang} prices={prices} period={period} features={features} offer={offer} />
         <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-8 sm:px-6 md:py-12">
-          <PlanComparison t={t.plans.compare} planNames={t.billing.plans} features={features} />
+          <PlanComparison t={t.plans.compare} planNames={t.billing.plans} features={features} foldLabel={t.plans.seeAll} />
+          <PricingCosts t={t.plans.costs} sizes={credits.sizeCredits} />
           <PricingNotes t={t.plans.notes} />
           <PricingExtras
             t={t.plans.extras}
