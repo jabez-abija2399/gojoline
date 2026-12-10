@@ -574,3 +574,8 @@
 - Decision: the builder compares the newest saved version with the live version (from the existing publish info), following "restore:N" copies to the version whose files they hold. No content hash and no new server field.
 - Why: publishing always takes the newest version, so "newest is not live" is exactly when there is something to publish; restore copies are the only way two versions share files. It is a display hint: the server publishes whatever is newest whatever the hint says, so a wrong guess can't publish the wrong thing. An owner message that reads literally "restore:N" could hide the hint; that is accepted (display only).
 
+## 2026-12-10: The live moment lives in the Publish dialog, Telegram first
+
+- Decision: the share screen after publishing is the Publish dialog's success state (full screen on phones), not a new page. It reuses the dashboard's share links and QR panel and words. Telegram is the coral action; WhatsApp and the system share sheet sit beside it; Facebook stays on the dashboard.
+- Why: the owner is already there when the site goes live, and one set of share links and QR code keeps both places saying the same thing. Telegram is where Ethiopian customers are, so it gets the full-width button. A fourth button would crowd 360 px.
+

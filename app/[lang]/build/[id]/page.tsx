@@ -64,6 +64,19 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           t={t.builder}
           showcaseText={{ label: t.growth.showcase.settingLabel, hint: t.growth.showcase.settingHint, saved: t.growth.showcase.saved, savedOff: t.growth.showcase.savedOff, failed: t.growth.showcase.failed }}
           siteName={project.name || t.builder.untitled}
+          shareText={{
+            shareTelegram: t.dashboard.shareTelegram,
+            shareWhatsApp: t.dashboard.shareWhatsApp,
+            shareMessage: t.dashboard.shareMessage,
+            qrBody: t.dashboard.qrBody,
+            qrAlt: t.dashboard.qrAlt,
+            qrMaking: t.dashboard.qrMaking,
+            loadError: t.dashboard.loadError,
+            qrDownload: t.dashboard.qrDownload,
+            newTab: t.dashboard.newTab,
+            // "Scan to visit" in both languages, for the printed poster.
+            scan: [t.dashboard.qrPosterScan, getMessages(lang === "am" ? "en" : "am").dashboard.qrPosterScan],
+          }}
           chrome={{
             home: t.common.homeLink,
             logoAlt: t.common.logoAlt,

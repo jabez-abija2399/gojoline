@@ -16,7 +16,7 @@ type Matrix = boolean[][];
  */
 
 /** The QR code is made in the browser (the library loads only when the owner opens this). */
-export function QrPanel({ t, href, text, siteName, scan }: { t: T; href: string; text: string; siteName: string; scan: string[] }) {
+export function QrPanel({ t, href, text, siteName, scan }: { t: Pick<T, "qrBody" | "qrAlt" | "qrMaking" | "loadError" | "qrDownload">; href: string; text: string; siteName: string; scan: string[] }) {
   const [matrix, setMatrix] = useState<Matrix | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {

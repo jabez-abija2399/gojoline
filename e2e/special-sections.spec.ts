@@ -69,7 +69,7 @@ test("a special section is published once an admin approves its exact code and c
 
   await publishAgain(page, dialog);
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
-  await expect(page.getByText(`https://${slug}.sites.example`).first()).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(`${slug}.sites.example`, { exact: true })).toBeVisible();
 });
 
 test("a rejected special section stays off; a changed one waits for a new check", async ({ page, browser }) => {

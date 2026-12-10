@@ -2,14 +2,29 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, Clock, ExternalLink, Globe, Loader2, Rocket } from "lucide-react";
+import { Check, CheckCircle2, Clock, Globe, X, Loader2, Rocket } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import { publishErrorText, publishWhereOf, type PublishWhere } from "@/lib/publish/error-text";
 import { PUBLISH_STAGES, type PublishStage } from "@/lib/publish/progress";
 import { checkLost, IDLE_MS, readProgress, type PublishAnswer } from "./publish-progress";
+import type { LiveShareText } from "./live-moment";
 
 // Shown only inside the open Publish dialog.
 const ShowcaseOptIn = dynamic(() => import("./showcase-opt-in").then((m) => m.ShowcaseOptIn));
+
+// The moment after publishing (share, QR code): loaded when the dialog opens, not in the first download.
+// The site is live whatever the network does next: if this part fails to load, the address still shows.
+const LiveMoment = dynamic(
+  () =>
+    import("./live-moment")
+      .then((m) => m.LiveMoment)
+      .catch(() => PlainAddress),
+  { loading: () => <div aria-hidden="true" className="h-72 animate-pulse rounded-2xl bg-line" /> },
+);
+
+function PlainAddress({ url }: { url: string }) {
+  return <p className="break-words rounded-lg bg-paper px-3 py-2 font-medium [overflow-wrap:anywhere]">{url}</p>;
+}
 
 // Shown only inside the open Publish dialog: not in the builder's first download.
 const DomainSection = dynamic(() => import("./domain-section").then((m) => m.DomainSection));
@@ -34,16 +49,18 @@ interface Props {
   planHref?: string;
   /** "Show my site in the showcase and posts", offered once the site is live. */
   showcase?: { label: string; hint: string; saved: string; savedOff: string; failed: string };
+  /** Share and QR words for the moment after publishing, and the site's name for the message and poster. */
+  share?: LiveShareText;
+  siteName?: string;
   /** Places the status line and the Publish button in the top bar. */
   children: (parts: { status: React.ReactNode; button: React.ReactNode }) => React.ReactNode;
 }
 
-export function PublishBar({ t, projectId, hasVersion, disabled, onLive, behind = false, openRef, feedback, planHref, showcase, children }: Props) {
+export function PublishBar({ t, projectId, hasVersion, disabled, onLive, behind = false, openRef, feedback, planHref, showcase, share, siteName = "", children }: Props) {
   const [info, setInfo] = useState<Info | null>(null);
   const [loading, setLoading] = useState(false);
   const [slug, setSlug] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  const [copied, setCopied] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const returnRef = useRef<HTMLElement | null>(null);
@@ -90,7 +107,6 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, behind 
     returnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // A publish still running (the owner closed the dialog meanwhile) keeps its progress.
     setPhase((p) => (p.kind === "publishing" || p.kind === "lost" ? p : { kind: "idle" }));
-    setCopied(false);
     dialogRef.current?.showModal();
     // Refresh in the background: the suggested address follows the site name.
     setLoading(true);
@@ -106,6 +122,8 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, behind 
   const publish = async () => {
     if (phase.kind === "publishing" || phase.kind === "lost" || disabled) return;
     setPhase({ kind: "publishing" });
+    // Fetched while the site goes online (seconds), so the moment after is ready.
+    void import("./live-moment").catch(() => undefined);
     // The last publish time as the server has it now: after a lost connection, a newer one means it went online.
     const before = await fetch(`/api/projects/${projectId}/publish`)
       .then((r) => (r.ok ? (r.json() as Promise<Info>) : null))
@@ -233,38 +251,33 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, behind 
       <dialog
         ref={dialogRef}
         aria-labelledby="publish-title"
-        className="m-auto max-h-[90dvh] w-[min(94vw,30rem)] overflow-y-auto rounded-2xl border border-line bg-white p-0 text-ink shadow-2xl backdrop:bg-scrim open:animate-[pop-in_0.2s_ease-out]"
+        className={`m-auto max-h-[90dvh] w-[min(94vw,30rem)] overflow-y-auto rounded-2xl border border-line bg-white p-0 text-ink shadow-2xl backdrop:bg-scrim open:animate-[pop-in_0.2s_ease-out] ${phase.kind === "done" ? "max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0" : ""}`}
         onCancel={(e) => {
           e.preventDefault();
           close();
         }}
       >
-        <div className="flex flex-col gap-4 p-5 sm:p-6">
+        <div className="flex flex-col gap-4 p-5 max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
           {phase.kind === "done" ? (
-            <div className="flex flex-col gap-3">
-              <h2 id="publish-title" ref={doneRef} tabIndex={-1} className="flex items-center gap-2 text-lg font-semibold focus:outline-none">
-                <CheckCircle2 aria-hidden="true" className="size-6 shrink-0 text-ink" /> {t.publishedTitle}
-              </h2>
-              <p className="text-ink-muted">{t.publishedBody}</p>
-              <p className="break-words rounded-lg bg-paper px-3 py-2 font-medium [overflow-wrap:anywhere]">{phase.url}</p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <a href={phase.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-medium text-white hover:bg-ink-hover text-sm lg:min-h-9">
-                  <ExternalLink aria-hidden="true" className="size-4" /> {t.publishedOpen}
-                </a>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await navigator.clipboard?.writeText(phase.url).then(
-                      () => true,
-                      () => false,
-                    );
-                    setCopied(!!ok);
-                  }}
-                  className="min-h-11 rounded-lg border border-line px-4 font-medium hover:border-faint text-sm lg:min-h-9"
-                >
-                  {copied ? t.publishedCopied : t.publishedCopy}
-                </button>
+            // The site just went live: full screen on phones, the address big, and the ways to share it.
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2">
+                {/* Close sits at the top here: full screen on phones, the bottom can be screens away. */}
+                <div className="flex items-start gap-2">
+                  <h2 id="publish-title" ref={doneRef} tabIndex={-1} className="flex flex-1 items-center gap-2 text-xl font-semibold focus:outline-none sm:text-2xl">
+                    <CheckCircle2 aria-hidden="true" className="size-7 shrink-0 text-lagoon" /> {t.publishedTitle}
+                  </h2>
+                  <button type="button" onClick={close} aria-label={t.close} className="-me-2 -mt-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-paper hover:text-ink">
+                    <X aria-hidden="true" className="size-5" />
+                  </button>
+                </div>
+                <p className="text-ink-muted">{t.publishedBody}</p>
               </div>
+              {share ? (
+                <LiveMoment t={t} share={share} url={phase.url} siteName={siteName} />
+              ) : (
+                <PlainAddress url={phase.url} />
+              )}
               {showcase && <ShowcaseOptIn projectId={projectId} {...showcase} />}
               {feedback && (
                 <a href={feedback.href} className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-ink-muted underline underline-offset-4 hover:text-ink lg:min-h-9">
@@ -363,13 +376,13 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, behind 
             </>
           )}
           {(phase.kind === "done" || published) && !working && <DomainSection t={t} projectId={projectId} />}
-          <button
+          {phase.kind !== "done" && <button
             type="button"
             onClick={close}
             className="min-h-11 self-end rounded-lg px-4 font-medium text-ink-muted hover:bg-paper text-sm lg:min-h-9"
           >
             {t.close}
-          </button>
+          </button>}
         </div>
       </dialog>
     </>
