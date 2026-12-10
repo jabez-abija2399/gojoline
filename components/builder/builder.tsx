@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Eye, History, Images, MessageCircle } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
@@ -33,6 +33,7 @@ import type { UiVersion } from "./versions-panel";
 import type { LookApplied } from "./looks-dialog";
 import type { BlockAdded } from "./blocks-dialog";
 import { replyText } from "./reply-text";
+import { hasUnpublishedChanges } from "@/lib/builder/live-state";
 import type { SizeCredits } from "@/lib/billing/cost-hint";
 
 // Loaded when the owner opens it: none of the picker's code is in the first download.
@@ -138,8 +139,9 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
     },
     [upgrade.storageKey, upgrade.month],
   );
-  const onLive = useCallback((url: string | null) => {
+  const onLive = useCallback((url: string | null, version: number | null) => {
     setLiveUrl(url);
+    setLiveVersion(version);
     // A live site: a good moment to offer the app.
     if (url) markInstallMoment();
   }, []);
@@ -166,6 +168,9 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
   const [siteLanguages, setSiteLanguages] = useState<SiteLanguages>([locale]);
   const [name, setName] = useState(siteName);
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const [liveVersion, setLiveVersion] = useState<number | null>(null);
+  // Opens the Publish dialog from the chat's "Publish changes".
+  const publishOpen = useRef<(() => void) | null>(null);
   const [device, setDevice] = useState<Device>("phone");
   // The first site made in this visit gets a small celebration.
   const [celebrate, setCelebrate] = useState(false);
@@ -433,6 +438,9 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
 
   // The version shown before the newest one: what "Undo this change" goes back to.
   const previous = versions.length > 1 && versions[0]?.number === current ? versions[1]!.number : null;
+  // The site is live and newer changes are saved: said in the top bar and under the newest change.
+  const behind = useMemo(() => hasUnpublishedChanges(versions, liveUrl ? liveVersion : null), [versions, liveUrl, liveVersion]);
+  const publishFromChat = useCallback(() => publishOpen.current?.(), []);
   const [looksOpen, setLooksOpen] = useState(false);
   // Once opened, a picker stays mounted (shown or not), so closing it hands focus back to its button.
   const [looksMounted, setLooksMounted] = useState(false);
@@ -531,6 +539,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       onCv={cvReading ? readCv : undefined}
       photoErrors={photoText.photoErrors}
       onUndo={previous !== null && !paused ? undo : undefined}
+      onPublish={behind && !paused ? publishFromChat : undefined}
       credits={{ left: credits, href: `/${locale}/billing`, sizes: sizeCredits, freeBuildLeft }}
       messages={messages}
       working={working}
@@ -584,7 +593,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       setup={setup}
     />
   );
-  const versionsPanel = <VersionsPanel t={t} locale={locale} versions={versions} current={current} disabled={working || paused} onRestore={restore} />;
+  const versionsPanel = <VersionsPanel t={t} locale={locale} versions={versions} current={current} live={liveUrl ? liveVersion : null} disabled={working || paused} onRestore={restore} />;
   const photosPanel = <PhotosPanel t={t} tp={photoText} projectId={projectId} photos={photos} disabled={working} onUse={handPhoto} />;
   const panels: Record<SideTab, React.ReactNode> = { preview, photos: photosPanel, versions: versionsPanel };
   const tabLabels: Record<Tab, string> = { chat: t.tabChat, preview: t.tabPreview, photos: t.tabPhotos, versions: t.tabVersions };
@@ -602,6 +611,8 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
         disabled={working || paused}
         planHref={`/${locale}/billing`}
         onLive={onLive}
+        behind={behind}
+        openRef={publishOpen}
         showcase={showcaseText}
         feedback={{ href: `/${locale}/feedback?from=${encodeURIComponent(`/${locale}/build/${projectId}`)}`, label: chrome.feedbackAfterPublish }}
       >

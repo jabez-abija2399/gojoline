@@ -22,8 +22,12 @@ interface Props {
   projectId: string;
   hasVersion: boolean;
   disabled: boolean;
-  /** Tells the builder the live address (shown in the preview's address bar), or null. */
-  onLive?: (url: string | null) => void;
+  /** Tells the builder the live address (shown in the preview's address bar) and which version is live, or null. */
+  onLive?: (url: string | null, version: number | null) => void;
+  /** Changes were saved after the live version: the status says they aren't live yet. */
+  behind?: boolean;
+  /** Set to a function that opens the Publish dialog (for "Publish changes" in the chat). */
+  openRef?: React.RefObject<(() => void) | null>;
   /** "How was it?" after a publish: the feedback page, with where it came from. */
   feedback?: { href: string; label: string };
   /** The Plan page, linked when the plan's live sites are all in use. */
@@ -34,7 +38,7 @@ interface Props {
   children: (parts: { status: React.ReactNode; button: React.ReactNode }) => React.ReactNode;
 }
 
-export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedback, planHref, showcase, children }: Props) {
+export function PublishBar({ t, projectId, hasVersion, disabled, onLive, behind = false, openRef, feedback, planHref, showcase, children }: Props) {
   const [info, setInfo] = useState<Info | null>(null);
   const [loading, setLoading] = useState(false);
   const [slug, setSlug] = useState("");
@@ -42,6 +46,7 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   const [copied, setCopied] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
+  const returnRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
@@ -81,6 +86,8 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   }, [phase]);
 
   const open = () => {
+    // Back to where the owner was when the dialog closes (the top bar's button, or the chat's).
+    returnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // A publish still running (the owner closed the dialog meanwhile) keeps its progress.
     setPhase((p) => (p.kind === "publishing" || p.kind === "lost" ? p : { kind: "idle" }));
     setCopied(false);
@@ -92,7 +99,8 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   // Closing never stops a publish: it carries on and the live status updates when it ends.
   const close = () => {
     dialogRef.current?.close();
-    openerRef.current?.focus();
+    const back = returnRef.current;
+    (back?.isConnected ? back : openerRef.current)?.focus();
   };
 
   const publish = async () => {
@@ -150,11 +158,43 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   const canOpen = hasVersion && !!info;
   const previewUrl = info ? `${info.prefix}${slug || "…"}${info.suffix}` : "";
 
+  const liveVersion = published ? (info?.publishedVersion ?? null) : null;
   useEffect(() => {
-    onLive?.(published);
-  }, [onLive, published]);
+    onLive?.(published, liveVersion);
+  }, [onLive, published, liveVersion]);
+  // The chat's "Publish changes" opens the same dialog, with the same checks.
+  // Kept current after each render (open reads the latest state); null while it can't open.
+  useEffect(() => {
+    if (!openRef) return;
+    openRef.current = canOpen ? open : null;
+    return () => {
+      openRef.current = null;
+    };
+  });
 
-  const status = published ? (
+  // Said once to screen readers when a change in this visit puts the live site behind (not on arrival).
+  const [said, setSaid] = useState("");
+  const wasCurrent = useRef(false);
+  useEffect(() => {
+    if (published && !behind) wasCurrent.current = true;
+    const text = published && behind && wasCurrent.current ? t.notLiveYet : "";
+    const id = window.setTimeout(() => setSaid(text), 0);
+    return () => window.clearTimeout(id);
+  }, [published, behind, t.notLiveYet]);
+
+  const status = published && behind ? (
+    // Live, but newer changes are saved: still a link to the live site, saying so first (the Publish button is beside it).
+    <a href={published} target="_blank" rel="noopener noreferrer" className="relative flex min-w-0 items-center gap-1.5 text-sm text-ink-muted after:absolute after:inset-x-0 after:-inset-y-3 hover:text-ink">
+      <span aria-hidden="true" className="inline-flex size-2 shrink-0 rounded-full bg-warning" />
+      <span className="truncate">
+        <span className="font-medium text-ink sm:hidden">{t.notLiveShort}</span>
+        <span className="font-medium text-ink max-sm:hidden">{t.notLiveYet}</span>
+        <span className="sr-only">, {t.liveAt} </span>
+        <span aria-hidden="true" className="max-sm:hidden"> · </span>
+        <span className="underline underline-offset-4 max-sm:sr-only">{published.replace(/^https:\/\//, "")}</span>
+      </span>
+    </a>
+  ) : published ? (
     <a href={published} target="_blank" rel="noopener noreferrer" className="relative flex min-w-0 items-center gap-1.5 text-sm text-ink-muted after:absolute after:inset-x-0 after:-inset-y-3 hover:text-ink">
       <span aria-hidden="true" className="relative flex size-2 shrink-0">
         <span className="absolute inline-flex size-full animate-ping rounded-full bg-lagoon opacity-60 motion-reduce:hidden" />
@@ -187,6 +227,9 @@ export function PublishBar({ t, projectId, hasVersion, disabled, onLive, feedbac
   return (
     <>
       {children({ status, button })}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
       <dialog
         ref={dialogRef}
         aria-labelledby="publish-title"

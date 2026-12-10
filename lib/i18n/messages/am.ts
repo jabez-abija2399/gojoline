@@ -669,6 +669,11 @@ export const am: Messages = {
     publishedCopied: "ተቀድቷል",
     notPublished: "ገና አልታተመም",
     liveAt: "ድረ-ገጽዎ እዚህ ነው፦",
+    notLiveYet: "ለውጦቹ ገና አልታተሙም",
+    notLiveShort: "ገና አልታተመም",
+    notLiveChat: "· ይህ ለውጥ ገና አልታተመም",
+    notLivePublish: "ለውጦቹን ያትሙ",
+    versionLive: "የታተመው",
     close: "ይዝጉ",
     publishErrors: {
       paused: "ማተም ለአጭር ጊዜ ቆሟል። ድረ-ገጽዎ አስቀድሞ ከታተመ በመስመር ላይ ይቀጥላል።",

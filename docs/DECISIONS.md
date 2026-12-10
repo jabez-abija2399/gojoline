@@ -569,3 +569,8 @@
 - Decision: the hint under the chat box comes from the heuristic word list in the browser, not from a sizing request. A small change shows "Usually N changes"; anything bigger shows "Bigger change: I'll ask first" with no number; a first build says it is free only while a free one is left this month. Questions are not called free (only 3 answers a day are given back). A first build that isn't free always asks before charging.
 - Why: surprise spend is the owners' top complaint, and leaders show cost only after the run. A sizing call per keystroke would cost money and add latency; the server sizes every request again (Haiku in production) and asks before anything above a small change, so the hint can be a guess as long as it never states a number the server might exceed.
 
+## 2026-12-10: "Not live yet" is worked out in the browser from the version list
+
+- Decision: the builder compares the newest saved version with the live version (from the existing publish info), following "restore:N" copies to the version whose files they hold. No content hash and no new server field.
+- Why: publishing always takes the newest version, so "newest is not live" is exactly when there is something to publish; restore copies are the only way two versions share files. It is a display hint: the server publishes whatever is newest whatever the hint says, so a wrong guess can't publish the wrong thing. An owner message that reads literally "restore:N" could hide the hint; that is accepted (display only).
+

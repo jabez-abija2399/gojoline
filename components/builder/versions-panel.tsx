@@ -16,6 +16,8 @@ interface Props {
   locale: Locale;
   versions: UiVersion[];
   current: number | null;
+  /** The version on the live site, or null when nothing is live. */
+  live?: number | null;
   disabled: boolean;
   onRestore: (number: number) => Promise<boolean>;
 }
@@ -25,7 +27,7 @@ const DATE_FORMATS = {
   am: new Intl.DateTimeFormat("am-ET", { dateStyle: "medium", timeStyle: "short" }),
 };
 
-export const VersionsPanel = memo(function VersionsPanel({ t, locale, versions, current, disabled, onRestore }: Props) {
+export const VersionsPanel = memo(function VersionsPanel({ t, locale, versions, current, live = null, disabled, onRestore }: Props) {
   const [busy, setBusy] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -53,7 +55,16 @@ export const VersionsPanel = memo(function VersionsPanel({ t, locale, versions, 
             <li key={v.number} className={`relative flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-4 transition-shadow ${isCurrent ? "border-ink shadow-md" : "border-line hover:shadow-sm"}`}>
               <span aria-hidden="true" className={`absolute -start-[1.6rem] top-6 size-3 rounded-full ring-4 ring-paper ${isCurrent ? "bg-ink" : "bg-line"}`} />
               <div className="min-w-0 flex-1 basis-40">
-                <p className="font-semibold">{t.versionLabel.replace("{n}", String(v.number))}</p>
+                <p className="flex flex-wrap items-center gap-x-2 font-semibold">
+                  {t.versionLabel.replace("{n}", String(v.number))}
+                  {v.number === live && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-0.5 text-sm font-medium text-ink">
+                      <span aria-hidden="true" className="size-1.5 rounded-full bg-lagoon" />
+                      <span className="sr-only">, </span>
+                      {t.versionLive}
+                    </span>
+                  )}
+                </p>
                 <p className="truncate text-ink-muted">{restoredFrom ? t.versionRestoredFrom.replace("{n}", restoredFrom) : templateName ? t.versionFromTemplate.replace("{industry}", templateName) : v.summary.startsWith("block:") ? t.versionBlock : v.summary}</p>
                 <time dateTime={v.createdAt} suppressHydrationWarning className="text-sm text-ink-muted">
                   {dateFmt.format(new Date(v.createdAt))}
