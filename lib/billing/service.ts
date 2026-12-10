@@ -232,11 +232,16 @@ export class Billing {
    * Callers serialize this per owner (see the builder's lock), so parallel requests can't race past the cap.
    */
   async freeFirstBuild(userId: string, ref: string): Promise<boolean> {
+    if (!(await this.hasFreeFirstBuild(userId))) return false;
+    return this.db.addCredits(userId, 0, "first_build", ref);
+  }
+
+  /** Whether a free first build is left this month (read only: for the hint before sending). */
+  async hasFreeFirstBuild(userId: string): Promise<boolean> {
     const n = this.now();
     const monthStart = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1));
-    const { plan } = await this.plan(userId);
-    if ((await this.db.countSince(userId, "first_build", monthStart)) >= freeFirstBuildsPerMonth(plan)) return false;
-    return this.db.addCredits(userId, 0, "first_build", ref);
+    const [{ plan }, used] = await Promise.all([this.plan(userId), this.db.countSince(userId, "first_build", monthStart)]);
+    return used < freeFirstBuildsPerMonth(plan);
   }
 
   /** Admin gift of extra changes (comps, apologies). Each call is its own ledger row; audited. */

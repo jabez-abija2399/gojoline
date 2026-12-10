@@ -38,13 +38,13 @@ describe("AI edit credits", () => {
       usage: new MemoryUsageLogger(),
       model: "claude-opus-5-5",
       lock: new MemoryLock(),
-      credits: { consume: (u, r) => billing.consumeEdit(u, r), refund: (u, r) => billing.refundEdit(u, r), freeFirstBuild: (u, r) => billing.freeFirstBuild(u, r) },
+      credits: { consume: (u, r) => billing.consumeEdit(u, r), refund: (u, r) => billing.refundEdit(u, r), freeFirstBuild: (u, r) => billing.freeFirstBuild(u, r), left: (u) => billing.creditsLeft(u) },
     };
     const newProject = async () => (await deps.store.createProject("u", { name: "", locale: "en" })).id;
     const p = await newProject();
-    const send = async (text: string, projectId = p) => {
+    const send = async (text: string, projectId = p, confirm?: { confirmSize: "medium"; confirmCost: number }) => {
       const events: BuilderEvent[] = [];
-      await sendOwnerMessage(deps, { ownerId: "u", projectId, text, onEvent: (e) => events.push(e) });
+      await sendOwnerMessage(deps, { ownerId: "u", projectId, text, ...confirm, onEvent: (e) => events.push(e) });
       return events.at(-1)!;
     };
     return { billing, send, newProject };
@@ -104,7 +104,12 @@ describe("AI edit credits", () => {
     const { billing, send, newProject } = await setup();
     expect((await send("Selam Cafe", await newProject())).type).toBe("done");
     expect(await billing.creditsLeft("u")).toBe(10);
-    expect((await send("Selam Cafe", await newProject())).type).toBe("done");
+    // The free ones are used up: the owner may have been told it was free, so it asks first,
+    // even when a medium request costs no more than a small one.
+    const second = await newProject();
+    expect(await send("Selam Cafe", second)).toMatchObject({ type: "needs_confirm", size: "medium", cost: 1 });
+    expect(await billing.creditsLeft("u")).toBe(10);
+    expect((await send("Selam Cafe", second, { confirmSize: "medium", confirmCost: 1 })).type).toBe("done");
     expect(await billing.creditsLeft("u")).toBe(9);
   });
 });

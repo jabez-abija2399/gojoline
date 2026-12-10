@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, CheckCircle2, Eye, ImagePlus, Palette, Loader2, Sparkles, SquarePlus, Undo2 } from "lucide-react";
 import { ChatMarkdown } from "@/components/chat/markdown";
 import { format } from "@/lib/i18n/format";
@@ -11,6 +11,7 @@ import type { Messages } from "@/lib/i18n";
 import type { Timeline } from "./build-timeline";
 import type { SiteLanguages } from "./language-choice";
 import type { BusinessProfile } from "@/lib/builder/profile";
+import { costHint, type SizeCredits } from "@/lib/billing/cost-hint";
 
 // Shown once, when the first build is ready.
 const ReadyCard = dynamic(() => import("./ready-card").then((m) => m.ReadyCard));
@@ -88,7 +89,7 @@ interface Props {
   /** Takes back the newest change (free); absent when there is nothing earlier to go back to. */
   onUndo?: () => Promise<void>;
   /** AI changes left, and where to get more. Null while unknown. */
-  credits: { left: number | null; href: string };
+  credits: { left: number | null; href: string; sizes: SizeCredits; freeBuildLeft: boolean };
   /** A bigger request waiting for the owner's OK. */
   confirm?: { size: "medium" | "large"; cost: number; left: number; onGo: () => void; onSmaller: () => void; onDiscard: () => void };
   /** When the next monthly changes arrive, for the "no changes left" note. */
@@ -127,6 +128,24 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
     if (waiting) goRef.current?.focus();
   }, [waiting]);
   const out = credits.left !== null && credits.left <= 0;
+  // What the message in the box will use, before it is sent (the server sizes it again and asks first if bigger).
+  // Cheap (a few word checks, skipped past 1,500 characters), so worked out on each keystroke as is:
+  // deferring it would only render the whole chat a second time.
+  const costShown = !working && !paused && !out && !confirm && !profile;
+  const cost = useMemo(() => (costShown ? costHint(draft, { hasSite, freeBuildLeft: credits.freeBuildLeft, sizeCredits: credits.sizes }) : null), [costShown, draft, hasSite, credits.freeBuildLeft, credits.sizes]);
+  const showCost = !!cost && costShown;
+  const bigger = showCost && cost.kind === "bigger";
+  const costText = !cost ? "" : cost.kind === "free" ? t.costFree : cost.kind === "bigger" ? t.costBigger : cost.n === 1 ? t.costOne : format(t.costMany, { n: cost.n });
+  // Screen readers hear the line on focus (it describes the box); a message that turns out bigger is
+  // also said once, a moment after typing stops, not on every keystroke.
+  // Settles a second after typing stops; the status text stays the same while the owner keeps
+  // typing a bigger message, so it is read once, not again on every pause.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSettled(bigger), 1000);
+    return () => window.clearTimeout(id);
+  }, [bigger, draft]);
+  const said = bigger && settled ? t.costBiggerSaid : "";
 
   useEffect(() => {
     // An empty chat starts at its top (the greeting); a conversation follows its newest line.
@@ -213,6 +232,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
               onUndo && m.versionNumber && !m.restored && m.id === lastId && !working
                 ? {
                     label: undoing ? t.undoing : t.undo,
+                    free: t.undoFree,
                     busy: undoing,
                     onClick: async () => {
                       if (undoing) return;
@@ -370,11 +390,13 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
             rows={2}
             maxLength={4000}
             placeholder={t.chatPlaceholder}
+            aria-describedby={costShown ? "cost-hint" : undefined}
             className="max-h-40 min-h-12 flex-1 resize-none rounded-xl bg-transparent px-2.5 py-1.5 text-base [field-sizing:content] placeholder:text-ink-muted focus-visible:outline-none"
           />
           <button
             type="submit"
             aria-disabled={working || !draft.trim()}
+            aria-describedby={costShown ? "cost-hint" : undefined}
             className={`flex size-11 shrink-0 items-center justify-center rounded-xl transition aria-disabled:opacity-50 not-aria-disabled:hover:scale-105 ${messages.at(-1)?.action || confirm || profile || out ? "bg-ink text-white hover:bg-ink-hover" : "bg-coral text-on-coral hover:bg-coral-hover"}`}
           >
             {working ? <Loader2 aria-hidden="true" className="size-5 animate-spin" /> : <ArrowUp aria-hidden="true" className="size-5" />}
@@ -389,12 +411,26 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
             {attach.error}
           </p>
         )}
-        <div className="flex items-center justify-between gap-3 px-2 text-sm text-ink-muted">
-          <span aria-hidden="true" className="hidden lg:block">
-            {!attach.note && !attach.error && t.composerHint}
+        {/* A steady height, so the box doesn't jump as the line appears or changes. */}
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-2 text-sm text-ink-muted lg:min-h-9">
+          {/* Always there for screen readers (the box points to it); seen only while something is typed. */}
+          {costShown && (
+            <span id="cost-hint" data-cost={cost?.kind ?? "idle"} className={`min-w-0 flex-1 ${showCost ? "" : "sr-only"} ${bigger ? "font-medium text-ink" : ""}`}>
+              {showCost ? costText : t.costIdle}
+              {showCost && cost.kind === "usual" && <span className="hidden sm:inline"> · {t.costUndo}</span>}
+              {showCost && <span className="hidden lg:inline"> · {t.composerHintShort}</span>}
+            </span>
+          )}
+          {!showCost && (
+            <span aria-hidden="true" className="hidden lg:block">
+              {!attach.note && !attach.error && t.composerHint}
+            </span>
+          )}
+          <span role="status" className="sr-only">
+            {said}
           </span>
           {credits.left !== null && (
-            <Link href={credits.href} className={`-me-2 ms-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium underline-offset-4 hover:underline lg:min-h-9 ${credits.left <= 3 ? "text-warning" : "text-ink-muted"}`}>
+            <Link href={credits.href} className={`-me-2 ms-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-medium underline-offset-4 hover:underline lg:min-h-9 ${credits.left <= 3 ? "text-warning" : "text-ink-muted"}`}>
               <Sparkles aria-hidden="true" className="size-3.5" />
               {credits.left <= 0 ? t.creditsNone : credits.left === 1 ? t.creditsLeftOne : t.creditsLeft.replace("{n}", String(credits.left))}
             </Link>
@@ -417,7 +453,7 @@ interface BubbleProps {
   /** Another coral button is on screen (no changes left): this link is drawn in ink. */
   quietAction?: boolean;
   seeSite?: { label: string; onClick: () => void };
-  undo?: { label: string; busy: boolean; onClick: () => void };
+  undo?: { label: string; free: string; busy: boolean; onClick: () => void };
   /** Only messages added in this visit ease in; saved history is simply there. */
   animate?: boolean;
 }
@@ -472,6 +508,12 @@ function Bubble({ role, label, text, note, usage, tone, action, quietAction, see
             <button type="button" aria-disabled={undo.busy} onClick={undo.onClick} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3.5 text-sm lg:min-h-9 border border-line bg-white px-4 font-medium text-ink hover:border-faint hover:bg-sunken aria-disabled:opacity-60">
               {undo.busy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Undo2 aria-hidden="true" className="size-4" />}
               {undo.label}
+              {!undo.busy && (
+                <span className="font-normal text-ink-muted">
+                  <span aria-hidden="true">· </span>
+                  {undo.free}
+                </span>
+              )}
             </button>
           )}
         </div>
