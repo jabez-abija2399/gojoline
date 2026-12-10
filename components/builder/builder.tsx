@@ -11,6 +11,7 @@ import type { SiteLanguages } from "./language-choice";
 import type { PhotoText } from "./photos-panel";
 import { PreviewControls, PreviewPanel, type Device } from "./preview-panel";
 import { PublishBar } from "./publish-bar";
+import type { LiveShareText } from "./live-moment";
 import { previewView } from "./preview-view";
 import { takeStartPrompt } from "./start-prompt";
 import type { BusinessProfile } from "@/lib/builder/profile";
@@ -67,6 +68,8 @@ interface Props {
   photoText: PhotoText;
   /** The site's name, or the "New site" placeholder until the first build names it. */
   siteName: string;
+  /** Share and QR words for the moment after publishing. */
+  shareText?: LiveShareText;
   initialMessages: UiMessage[];
   initialVersions: UiVersion[];
   /** AI changes the owner has left when the page opens. */
@@ -106,7 +109,7 @@ export interface PendingConfirm {
   left: number;
 }
 
-export function Builder({ locale, projectId, t, chrome, photoText, siteName, initialMessages, initialVersions, initialCredits, sizeCredits, freeBuildLeft, setup = null, noCredits, nextGrant, upgrade, upgradeText, installText, showcaseText, paused = false, cvReading = false }: Props) {
+export function Builder({ locale, projectId, t, chrome, photoText, siteName, initialMessages, initialVersions, initialCredits, sizeCredits, freeBuildLeft, setup = null, noCredits, nextGrant, upgrade, upgradeText, installText, showcaseText, shareText, paused = false, cvReading = false }: Props) {
   /** The owner's CV, read on the server into notes for the message box (the file isn't kept). */
   const readCv = async (file: File): Promise<{ notes: string } | { error: string }> => {
     const body = new FormData();
@@ -614,6 +617,9 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
         behind={behind}
         openRef={publishOpen}
         showcase={showcaseText}
+        share={shareText}
+        // The share message and poster use the real name, or the address: never the "New site" placeholder.
+        siteName={name === t.untitled ? "" : name}
         feedback={{ href: `/${locale}/feedback?from=${encodeURIComponent(`/${locale}/build/${projectId}`)}`, label: chrome.feedbackAfterPublish }}
       >
         {({ status, button }) => <TopBar locale={locale} projectId={projectId} text={chrome} siteName={name} status={status} publish={button} />}

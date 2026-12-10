@@ -30,7 +30,7 @@ test("publish a site, then publish changes to the same address", async ({ page }
   // Streamed, not buffered: the last stage shows while the (e2e) host is still uploading.
   await expect(dialog.getByRole("status")).toHaveText("Step 4 of 4: Putting it online");
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
-  await expect(page.getByText(`https://${slug}.sites.example`).first()).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(`${slug}.sites.example`, { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeFocused();
   await expectNoSeriousA11yIssues(page);
   await page.getByRole("button", { name: "Close" }).click();
