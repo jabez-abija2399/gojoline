@@ -70,6 +70,8 @@ interface Props {
   siteName: string;
   /** Share and QR words for the moment after publishing. */
   shareText?: LiveShareText;
+  /** Linked to Telegram on a plan with alerts: a change that ends after the owner leaves is told there. */
+  telegramReady?: boolean;
   initialMessages: UiMessage[];
   initialVersions: UiVersion[];
   /** AI changes the owner has left when the page opens. */
@@ -109,7 +111,7 @@ export interface PendingConfirm {
   left: number;
 }
 
-export function Builder({ locale, projectId, t, chrome, photoText, siteName, initialMessages, initialVersions, initialCredits, sizeCredits, freeBuildLeft, setup = null, noCredits, nextGrant, upgrade, upgradeText, installText, showcaseText, shareText, paused = false, cvReading = false }: Props) {
+export function Builder({ locale, projectId, t, chrome, photoText, siteName, initialMessages, initialVersions, initialCredits, sizeCredits, freeBuildLeft, setup = null, noCredits, nextGrant, upgrade, upgradeText, installText, showcaseText, shareText, telegramReady = false, paused = false, cvReading = false }: Props) {
   /** The owner's CV, read on the server into notes for the message box (the file isn't kept). */
   const readCv = async (file: File): Promise<{ notes: string } | { error: string }> => {
     const body = new FormData();
@@ -514,6 +516,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
 
   const chat = (
     <ChatPanel
+      leaveNote={telegramReady ? t.tlLeaveTelegram : t.tlLeave}
       confirm={confirm ? { ...confirm, onGo: () => {
         void send(confirm.text, confirm.languages, { size: confirm.size, cost: confirm.cost });
         // The card goes away: keyboard focus goes to the message box, not the page.

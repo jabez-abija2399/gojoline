@@ -39,6 +39,10 @@ export const botText = {
     soldOutFull: "Too many items are marked sold out. Mark some available first.",
     soldOutMore: "…and {n} more (the dashboard shows them all).",
     newAnswer: "New {kind} on {site}",
+    yourSite: "your site",
+    buildReady: "Ready: {site} is saved as version {n}. Have a look and publish it here: {link}",
+    buildFailed: "I couldn't make that change, so {site} is unchanged. Try again here: {link}",
+    buildReply: "There's a reply waiting for you about {site}: nothing was changed yet. See it here: {link}",
     help: "Send me a change in your own words, or a photo. Commands: /sites to choose a site, /soldout to mark items sold out (/soldout back 2 to sell again), /orders to see open orders (/order A-0042 confirm), /bookings to see coming bookings (/booking B-0003 confirm), /reviews to see reviews waiting (/review R-12 approve), /stop to disconnect.",
   },
   am: {
@@ -80,6 +84,10 @@ export const botText = {
     soldOutFull: "አልቋል የተባሉ ዕቃዎች በጣም ብዙ ናቸው። መጀመሪያ የተወሰኑትን «አለ» ያድርጉ።",
     soldOutMore: "…እና ሌሎች {n} (ዳሽቦርዱ ሁሉንም ያሳያል)።",
     newAnswer: "አዲስ {kind} ከ{site}",
+    yourSite: "ድረ-ገጽዎ",
+    buildReady: "ተጠናቋል፦ {site} እንደ ስሪት {n} ተቀምጧል። ይመልከቱትና እዚህ ያትሙት፦ {link}",
+    buildFailed: "ያንን ለውጥ ማድረግ አልቻልኩም፤ {site} አልተቀየረም። እዚህ እንደገና ይሞክሩ፦ {link}",
+    buildReply: "ስለ{site} መልስ እየጠበቀዎት ነው፤ እስካሁን ምንም አልተቀየረም። እዚህ ይመልከቱ፦ {link}",
     help: "ለውጥ በራስዎ ቃላት ወይም ፎቶ ይላኩልኝ። ትዕዛዞች፦ /sites ድረ-ገጽ ለመምረጥ፣ /soldout ያለቁትን ምልክት ለማድረግ (/soldout back 2 እንደገና ለመሸጥ)፣ /orders ክፍት ትዕዛዞችን ለማየት (/order A-0042 confirm)፣ /bookings መጪ ቀጠሮዎችን ለማየት (/booking B-0003 confirm)፣ /reviews የሚጠብቁ ግምገማዎችን ለማየት (/review R-12 approve)፣ /stop ለማቋረጥ።",
   },
 } as const;

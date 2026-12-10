@@ -28,7 +28,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const project = await builder.store.getProject(owner, id);
   if (!project) notFound();
   const t = getMessages(lang);
-  const [messages, versions, credits, theme, allowance, settings, cs, features, offer, freeBuildLeft] = await Promise.all([
+  const tg = services().telegram;
+  const [messages, versions, credits, theme, allowance, settings, cs, features, offer, freeBuildLeft, telegramLinked] = await Promise.all([
     builder.store.listMessages(owner, id),
     builder.store.listVersions(owner, id),
     services().billing.creditsLeft(owner),
@@ -40,9 +41,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     launchOffer(),
     // Only for the hint before sending: without it a new site's hint promises nothing, and the server decides.
     services().billing.hasFreeFirstBuild(owner).catch(() => false),
+    // Only for the note under the build progress; a failure just means the plain note.
+    tg ? tg.store.byUser(owner).then(Boolean, () => false) : false,
   ]);
   const now = new Date();
   const plan = allowance?.plan ?? "free";
+  const telegramReady = telegramLinked && features[plan].telegramNotify;
   // Addis Ababa time: the grant lands at 03:00 there on the 1st.
   const nextGrant = new Intl.DateTimeFormat(lang === "am" ? "am-ET" : "en-GB", { day: "numeric", month: "long", timeZone: "Africa/Addis_Ababa" }).format(nextMonthlyGrant(now));
   const choices = upgradeChoices(plan, { prices: settings.prices, offer, now, features, topupCredits: cs.topupCredits });
@@ -64,6 +68,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           t={t.builder}
           showcaseText={{ label: t.growth.showcase.settingLabel, hint: t.growth.showcase.settingHint, saved: t.growth.showcase.saved, savedOff: t.growth.showcase.savedOff, failed: t.growth.showcase.failed }}
           siteName={project.name || t.builder.untitled}
+          telegramReady={telegramReady}
           shareText={{
             shareTelegram: t.dashboard.shareTelegram,
             shareWhatsApp: t.dashboard.shareWhatsApp,
