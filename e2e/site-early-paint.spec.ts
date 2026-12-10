@@ -139,6 +139,38 @@ test("the booking sheet never scrolls sideways on a phone or a tablet", async ({
   }
 });
 
+// Phones get one bar of ways to reach the business: call, a message app when the site has one, and
+// directions in the maps app. Its buttons are 44 px targets in a bar about 56 px tall in both
+// languages, and it steps aside while the visitor types, so it never covers the field.
+test("the phone bar: call and directions, about 56 px tall, out of the way while typing", async ({ page }) => {
+  await serve(page);
+  await page.setViewportSize({ width: 360, height: 780 });
+  const maps = "https://www.google.com/maps/search/?api=1&query=Bole%20Road%2C%20near%20Edna%20Mall%2C%20Addis%20Ababa";
+  const bar = page.locator("nav.sticky-actions");
+  for (const lang of ["", "am/"]) {
+    await page.goto(`${SITE}/${lang}`);
+    await expect(bar).toBeVisible();
+    // The example Telegram handle is never linked, so this café has no message button.
+    const links = bar.getByRole("link");
+    await expect(links).toHaveCount(2);
+    await expect(links.first()).toHaveAttribute("href", "tel:+251911000000");
+    await expect(links.last()).toHaveAttribute("href", maps);
+    await expect(links.last()).toHaveAttribute("target", "_blank");
+    const sizes = await bar.evaluate((nav) => ({ bar: nav.getBoundingClientRect().height, buttons: [...nav.querySelectorAll("a")].map((a) => a.getBoundingClientRect().height), clipped: [...nav.querySelectorAll("a")].some((a) => a.scrollWidth > a.clientWidth) }));
+    expect(sizes.bar, `${lang || "en"}: bar height`).toBeLessThanOrEqual(57);
+    for (const h of sizes.buttons) expect(h, `${lang || "en"}: button height`).toBeGreaterThanOrEqual(44);
+    expect(sizes.clipped, `${lang || "en"}: no label cut off`).toBe(false);
+    // The contact section's address opens the maps app too (the English address, as map apps read it).
+    await expect(page.locator("#contact dd a[target=_blank]")).toHaveAttribute("href", maps);
+  }
+  await page.goto(`${SITE}/`);
+  const email = page.getByLabel("Your email");
+  await email.focus();
+  await expect(bar).toBeHidden();
+  await email.blur();
+  await expect(bar).toBeVisible();
+});
+
 const focused = (page: Page) =>
   page.evaluate(() => {
     const e = document.activeElement;

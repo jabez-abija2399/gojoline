@@ -1,6 +1,7 @@
 import { Icon } from "../components/Icon";
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
+import { mapsUrl } from "../lib/maps";
 import type { Site } from "../lib/types";
 import { linkableTelegram } from "../lib/example-contacts";
 
@@ -10,7 +11,7 @@ const digits = (v: string) => v.replace(/[^\d+]/g, "");
 const dialable = (v: string | undefined) => (v && digits(v).replace(/\+/g, "").length >= 7 ? digits(v) : undefined);
 
 /** Where the business is, for a map search ("Bole, Addis Ababa"): the English address first, as map apps read it. */
-const place = (site: Site) => site.business.address?.en || site.business.address?.am;
+const place = (site: Site) => site.business.address?.en?.trim() || site.business.address?.am?.trim() || undefined;
 
 /** True when the site has a phone, Telegram, WhatsApp or address to put in the bar. */
 export function hasStickyActions(site: Site): boolean {
@@ -51,7 +52,7 @@ export function StickyActions() {
         </a>
       )}
       {where && (
-        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`} rel="noopener" target="_blank" className={`btn ${phone || message ? "btn-outline" : "btn-primary"}`}>
+        <a href={mapsUrl(where)} rel="noopener" target="_blank" className={`btn ${phone || message ? "btn-outline" : "btn-primary"}`}>
           {uiText("directions", lang)}
         </a>
       )}

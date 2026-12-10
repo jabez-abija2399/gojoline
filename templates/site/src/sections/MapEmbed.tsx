@@ -2,6 +2,7 @@ import { SectionTitle } from "../components/SectionTitle";
 import { Icon } from "../components/Icon";
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
+import { mapsUrl } from "../lib/maps";
 import type { MapSection } from "../lib/types";
 
 /**
@@ -12,7 +13,7 @@ export function MapEmbed({ section }: { section: MapSection }) {
   const { site, text, lang } = useSite();
   const query = section.query ?? site.business.address?.en ?? text(site.business.address);
   if (!query) return null;
-  const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  const url = mapsUrl(query);
   return (
     <section id={section.id ?? "map"} className="section bg-surface">
       <div className="container-site flex flex-col gap-6">

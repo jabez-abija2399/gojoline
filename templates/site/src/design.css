@@ -369,11 +369,10 @@
   .sticky-actions .btn {
     flex: 1;
     min-width: 0;
-    padding-inline: 0.5rem;
   }
   /* Typing in a form (an order, a booking, a question): the bar steps aside, so it never sits
-     over the field just above the keyboard. */
-  .site-root:has(:is(input, textarea, select):focus) .sticky-actions {
+     over the field just above the keyboard. The bar is outside .site-root, so this asks the page. */
+  :root:has(:is(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="reset"], [type="image"], [type="range"], [type="file"], [type="color"]), textarea, select):focus) .sticky-actions {
     display: none;
   }
   /* Wide screens have the header and contact section; short ones (a phone on its side) have no room. */
@@ -401,6 +400,36 @@
       display: none;
     }
   }
+}
+
+/* The bar's buttons are one size in every style (styles give .btn taller padding, some outside
+   any layer): 44 px targets in a bar about 56 px tall. Unlayered, and specific enough to win. */
+.sticky-actions > .btn.btn {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  line-height: 1.2;
+  /* Three labels share 360 px: no style's capitals or letter-spacing ("DIRECTIONS" at 0.2em
+     overflows a third of the bar); a word that still can't fit breaks rather than spills. */
+  font-size: 0.9375rem;
+  letter-spacing: 0;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+/* Some styles push the focus ring 9 px out: past the screen's edge and over the next button here. */
+.sticky-actions > .btn.btn:focus-visible {
+  outline-offset: 2px;
+}
+/* Hard shadows a little smaller, so they don't run into the bottom of the screen. */
+:is([data-style="avant"], [data-style="brutal"]) .sticky-actions > .btn.btn {
+  box-shadow: 3px 3px 0 var(--site-text);
+}
+:is([data-style="avant"], [data-style="brutal"]) .sticky-actions > .btn.btn:active {
+  box-shadow: none;
+  transform: translate(3px, 3px);
+}
+/* Luxe's outline buttons are an underline only, which reads as tabs in a bar: a hairline box. */
+[data-style="luxe"] .sticky-actions > .btn-outline.btn-outline {
+  border-width: 1px;
 }
 
 /* The call bar slides up once the visitor has scrolled past the top of the page, so it

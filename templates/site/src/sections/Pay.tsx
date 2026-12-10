@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SectionHead } from "../components/SectionHead";
 import { useSite } from "../lib/context";
-import { orderLinks } from "../lib/order-message";
+import { orderLinks } from "../lib/order-links";
 import type { Lang, PaySection } from "../lib/types";
 
 /** Only sites with a pay section load these words (the pay code is left out of other sites). */
