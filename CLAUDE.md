@@ -11,7 +11,7 @@ Read before working: `docs/PRD.md` (what), `docs/ARCHITECTURE.md` (how), `docs/R
 - Never fake results. If a service or secret is missing, build behind an interface, write the test with a clear skip message, and note it in `docs/ROADMAP.md` under "Blocked".
 - Work on a feature branch (`build/<slice>`); push with `git push -u origin <branch>`. Keep `main` deployable.
 - When a slice is finished (checks pass, review findings fixed), merge it into `main` and push without asking: the founder's standing instruction (2026-11-15). `main` deploys to production, so never merge with failing checks.
-- Before ticking a task: `npm run typecheck`, `npm run lint`, `npm test` pass, and for UI work `npm run e2e` (Playwright, `--trace off`) passes. Fix failures; never disable checks to get green.
+- Before ticking a task: `npm run typecheck` and `npm run lint` pass, and the tests for what changed pass: `npm run test:changed` (unit tests touching the changed files, app and site template) and for UI work `npm run e2e:changed` (the Playwright specs covering the changed areas, `--trace off`; the map is `scripts/changed-tests-map.mjs`). Run the full `npm test` / `npm run e2e` only when asked or when the change touches everything (the scripts say so). CI runs everything on every PR, and a PR merges only when CI is green. Fix failures; never disable checks to get green.
 - At the end of each slice, run the `design-reviewer`, `performance-reviewer` and `security-reviewer` agents (`.claude/agents/`), fix what they find, and only then tick the slice.
 - Small commits with clear messages. Update docs in the same commit as the code.
 
@@ -49,3 +49,4 @@ Read before working: `docs/PRD.md` (what), `docs/ARCHITECTURE.md` (how), `docs/R
 ## Commands
 
 - `npm run dev` · `npm run build` · `npm run typecheck` · `npm run lint` · `npm test` · `npm run e2e` · `npm run db:generate` · `npm run db:migrate`
+- Only what changed: `npm run test:changed` · `npm run e2e:changed` · `npm run check:changed` (both); add `-- --list` to see what would run.
