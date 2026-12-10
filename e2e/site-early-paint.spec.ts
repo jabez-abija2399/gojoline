@@ -167,7 +167,8 @@ test("the phone bar: call and directions, about 56 px tall, out of the way while
   const email = page.getByLabel("Your email");
   await email.focus();
   await expect(bar).toBeHidden();
-  await email.blur();
+  // Not back at once: the tap that takes focus away from the field (on "Send") must not land on it.
+  expect(await email.evaluate((field) => (field.blur(), getComputedStyle(document.querySelector(".sticky-actions")!).visibility))).toBe("hidden");
   await expect(bar).toBeVisible();
 });
 

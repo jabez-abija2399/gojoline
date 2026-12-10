@@ -371,9 +371,16 @@
     min-width: 0;
   }
   /* Typing in a form (an order, a booking, a question): the bar steps aside, so it never sits
-     over the field just above the keyboard. The bar is outside .site-root, so this asks the page. */
+     over the field just above the keyboard. The bar is outside .site-root, so this asks the page.
+     It comes back 0.4 s after the field loses focus, never at once: the tap on "Send" that takes
+     focus away from the field would otherwise land on the bar coming back under the finger.
+     Hidden (visibility) it takes no taps and is out of the accessibility tree. */
+  .sticky-actions {
+    transition: visibility 0s linear 0.4s;
+  }
   :root:has(:is(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="reset"], [type="image"], [type="range"], [type="file"], [type="color"]), textarea, select):focus) .sticky-actions {
-    display: none;
+    visibility: hidden;
+    transition-delay: 0s;
   }
   /* Wide screens have the header and contact section; short ones (a phone on its side) have no room. */
   @media (min-width: 768px), (max-height: 480px) {
