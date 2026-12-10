@@ -36,6 +36,7 @@ export { formFieldSchema, formSectionSchema } from "../sections/registry.ts";
 const section = z.discriminatedUnion("type", sectionSchemas);
 
 const hex = z.string().refine((v) => parseHex(v) !== null, "Colour must be a hex value like #8A4B24");
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be 24-hour "HH:MM" like "08:30"');
 
 export const siteSchema = z
   .object({
@@ -52,6 +53,12 @@ export const siteSchema = z
         whatsapp: z.string().max(40).optional(),
         address: text.optional(),
         hours: z.array(z.object({ days: text, time: text }).strict()).max(14).optional(),
+        week: z
+          .partialRecord(
+            z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
+            z.object({ open: clockTime, close: clockTime }).strict().refine((d) => d.open !== d.close, "Opening and closing times must differ").nullable(),
+          )
+          .optional(),
         social: z.object({ facebook: socialUrl(["facebook.com", "fb.com"]).optional(), instagram: socialUrl(["instagram.com"]).optional(), tiktok: socialUrl(["tiktok.com"]).optional() }).strict().optional(),
       })
       .strict(),

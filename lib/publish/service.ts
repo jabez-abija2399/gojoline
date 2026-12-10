@@ -418,7 +418,7 @@ export async function buildLiveFiles(
   const seo = settings ? seoEnv(settings.seo, photos.map((p) => p.path.replace(/^public\/images\//, ""))) : undefined;
   // The owner's quick details go into the prerendered pages (no shift when the live copy loads).
   // "Closed today" is left out: it only ever applies to one day, so it always comes at runtime.
-  const baked = publicPatch(settings?.business ?? null, infoLabels(), 0);
+  const baked = publicPatch(settings?.business ?? null, infoLabels(), 0, { baked: true });
   // Approved customer reviews, read now: built in through the environment (never a file the
   // sandbox or the AI could change); the built pages are checked against exactly this.
   const reviews = deps.reviews && usesReviews(site.files["src/site.json"]) ? await deps.reviews(site.ownerId, site.projectId) : null;

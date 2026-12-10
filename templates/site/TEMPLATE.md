@@ -33,7 +33,7 @@ Every Gojoline site is this Vite + React + Tailwind project. **Every change is a
 
 | `type` | Use for | Key fields |
 | --- | --- | --- |
-| `hero` | Top of a page | `variant` (`split`, `centered`, `banner`, `immersive`, `portrait`, `poster`, `bento`), `eyebrow`, `heading`, `subheading`, `image`, `primaryAction`, `secondaryAction`, `facts[]` (up to 4 `value` + `label`, only facts the owner gave; numbers count up), `stamp` (a few words on a turning circle), `frame` (immersive: the photo opens out from a rounded frame), `hours` (split: `false` hides the opening hours beside the picture) |
+| `hero` | Top of a page | `variant` (`split`, `centered`, `banner`, `immersive`, `portrait`, `poster`, `bento`), `eyebrow`, `heading`, `subheading`, `image`, `primaryAction`, `secondaryAction`, `facts[]` (up to 4 `value` + `label`, only facts the owner gave; numbers count up), `stamp` (a few words on a turning circle), `frame` (immersive: the photo opens out from a rounded frame), `hours` (`false` hides the opening hours beside a split hero's picture and the "Open now" line) |
 | `about` | Story, mission, a feature with a picture | `eyebrow`, `heading`, `body` (blank line = new paragraph), `image`, `imageSide` (`start`, `end`), `imageShape` (`arch`), `points[]` (a ticked list), `highlights[]` (`value`, `label`), `action` |
 | `cards` | Anything shown as picture cards: rooms, properties, tours, products, dishes, team, projects, programmes | `layout` (`grid`, `feature`, `scroll`, `people`, `stack`, `index`, `pricing`), `imageShape` (`arch`), `filters`, `items[]` (`image`, `title`, `subtitle`, `description`, `price`, `priceNote`, `badge`, `meta[]`, `action`, `detail`: a page of its own, see "Detail pages"; `id`: see "Sold out"), `action`, `tone` (`dark`: on a dark band) |
 | `menu` | Food, drinks, price lists | `categories[]` with `items[]` (`name`, `description`, `price`, `unit` (what the price is for: "per quintal", "per m²", "per day"), `tag`, `image` for a few signature items, `id`: see "Sold out"), `layout` (`list` cards with dotted leaders for food; `table`: one price table with units and tags in columns, for materials, parts and services), `tone` (`dark`) |
@@ -134,11 +134,11 @@ Rules that hold for all of them: one main action, repeated with the same words (
 
 Follow the order for the kind of business in the table above. For a kind that isn't listed: hero (with a photo or a drawing, and a button to the thing visitors want: menu, booking, call) → what you offer (`cards`, `menu` or `services`) → `about` → `faq` when the owner gave enough to answer real questions → `contact` (and `map`) → `cta` as the last section.
 
-On phones a bar with Call and Telegram (or WhatsApp) appears by itself when `business.phone`, `telegram` or `whatsapp` is set, so fill those in whenever the owner gives them. The `split` hero also shows the first `business.hours` lines beside its picture; don't repeat the hours in the hero `eyebrow`, use it for the place or what makes the business special.
+On phones a bar with Call and Telegram (or WhatsApp) appears by itself when `business.phone`, `telegram` or `whatsapp` is set, so fill those in whenever the owner gives them. The `split` hero also shows the first `business.hours` lines beside its picture; don't repeat the hours in the hero `eyebrow`, use it for the place or what makes the business special. When the owner gives opening hours, also fill `business.week` with the same hours by weekday in 24-hour Addis Ababa time (`"mon": { "open": "08:00", "close": "21:00" }`, `null` for a closed day, a close before the open for a night that runs past midnight; leave out days they didn't say). With it, the home page's first screen and the contact section say "Open now · closes 9:00 PM" or when it opens next (Amharic uses the Ethiopian clock); a hero with `"hours": false` leaves it out.
 
 Owners can also change the phone, Telegram, WhatsApp, address, opening hours and a one-line banner in their dashboard without you; the live site shows those over `business` and `announcement` (it keeps yours when they set nothing).
 
-For a person, use first-person, warm copy; `highlights` and `facts` only with facts they gave; no prices unless they gave them; leave out `business.hours`.
+For a person, use first-person, warm copy; `highlights` and `facts` only with facts they gave; no prices unless they gave them; leave out `business.hours` and `business.week`.
 
 ## Ordering on Telegram
 

@@ -1,5 +1,6 @@
 import { SectionTitle } from "../components/SectionTitle";
 import { Icon } from "../components/Icon";
+import { OpenNow } from "../components/OpenNow";
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import type { ContactSection } from "../lib/types";
@@ -58,6 +59,7 @@ export function Contact({ section }: { section: ContactSection }) {
             <div>
               <dt className="font-semibold">{uiText("hours", lang)}</dt>
               <dd>
+                <OpenNow className="block font-semibold" />
                 <ul className="text-muted">
                   {b.hours.map((h, i) => (
                     <li key={i} className="flex justify-between gap-4">

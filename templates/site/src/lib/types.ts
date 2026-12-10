@@ -139,7 +139,7 @@ export interface HeroSection {
   secondaryAction?: Link;
   /** A few words set round a slowly turning circle on the picture: "Since 2014 · Addis Ababa". */
   stamp?: Text;
-  /** split only: false hides the opening hours shown beside the picture (on by default when the business has hours). */
+  /** false hides the opening hours beside a split hero's picture and the "Open now" line (on by default when the business has hours). */
   hours?: boolean;
   /** immersive only: the photo starts inside a rounded frame and opens to the full width as the page scrolls. */
   frame?: boolean;
@@ -726,8 +726,20 @@ export interface Business {
   whatsapp?: string;
   address?: Text;
   hours?: { days: Text; time: Text }[];
+  /**
+   * The same hours by weekday, 24-hour Addis Ababa time ("08:00"–"21:00"; a close at or before the
+   * open runs past midnight), null for closed. With it the site says "Open now · closes 9:00 PM".
+   * Days left out are unknown.
+   */
+  week?: Week;
+  /** From the owner's dashboard, at runtime only (never in site.json or the built pages): the Addis day they marked "closed today". */
+  closedOn?: string;
+  /** Owner's dashboard only: closed until they say otherwise. */
+  closedForNow?: boolean;
   social?: { facebook?: string; instagram?: string; tiktok?: string };
 }
+
+export type Week = Partial<Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun", { open: string; close: string } | null>>;
 
 export interface Ordering {
   enabled: boolean;

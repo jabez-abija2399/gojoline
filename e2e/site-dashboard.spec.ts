@@ -188,6 +188,8 @@ test("business info: saved without AI and served by the public Data API", async 
         { days: { en: "Mon–Fri", am: "ሰኞ–ዓርብ" }, time: { en: expect.stringMatching(/^7:30\sAM–7:00\sPM$/), am: expect.stringMatching(/^7:30/) } },
         { days: { en: "Sun", am: "እሁድ" }, time: { en: "Closed", am: "ዝግ" } },
       ],
+      // By weekday too, so the site can say "Open now · closes 7:00 PM".
+      week: { mon: { open: "07:30", close: "19:00" }, tue: { open: "07:30", close: "19:00" }, wed: { open: "07:30", close: "19:00" }, thu: { open: "07:30", close: "19:00" }, fri: { open: "07:30", close: "19:00" }, sun: null },
     },
     announcement: [{ en: "Free delivery in Bole" }],
   });
