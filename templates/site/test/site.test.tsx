@@ -132,11 +132,19 @@ describe("drawings, questions and the closing band", () => {
     expect(render("/am")!.head).not.toMatch(/-latin\.woff2/);
   });
   it("shows the call bar only when there is a way to reach the business", () => {
-    expect(render("/")!.html).toContain("sticky-actions");
+    const bar = () => /<nav aria-label="Contact us" class="sticky-actions">(.*?)<\/nav>/.exec(render("/")!.html)?.[1];
+    // Call, a message app when the site has one, and directions (the address in a maps app), last.
+    const words = bar()!.replace(/<svg.*?<\/svg>/g, "").match(/>([^<]+)<\/a>/g)!.map((w) => w.slice(1, -4));
+    expect(words[0]).toBe("Call");
+    expect(words.at(-1)).toBe("Directions");
+    expect(bar()).toContain("https://www.google.com/maps/search/?api=1&amp;query=Bole%20Road");
     const b = site.business;
-    const saved = { phone: b.phone, telegram: b.telegram, whatsapp: b.whatsapp };
+    const saved = { phone: b.phone, telegram: b.telegram, whatsapp: b.whatsapp, address: b.address };
     b.phone = b.telegram = b.whatsapp = undefined;
     try {
+      // Only an address: directions alone, as the main button.
+      expect(bar()).toMatch(/^<a [^>]*class="btn btn-primary">Directions<\/a>$/);
+      b.address = undefined;
       expect(render("/")!.html).not.toContain("sticky-actions");
     } finally {
       Object.assign(b, saved);

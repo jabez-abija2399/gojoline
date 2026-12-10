@@ -1,6 +1,7 @@
 import { Icon } from "../components/Icon";
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
+import { mapsUrl } from "../lib/maps";
 import type { Site } from "../lib/types";
 import { linkableTelegram } from "../lib/example-contacts";
 
@@ -9,15 +10,20 @@ const digits = (v: string) => v.replace(/[^\d+]/g, "");
 /** A number someone could really dial: at least 7 digits once everything else is removed. */
 const dialable = (v: string | undefined) => (v && digits(v).replace(/\+/g, "").length >= 7 ? digits(v) : undefined);
 
-/** True when the site has a phone, Telegram or WhatsApp to put in the bar. */
+/** Where the business is, for a map search ("Bole, Addis Ababa"): the English address first, as map apps read it. */
+const place = (site: Site) => site.business.address?.en?.trim() || site.business.address?.am?.trim() || undefined;
+
+/** True when the site has a phone, Telegram, WhatsApp or address to put in the bar. */
 export function hasStickyActions(site: Site): boolean {
   const b = site.business;
-  return Boolean(dialable(b.phone) || linkableTelegram(b.telegram) || dialable(b.whatsapp));
+  return Boolean(dialable(b.phone) || linkableTelegram(b.telegram) || dialable(b.whatsapp) || place(site));
 }
 
 /**
- * Phones only: a bar at the bottom with the two fastest ways to reach the business.
- * Most visitors of a local business site want to call or message; this keeps that one tap away.
+ * Phones only: a bar at the bottom with the fastest ways to reach the business: call, message
+ * and directions (the address in the visitor's maps app). Most visitors of a local business site
+ * want one of those; this keeps it one tap away. It steps aside while the visitor types in a
+ * form (design.css), so it never sits over the field above the keyboard.
  */
 export function StickyActions() {
   const { site, lang } = useSite();
@@ -31,6 +37,7 @@ export function StickyActions() {
     : whatsapp
       ? { href: `https://wa.me/${whatsapp.replace(/\+/g, "")}`, label: uiText("whatsapp", lang) }
       : null;
+  const where = place(site);
   return (
     <nav aria-label={uiText("quickActions", lang)} className="sticky-actions">
       {phone && (
@@ -42,6 +49,11 @@ export function StickyActions() {
       {message && (
         <a href={message.href} className={`btn ${phone ? "btn-outline" : "btn-primary"}`}>
           {message.label}
+        </a>
+      )}
+      {where && (
+        <a href={mapsUrl(where)} rel="noopener" target="_blank" className={`btn ${phone || message ? "btn-outline" : "btn-primary"}`}>
+          {uiText("directions", lang)}
         </a>
       )}
     </nav>

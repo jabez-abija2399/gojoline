@@ -5,7 +5,7 @@ import { bookingWords, fill } from "../lib/booking-text";
 import { serviceKey } from "../lib/booking-keys";
 import { useSite } from "../lib/context";
 import { formatPrice } from "../lib/i18n";
-import { orderLinks } from "../lib/order-message";
+import { orderLinks } from "../lib/order-links";
 import type { BookingSection, FormSection } from "../lib/types";
 import { Icon } from "./Icon";
 import { UiIcon } from "./UiIcon";

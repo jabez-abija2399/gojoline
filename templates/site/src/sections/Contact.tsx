@@ -3,6 +3,7 @@ import { Icon } from "../components/Icon";
 import { OpenNow } from "../components/OpenNow";
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
+import { mapsUrl } from "../lib/maps";
 import type { ContactSection } from "../lib/types";
 import { linkableTelegram } from "../lib/example-contacts";
 
@@ -11,6 +12,8 @@ export function Contact({ section }: { section: ContactSection }) {
   const b = site.business;
   const tel = b.phone?.replace(/[^\d+]/g, "");
   const telegram = linkableTelegram(b.telegram);
+  // What a map app searches for: the English address first, as map apps read it.
+  const where = b.address?.en?.trim() || b.address?.am?.trim();
   return (
     <section id={section.id ?? "contact"} className="section">
       <div className="container-site grid gap-8 md:grid-cols-2">
@@ -52,7 +55,16 @@ export function Contact({ section }: { section: ContactSection }) {
           {b.address && (
             <div>
               <dt className="font-semibold">{uiText("address", lang)}</dt>
-              <dd className="text-muted">{text(b.address)}</dd>
+              {/* Opens the visitor's maps app. */}
+              <dd className="text-muted">
+                {where ? (
+                  <a href={mapsUrl(where)} rel="noopener" target="_blank" className="inline-flex min-h-11 items-center underline underline-offset-4">
+                    {text(b.address)}
+                  </a>
+                ) : (
+                  text(b.address)
+                )}
+              </dd>
             </div>
           )}
           {b.hours && b.hours.length > 0 && (
