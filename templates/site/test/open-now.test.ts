@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { hasWeek, openLine, openState } from "../src/lib/open-now";
+import { describe, expect, it, vi } from "vitest";
+import { ethiopianClock as bookingEthiopian, standardClock as bookingStandard } from "../src/lib/booking-time";
+import { hasWeek } from "../src/components/OpenNow";
+import { ethiopianClock, openLine, openState, standardClock, watchOpen } from "../src/lib/open-now";
 import type { Week } from "../src/lib/types";
 
 // Addis Ababa is UTC+3 all year: 2026-12-07 is a Monday.
@@ -62,6 +64,36 @@ describe("open now", () => {
     const lateMonday = openState({ mon: { open: "06:00", close: "00:00" } }, at("2026-12-07", "23:59"))!;
     expect(openLine(lateMonday, "en")).toBe("Open now · closes midnight");
     expect(openLine(lateMonday, "am")).toBe("አሁን ክፍት ነው · ከሌሊቱ 6 ሰዓት ይዘጋል");
+  });
+
+  it("reads the clock the same way as the booking pages", () => {
+    for (let min = 0; min < 24 * 60; min += 5) {
+      expect(ethiopianClock(min)).toBe(bookingEthiopian(min));
+      expect(standardClock(min)).toBe(bookingStandard(min));
+    }
+  });
+
+  it("keeps the line up to date each minute, without a new object when nothing changed", () => {
+    vi.useFakeTimers();
+    try {
+      let t = at("2026-12-07", "20:58");
+      let shown: { line: string; open: boolean } | null = null;
+      const sets: unknown[] = [];
+      const stop = watchOpen(week, {}, "en", (next) => sets.push((shown = next(shown))), () => t);
+      expect(shown).toEqual({ line: "Open now · closes 9:00 PM", open: true });
+      const first = shown;
+      t += 60_000;
+      vi.advanceTimersByTime(60_000);
+      expect(shown).toBe(first);
+      t += 2 * 60_000;
+      vi.advanceTimersByTime(60_000);
+      expect(shown).toEqual({ line: "Closed · opens tomorrow 8:00 AM", open: false });
+      stop();
+      vi.advanceTimersByTime(5 * 60_000);
+      expect(sets).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("needs at least one day set", () => {

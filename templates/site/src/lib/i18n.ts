@@ -95,12 +95,6 @@ const ui = {
     today: "Today",
     restingTitle: "This site is resting",
     restingBody: "It is closed for now. Please come back soon.",
-    openNow: "Open now · closes {t}",
-    closedOpens: "Closed · opens {when}",
-    closedNow: "Closed now",
-    closedForNow: "Closed for now",
-    tomorrow: "tomorrow",
-    midnight: "midnight",
   },
   am: {
     call: "ይደውሉልን",
@@ -168,12 +162,6 @@ const ui = {
     today: "ዛሬ",
     restingTitle: "ይህ ድረ-ገጽ ለጊዜው አርፏል",
     restingBody: "ለጊዜው ዝግ ነው። እባክዎ በቅርቡ ይመለሱ።",
-    openNow: "አሁን ክፍት ነው · {t} ይዘጋል",
-    closedOpens: "ዝግ ነው · {when} ይከፈታል",
-    closedNow: "አሁን ዝግ ነው",
-    closedForNow: "ለጊዜው ዝግ ነው",
-    tomorrow: "ነገ",
-    midnight: "ከሌሊቱ 6 ሰዓት",
   },
 } as const;
 

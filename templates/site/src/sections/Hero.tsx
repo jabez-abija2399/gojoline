@@ -1,11 +1,10 @@
 import { CountUp } from "../components/CountUp";
 import { Picture } from "../components/Picture";
 import { SplitWords } from "../components/SplitWords";
-import { OpenNow } from "../components/OpenNow";
+import { hasWeek, OpenNow } from "../components/OpenNow";
 import { Stamp } from "../components/Stamp";
 import { useSite } from "../lib/context";
 import { uiText } from "../lib/i18n";
-import { hasWeek } from "../lib/open-now";
 import type { Fact, HeroSection } from "../lib/types";
 
 /** A hero photo on a phone: sized so that even a 3x screen takes the 800 px file. */
