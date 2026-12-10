@@ -363,11 +363,18 @@
     gap: 0.5rem;
     border-top: 1px solid var(--site-line);
     background: var(--site-background);
-    padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+    /* 44 px buttons in a bar no taller than 56 px (above the safe area). */
+    padding: 0.3125rem 0.75rem calc(0.3125rem + env(safe-area-inset-bottom));
   }
   .sticky-actions .btn {
     flex: 1;
     min-width: 0;
+    padding-inline: 0.5rem;
+  }
+  /* Typing in a form (an order, a booking, a question): the bar steps aside, so it never sits
+     over the field just above the keyboard. */
+  .site-root:has(:is(input, textarea, select):focus) .sticky-actions {
+    display: none;
   }
   /* Wide screens have the header and contact section; short ones (a phone on its side) have no room. */
   @media (min-width: 768px), (max-height: 480px) {
