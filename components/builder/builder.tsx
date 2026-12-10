@@ -33,6 +33,7 @@ import type { UiVersion } from "./versions-panel";
 import type { LookApplied } from "./looks-dialog";
 import type { BlockAdded } from "./blocks-dialog";
 import { replyText } from "./reply-text";
+import type { SizeCredits } from "@/lib/billing/cost-hint";
 
 // Loaded when the owner opens it: none of the picker's code is in the first download.
 const LooksDialog = dynamic(() => import("./looks-dialog").then((m) => m.LooksDialog), { ssr: false });
@@ -69,6 +70,10 @@ interface Props {
   initialVersions: UiVersion[];
   /** AI changes the owner has left when the page opens. */
   initialCredits: number;
+  /** Changes each request size uses (admin settings), for the hint under the chat box. */
+  sizeCredits: SizeCredits;
+  /** A free first build is left this month (for "Making your site is free"). */
+  freeBuildLeft: boolean;
   /** Just started from a template: its home page sections, played as a build once in the preview. */
   setup?: string[] | null;
   /** The "no changes left" dialog: prices, plans and the offer from the server. */
@@ -100,7 +105,7 @@ export interface PendingConfirm {
   left: number;
 }
 
-export function Builder({ locale, projectId, t, chrome, photoText, siteName, initialMessages, initialVersions, initialCredits, setup = null, noCredits, nextGrant, upgrade, upgradeText, installText, showcaseText, paused = false, cvReading = false }: Props) {
+export function Builder({ locale, projectId, t, chrome, photoText, siteName, initialMessages, initialVersions, initialCredits, sizeCredits, freeBuildLeft, setup = null, noCredits, nextGrant, upgrade, upgradeText, installText, showcaseText, paused = false, cvReading = false }: Props) {
   /** The owner's CV, read on the server into notes for the message box (the file isn't kept). */
   const readCv = async (file: File): Promise<{ notes: string } | { error: string }> => {
     const body = new FormData();
@@ -526,7 +531,7 @@ export function Builder({ locale, projectId, t, chrome, photoText, siteName, ini
       onCv={cvReading ? readCv : undefined}
       photoErrors={photoText.photoErrors}
       onUndo={previous !== null && !paused ? undo : undefined}
-      credits={{ left: credits, href: `/${locale}/billing` }}
+      credits={{ left: credits, href: `/${locale}/billing`, sizes: sizeCredits, freeBuildLeft }}
       messages={messages}
       working={working}
       timeline={timeline}

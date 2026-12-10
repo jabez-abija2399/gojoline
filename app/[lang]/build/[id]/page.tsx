@@ -28,7 +28,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const project = await builder.store.getProject(owner, id);
   if (!project) notFound();
   const t = getMessages(lang);
-  const [messages, versions, credits, theme, allowance, settings, cs, features, offer] = await Promise.all([
+  const [messages, versions, credits, theme, allowance, settings, cs, features, offer, freeBuildLeft] = await Promise.all([
     builder.store.listMessages(owner, id),
     builder.store.listVersions(owner, id),
     services().billing.creditsLeft(owner),
@@ -38,6 +38,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     creditSettings(),
     planFeatures(),
     launchOffer(),
+    // Only for the hint before sending: without it a new site's hint promises nothing, and the server decides.
+    services().billing.hasFreeFirstBuild(owner).catch(() => false),
   ]);
   const now = new Date();
   const plan = allowance?.plan ?? "free";
@@ -89,6 +91,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             loading: t.dashboard.loading,
           }}
           initialCredits={credits}
+          sizeCredits={cs.sizeCredits}
+          freeBuildLeft={freeBuildLeft}
           setup={setup}
           nextGrant={nextGrant}
           upgrade={{

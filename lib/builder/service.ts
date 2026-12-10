@@ -203,8 +203,9 @@ export async function sendOwnerMessage(
       if (!latest) size = biggerSize(size, "medium");
     }
     const cost = free || !deps.credits ? 0 : pricing.sizeCredits[size];
-    // A bigger request that costs more than a small one waits for the owner's OK.
-    if (size !== "small" && cost > pricing.sizeCredits.small) {
+    // A bigger request that costs more than a small one waits for the owner's OK, and so does a first
+    // build that isn't free (the free ones are used up): the owner may have been told it was free.
+    if ((size !== "small" && cost > pricing.sizeCredits.small) || (!latest && !free && cost > 0)) {
       const left = (await deps.credits?.left?.(input.ownerId).catch(() => undefined)) ?? 0;
       // Never more than the owner has, and never more than one change without asking first.
       if (left < cost) return input.onEvent({ type: "error", code: "no_credits", credits: left, cost });
