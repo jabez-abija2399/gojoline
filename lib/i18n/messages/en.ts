@@ -672,6 +672,11 @@ export const en = {
     publishedCopied: "Copied",
     notPublished: "Not published yet",
     liveAt: "Live at",
+    notLiveYet: "Changes not live yet",
+    notLiveShort: "Not live yet",
+    notLiveChat: "· not on your live site yet",
+    notLivePublish: "Publish changes",
+    versionLive: "On your live site",
     close: "Close",
     publishErrors: {
       paused: "Publishing is paused for a short while. If your site is already online, it stays online.",

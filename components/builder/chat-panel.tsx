@@ -86,6 +86,8 @@ interface Props {
   /** Reads a CV (PDF) into notes for a personal site; absent where CV reading isn't available. */
   onCv?: (file: File) => Promise<{ notes: string } | { error: string }>;
   photoErrors: Record<string, string>;
+  /** Opens the Publish dialog; present while the site is live and newer changes are saved. */
+  onPublish?: () => void;
   /** Takes back the newest change (free); absent when there is nothing earlier to go back to. */
   onUndo?: () => Promise<void>;
   /** AI changes left, and where to get more. Null while unknown. */
@@ -105,7 +107,7 @@ const IDEAS = ["cafe", "shop", "clinic", "personal"] as const;
 const NEXT = ["contact", "orders", "news", "colours", "prices", "language"] as const;
 const chip = "min-h-11 shrink-0 whitespace-nowrap rounded-full border border-line bg-white px-3.5 text-sm font-medium lg:min-h-9 text-ink transition-colors hover:border-faint hover:bg-sunken";
 
-export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, onBlocks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, credits, confirm, nextGrant, onBeforeSend, profile }: Props) {
+export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, onBlocks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, onPublish, credits, confirm, nextGrant, onBeforeSend, profile }: Props) {
   const [undoing, setUndoing] = useState(false);
   const [attach, setAttach] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
   const listRef = useRef<HTMLDivElement>(null);
@@ -227,6 +229,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
             quietAction={out}
             note={m.versionNumber ? t.versionSaved.replace("{n}", String(m.versionNumber)) : undefined}
             usage={m.usage}
+            notLive={onPublish && m.versionNumber && m.id === lastId && !working ? { text: t.notLiveChat, action: t.notLivePublish, onClick: onPublish } : undefined}
             seeSite={m.versionNumber && m.id === lastId && !working ? { label: t.seeSite, onClick: onSeeSite } : undefined}
             undo={
               onUndo && m.versionNumber && !m.restored && m.id === lastId && !working
@@ -454,11 +457,13 @@ interface BubbleProps {
   quietAction?: boolean;
   seeSite?: { label: string; onClick: () => void };
   undo?: { label: string; free: string; busy: boolean; onClick: () => void };
+  /** The newest change isn't on the live site yet: a line with a way to publish it. */
+  notLive?: { text: string; action: string; onClick: () => void };
   /** Only messages added in this visit ease in; saved history is simply there. */
   animate?: boolean;
 }
 
-function Bubble({ role, label, text, note, usage, tone, action, quietAction, seeSite, undo, animate }: BubbleProps) {
+function Bubble({ role, label, text, note, usage, tone, action, quietAction, seeSite, undo, notLive, animate }: BubbleProps) {
   const own = role === "owner";
   return (
     <div className={`${animate ? "msg-in " : ""}flex max-w-[90%] flex-col gap-1 ${own ? "items-end self-end" : "self-start"}`}>
@@ -485,9 +490,17 @@ function Bubble({ role, label, text, note, usage, tone, action, quietAction, see
         </Link>
       )}
       {note && (
-        <span className="flex items-center gap-1.5 text-sm text-ink-muted">
-          <CheckCircle2 aria-hidden="true" className="size-4 text-faint" />
+        <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-ink-muted">
+          {notLive ? <span aria-hidden="true" className="mx-1 inline-flex size-2 shrink-0 rounded-full bg-warning" /> : <CheckCircle2 aria-hidden="true" className="size-4 text-faint" />}
           {note}
+          {notLive && (
+            <>
+              <span>{notLive.text}</span>
+              <button type="button" onClick={notLive.onClick} className="-mx-1 inline-flex min-h-11 items-center px-1 font-semibold text-ink underline underline-offset-4 lg:min-h-9">
+                {notLive.action}
+              </button>
+            </>
+          )}
         </span>
       )}
       {usage && (
