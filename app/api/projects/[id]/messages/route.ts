@@ -1,8 +1,11 @@
 import { ndjsonSender } from "@/lib/builder/stream";
+import { after } from "next/server";
 import { z } from "zod";
 import { json, guardBuilder } from "@/lib/api/guard";
 import { sendOwnerMessage, type BuilderEvent } from "@/lib/builder/service";
 import { businessProfileSchema } from "@/lib/builder/profile-schema";
+import { tellBuildEnded } from "@/lib/telegram/build-ended";
+import { services } from "@/lib/server/services";
 
 export const maxDuration = 300;
 
@@ -29,21 +32,45 @@ export async function POST(request: Request, ctx: RouteContext<"/api/projects/[i
   if (!g.ok) return g.response;
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(400, { error: "invalid" });
-  if (!(await g.builder.store.getProject(g.owner, id))) return json(404, { error: "not_found" });
+  const project = await g.builder.store.getProject(g.owner, id);
+  if (!project) return json(404, { error: "not_found" });
 
   let out: ReturnType<typeof ndjsonSender> | undefined;
+  // The owner closed the page (or lost the connection) before the change ended.
+  let left = false;
+  let last: BuilderEvent | null = null;
+  let ended!: () => void;
+  const run = new Promise<void>((resolve) => (ended = resolve));
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       out = ndjsonSender(controller);
-      const send = (event: BuilderEvent) => out?.send(event);
+      const send = (event: BuilderEvent) => {
+        if (event.type === "done" || event.type === "error" || event.type === "needs_confirm") last = event;
+        out?.send(event);
+      };
       // No abort signal: if the phone drops the connection, the change (already paid for) still
       // finishes and is saved; the owner sees it when they come back.
-      await sendOwnerMessage(g.builder, { ownerId: g.owner, projectId: id, text: parsed.data.text, languages: parsed.data.languages, confirmSize: parsed.data.confirmSize, confirmCost: parsed.data.confirmCost, profile: parsed.data.profile, onEvent: send });
-      out.close();
+      try {
+        await sendOwnerMessage(g.builder, { ownerId: g.owner, projectId: id, text: parsed.data.text, languages: parsed.data.languages, confirmSize: parsed.data.confirmSize, confirmCost: parsed.data.confirmCost, profile: parsed.data.profile, onEvent: send });
+        out.close();
+      } finally {
+        ended();
+      }
     },
     cancel() {
+      left = true;
       out?.cancel();
     },
+  });
+  // Kept alive past the response: the run itself, then (if nobody is watching any more) how it ended,
+  // on Telegram where the plan allows it.
+  after(async () => {
+    await run;
+    const tg = services().telegram;
+    if (!left || !tg) return;
+    const ending = last as BuilderEvent | null;
+    const siteName = (ending?.type === "done" && ending.siteName) || project.name || "";
+    await tellBuildEnded({ store: tg.store, client: tg.client, entitlements: services().entitlements, appUrl: (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "") }, { ownerId: g.owner, projectId: id, siteName, last: ending });
   });
   return new Response(stream, {
     headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" },

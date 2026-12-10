@@ -579,3 +579,9 @@
 - Decision: the share screen after publishing is the Publish dialog's success state (full screen on phones), not a new page. It reuses the dashboard's share links and QR panel and words. Telegram is the coral action; WhatsApp and the system share sheet sit beside it; Facebook stays on the dashboard.
 - Why: the owner is already there when the site goes live, and one set of share links and QR code keeps both places saying the same thing. Telegram is where Ethiopian customers are, so it gets the full-width button. A fourth button would crowd 360 px.
 
+## 2026-12-10: Telegram tells an owner how a change ended only when they left the page
+
+- Decision: the bot messages the owner about a change only when their page disconnected before it ended, and only with Telegram linked on a plan with Telegram alerts (the same rule as form answers). An owner who stays sees the result on the page, so no message.
+- Why: a message for every change would be noise; the point is the owner who walked away. Keeping the plan rule means one answer to "what does Telegram send me on my plan".
+- Limits accepted: it relies on the 40-an-hour change limit (each message needs a paid change run by the owner, to their own chat), so a future caller of `tellBuildEnded` must keep a limit. The site name is escaped, but Telegram may show a name that looks like an address as a link; only the owner reads it, and they chose the name.
+

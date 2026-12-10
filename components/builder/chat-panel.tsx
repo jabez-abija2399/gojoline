@@ -54,6 +54,8 @@ export interface UiMessage {
 }
 
 interface Props {
+  /** Under the build progress: the owner may close the page (and hears on Telegram when it's ready, if linked). */
+  leaveNote?: string;
   /** Building is paused: this notice replaces the welcome and the message box (nothing can be sent). */
   paused?: string;
   t: Messages["builder"];
@@ -107,7 +109,7 @@ const IDEAS = ["cafe", "shop", "clinic", "personal"] as const;
 const NEXT = ["contact", "orders", "news", "colours", "prices", "language"] as const;
 const chip = "min-h-11 shrink-0 whitespace-nowrap rounded-full border border-line bg-white px-3.5 text-sm font-medium lg:min-h-9 text-ink transition-colors hover:border-faint hover:bg-sunken";
 
-export function ChatPanel({ paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, onBlocks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, onPublish, credits, confirm, nextGrant, onBeforeSend, profile }: Props) {
+export function ChatPanel({ leaveNote, paused, t, messages, working, timeline, onSend, welcome, languages, hasSite, celebrate, onSeeSite, onPhotos, onLooks, onBlocks, draft, onDraft: setDraft, focusKey, onAttach, onCv, photoErrors, onUndo, onPublish, credits, confirm, nextGrant, onBeforeSend, profile }: Props) {
   const [undoing, setUndoing] = useState(false);
   const [attach, setAttach] = useState<{ busy: boolean; note?: string; error?: string }>({ busy: false });
   const listRef = useRef<HTMLDivElement>(null);
@@ -264,7 +266,7 @@ export function ChatPanel({ paused, t, messages, working, timeline, onSend, welc
           </div>
         )}
         {profile && !working && <ProfileCard key={profile.text} t={t} text={profile.text} edits={profile.edits} onEdits={profile.onEdits} onBuild={profile.onBuild} onEdit={profile.onEdit} />}
-        {working && timeline && <BuildTimeline t={t} timeline={timeline} />}
+        {working && timeline && <BuildTimeline t={t} timeline={timeline} leave={leaveNote} />}
         {working && !timeline && (
           <p role="status" className="flex items-center gap-2 font-medium text-ink">
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />

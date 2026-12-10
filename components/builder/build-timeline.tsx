@@ -13,7 +13,7 @@ export { nextTimeline, startTimeline, isSlowStep, SLOW_STEP_MS } from "./timelin
  * What the AI is doing right now, step by step, with a running clock. Only fixed step labels and
  * whitelisted section names: the model's own text (working notes such as colour checks) never shows.
  */
-export function BuildTimeline({ t, timeline }: { t: Messages["builder"]; timeline: Timeline }) {
+export function BuildTimeline({ t, timeline, leave }: { t: Messages["builder"]; timeline: Timeline; /** "You can close this page…" (with Telegram when the owner gets alerts there). */ leave?: string }) {
   const [now, setNow] = useState(() => timeline.startedAt);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -27,9 +27,12 @@ export function BuildTimeline({ t, timeline }: { t: Messages["builder"]; timelin
   // Adjusted while rendering (React's pattern for state that follows a prop), at the clock's last tick.
   if (since.id !== stepId) setSince({ id: stepId, at: now });
   const slow = since.id === stepId && isSlowStep(now - since.at);
+  // "You can close this page" only once a step runs long (quick changes stay quiet), then it stays.
+  const [showLeave, setShowLeave] = useState(false);
+  if (slow && leave && !showLeave) setShowLeave(true);
   // Screen readers hear only the step, once when it changes (not section names or streamed text),
-  // and the reassurance once when a step runs long.
-  const announced = slow ? t.tlSlow : announcedStep(t, timeline);
+  // and the reassurance (with the note) once when a step runs long.
+  const announced = slow ? (leave ? `${t.tlSlow}${t.tlSentenceEnd} ${leave}` : t.tlSlow) : announcedStep(t, timeline);
 
   return (
     <div role="group" aria-label={t.tlTitle} className="msg-in relative flex w-full max-w-[90%] shrink-0 flex-col gap-3 self-start overflow-hidden rounded-2xl rounded-bl-sm border border-line bg-white px-4 pt-4 pb-3 shadow-sm">
@@ -60,6 +63,11 @@ export function BuildTimeline({ t, timeline }: { t: Messages["builder"]; timelin
       {slow && (
         <p aria-hidden="true" className="text-sm text-ink-muted">
           {t.tlSlow}
+        </p>
+      )}
+      {showLeave && (
+        <p aria-hidden="true" className="border-t border-line pt-2 text-sm text-ink-muted">
+          {leave}
         </p>
       )}
     </div>
