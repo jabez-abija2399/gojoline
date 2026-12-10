@@ -51,6 +51,17 @@ describe("render", () => {
       site.name.en = original;
     }
   });
+  it("keeps a place for 'Open now' on the home page when the owner set weekly hours (filled in the browser)", () => {
+    expect(render("/")!.html).not.toContain("open-now");
+    site.business.week = { mon: { open: "08:00", close: "21:00" } };
+    try {
+      // The page is made at publish time, so it can't know the hour: the hero holds the line.
+      expect(render("/")!.html).toContain('class="open-now');
+      expect(render("/am")!.html).toContain('class="open-now');
+    } finally {
+      delete site.business.week;
+    }
+  });
   it("returns null for unknown pages", () => {
     expect(render("/nope")).toBeNull();
   });

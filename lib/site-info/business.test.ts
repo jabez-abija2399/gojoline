@@ -76,6 +76,15 @@ describe("publicPatch", () => {
   it("hides the banner when it is off, and says closed for now", () => {
     expect(publicPatch({ closedForNow: true, announcement: { on: false, text: { en: "Hi" } } }, labels, now).announcement).toEqual([{ en: "Closed for now", am: "ለጊዜው ዝግ ነው" }]);
   });
+  it("gives the site the weekly hours and closed days, so it can say whether it's open now", () => {
+    const hours = { mon: { open: "08:00", close: "18:00" }, sun: null };
+    expect(publicPatch({ hours, closedOn: "2026-11-16" }, labels, now).business).toMatchObject({ week: hours, closedOn: "2026-11-16" });
+    // A closed day that has passed is left out; "closed for now" wins over a day.
+    expect(publicPatch({ hours, closedOn: "2026-11-15" }, labels, now).business).not.toHaveProperty("closedOn");
+    expect(publicPatch({ closedForNow: true, closedOn: "2026-11-16" }, labels, now).business).toEqual({ closedForNow: true });
+    // The copy built into the pages at publish time never carries a closed day.
+    expect(publicPatch({ hours, closedOn: "2026-11-16" }, labels, 0, { baked: true }).business).not.toHaveProperty("closedOn");
+  });
   it("gives WhatsApp as digits and keeps the phone as typed", () => {
     expect(publicPatch({ phone: "0911 22 33 44", whatsapp: "0911223344" }, labels, now).business).toEqual({ phone: "0911 22 33 44", whatsapp: "251911223344" });
   });

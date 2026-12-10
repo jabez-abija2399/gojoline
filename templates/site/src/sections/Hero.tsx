@@ -1,6 +1,7 @@
 import { CountUp } from "../components/CountUp";
 import { Picture } from "../components/Picture";
 import { SplitWords } from "../components/SplitWords";
+import { hasWeek, OpenNow } from "../components/OpenNow";
 import { Stamp } from "../components/Stamp";
 import { useSite } from "../lib/context";
 import { uiText } from "../lib/i18n";
@@ -15,6 +16,15 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
   // Up to two lines, so a business open on other days at other times isn't made to look closed.
   const hours = (site.business.hours ?? []).slice(0, 2).map((h) => `${text(h.days)} · ${text(h.time)}`);
   const chip = first && page.path === "/" && section.hours !== false ? (hours.length ? hours : site.business.phone ? [site.business.phone] : undefined) : undefined;
+  // "Open now · closes 9:00 PM" on the home page's first screen, from the owner's weekly hours.
+  const status = first && page.path === "/" && section.hours !== false && hasWeek(site.business.week);
+  const statusLine = (centered = false) =>
+    status && (
+      <p className={`open-now-line enter ${centered ? "justify-center" : ""}`} style={{ "--i": 3 } as React.CSSProperties}>
+        <span aria-hidden="true" className="info-dot" />
+        <OpenNow />
+      </p>
+    );
   // A full-screen photo needs a photo: with only a drawing, the tinted banner reads better.
   const asked = section.variant ?? "split";
   const variant = asked === "immersive" && !section.image?.src ? "banner" : asked;
@@ -53,6 +63,7 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
           </Heading>
           {section.subheading && <p className="enter max-w-[56ch] text-lg" style={{ "--i": 2 } as React.CSSProperties}>{text(section.subheading)}</p>}
           {actions("btn-glass")}
+          {statusLine()}
           {facts && <Facts facts={facts} className="mt-4 border-t border-white/30 pt-5" />}
         </div>
         {section.stamp && <Stamp text={text(section.stamp)} className="stamp-on-photo absolute end-4 top-24 md:end-10 md:top-28" />}
@@ -81,6 +92,7 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
           </Heading>
           {section.subheading && <p className="enter max-w-[56ch] text-lg text-muted" style={{ "--i": 2 } as React.CSSProperties}>{text(section.subheading)}</p>}
           {actions()}
+          {statusLine()}
           {facts && <Facts facts={facts} className="mt-2 border-t border-line pt-6" />}
         </div>
       </section>
@@ -90,7 +102,7 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
   if (variant === "bento") {
     // The first screen as tiles: the heading on the photo, then hours, the two actions and the
     // facts each in a tile of their own. Every tile is something a visitor came to check.
-    const hoursTile = chip ?? (hours.length ? hours : undefined);
+    const hoursTile = chip ?? (hours.length ? hours : undefined) ?? (status ? [] : undefined);
     // Up to four small tiles fill the 2×2 beside the photo on wide screens; an odd last tile
     // spans the row so there is never a hole.
     const fixed = (hoursTile ? 1 : 0) + (section.primaryAction ? 1 : 0) + (section.secondaryAction ? 1 : 0);
@@ -111,6 +123,7 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
           {hoursTile && (
             <p className="bento-tile bento-hours enter" style={{ "--i": 2 } as React.CSSProperties}>
               <span className="font-semibold">{uiText("hours", lang)}</span>
+              {status && <OpenNow className="bento-line font-semibold" />}
               {hoursTile.map((line) => (
                 <span key={line} className="bento-line">
                   {line}
@@ -156,6 +169,7 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
           </Heading>
           {section.subheading && <p className="enter max-w-[60ch] text-lg" style={{ "--i": 2 } as React.CSSProperties}>{text(section.subheading)}</p>}
           {actions()}
+          {statusLine()}
           {facts && <Facts facts={facts} className="mt-4 border-t border-current/30 pt-5" />}
         </div>
       </section>
@@ -172,6 +186,7 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
           </Heading>
           {section.subheading && <p className="enter max-w-[60ch] text-lg text-muted" style={{ "--i": 2 } as React.CSSProperties}>{text(section.subheading)}</p>}
           {actions()}
+          {statusLine(true)}
           {section.image && (
             <div className="zoom mt-8 w-full rounded-site shadow-2xl shadow-primary/10">
               <Picture image={section.image} priority={first} wide sizes={site.theme.style === "museum" ? FULL : "(min-width: 1152px) 1104px, (min-width: 768px) 100vw, 225px"} className="aspect-[4/3] w-full rounded-site sm:aspect-[16/9]" />
@@ -199,6 +214,7 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
             </Heading>
             {section.subheading && <p className="enter max-w-[52ch] text-lg text-muted" style={{ "--i": 2 } as React.CSSProperties}>{text(section.subheading)}</p>}
             {actions()}
+            {statusLine()}
             {facts && <Facts facts={facts} className="mt-2 border-t border-line pt-6" />}
           </div>
           <div className="relative mx-auto w-full max-w-sm md:max-w-none">
@@ -231,12 +247,15 @@ export function Hero({ section, first }: { section: HeroSection; first: boolean 
             </div>
           </div>
           {section.stamp && <Stamp text={text(section.stamp)} className="absolute end-2 -top-8 size-24 md:-end-8 md:size-32" />}
-          {chip && (
+          {(chip || status) && (
             <p className="info-chip enter flex items-center gap-3 font-semibold" style={{ "--i": 5 } as React.CSSProperties}>
               <span aria-hidden="true" className="info-dot" />
               <span className="flex flex-col">
-                {chip.map((line) => (
-                  <span key={line}>{line}</span>
+                {status && <OpenNow before={uiText("hours", lang)} />}
+                {(chip ?? []).map((line) => (
+                  <span key={line} className={status ? "font-normal text-muted" : undefined}>
+                    {line}
+                  </span>
                 ))}
               </span>
             </p>

@@ -285,6 +285,36 @@
       margin-top: 0;
     }
   }
+  /* "Open now · closes 9:00 PM" under the hero's buttons (components/OpenNow). */
+  .open-now-line {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-weight: 600;
+  }
+  /* No dot until there is something to say; a hollow one when closed (the words say which). */
+  .open-now-line:has(.open-now:not(.is-ready)) .info-dot {
+    visibility: hidden;
+  }
+  .open-now-line:has(.is-ready:not(.is-open)) .info-dot,
+  .info-chip:has(.is-ready:not(.is-open)) .info-dot {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px currentColor;
+    opacity: 0.6;
+  }
+  /* On a photo: readable on any picture, and a dot in the text's colour. */
+  .hero-immersive .open-now-line {
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  }
+  .hero-immersive .open-now-line .info-dot {
+    background: currentColor;
+  }
+  /* The bento hours tile is half the width on phones: room for the line before it arrives. */
+  @media (max-width: 767px) {
+    .bento-hours .open-now {
+      min-block-size: 3lh;
+    }
+  }
   .info-dot {
     display: inline-block;
     width: 0.625rem;

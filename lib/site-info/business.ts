@@ -43,7 +43,12 @@ export const businessInfo = z
     /** Weekdays left out have no hours set (the site keeps its own). */
     hours: z.partialRecord(z.enum(WEEKDAYS), day).optional(),
     /** The Addis Ababa day (YYYY-MM-DD) the owner marked "closed today". */
-    closedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    closedOn: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), { message: "date" })
+      .nullable()
+      .optional(),
     /** Closed until the owner says otherwise. */
     closedForNow: z.boolean().optional(),
     announcement: z.object({ on: z.boolean(), text: bilingual(120) }).strict().optional(),
@@ -57,7 +62,18 @@ type Lang = "en" | "am";
 
 /** What the published site merges over its built-in content (the template's own shapes). */
 export interface PublicPatch {
-  business?: { phone?: string; telegram?: string; whatsapp?: string; address?: Text; hours?: { days: Text; time: Text }[] };
+  business?: {
+    phone?: string;
+    telegram?: string;
+    whatsapp?: string;
+    address?: Text;
+    hours?: { days: Text; time: Text }[];
+    /** The same hours by weekday, so the site can say "Open now · closes 9:00 PM". */
+    week?: NonNullable<BusinessInfo["hours"]>;
+    /** The day marked "closed today" and "closed for now", so that line says closed too. */
+    closedOn?: string;
+    closedForNow?: true;
+  };
   /** Lines for the thin strip above the menu: the closed notice first, then the owner's line. */
   announcement?: Text[];
 }
@@ -72,7 +88,7 @@ const filled = (t: Text | undefined): Text | undefined => {
 };
 
 /** The public, read-only patch for the site (only what the owner chose to show; nothing private). */
-export function publicPatch(info: BusinessInfo | null, labels: Record<Lang, InfoLabels>, now = Date.now()): PublicPatch {
+export function publicPatch(info: BusinessInfo | null, labels: Record<Lang, InfoLabels>, now = Date.now(), opts: { baked?: boolean } = {}): PublicPatch {
   if (!info) return {};
   const business: NonNullable<PublicPatch["business"]> = {};
   const phone = info.phone && normalizePhone(info.phone);
@@ -83,7 +99,14 @@ export function publicPatch(info: BusinessInfo | null, labels: Record<Lang, Info
   const address = filled(info.address);
   if (address) business.address = address;
   const hours = info.hours ? groupHours(info.hours, labels) : [];
-  if (hours.length) business.hours = hours;
+  if (hours.length) {
+    business.hours = hours;
+    business.week = info.hours!;
+  }
+  if (info.closedForNow) business.closedForNow = true;
+  // A closed day only ever applies to one day: built into the pages it would go stale, so it
+  // always comes at runtime (`baked` is the copy made at publish time).
+  else if (!opts.baked && info.closedOn && info.closedOn >= addisDay(now)) business.closedOn = info.closedOn;
 
   const announcement: Text[] = [];
   if (info.closedForNow) announcement.push(both((l) => labels[l].closedForNow));
