@@ -123,7 +123,9 @@ describe("photo check", () => {
       { content: [textBlock('{"ok": false, "reasons": ["phishing"]}')] },
     ]);
     const guard = new ContentGuard(new LLMContentClassifier(llm, new MemoryUsageLogger()));
-    const files = [page("Cafe"), { path: "images/menu.webp", data: await photo("#ffffff") }, { path: "assets/index.js", data: Buffer.from("x") }];
+    // The photo's phone copies (made by Gojoline from it) are not sent again.
+    const copies = [{ path: "images/menu.w480.webp", data: await photo("#fefefe") }, { path: "images/menu.w800.webp", data: await photo("#fdfdfd") }];
+    const files = [page("Cafe"), { path: "images/menu.webp", data: await photo("#ffffff") }, ...copies, { path: "assets/index.js", data: Buffer.from("x") }];
     const input = { files, source: {}, projectId: "p", ownerId: "u" };
     expect(await guard.check(input)).toEqual({ ok: true });
     const req = llm.requests[1]!.messages[0]!.content as { type: string }[];

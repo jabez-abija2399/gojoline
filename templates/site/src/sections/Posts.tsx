@@ -34,7 +34,7 @@ export function Posts({ section }: { section: PostsSection }) {
             return (
               <li key={slug} className="post-item">
                 <article id={slug} aria-labelledby={`${slug}-title`} className="card post-card reveal lift flex h-full scroll-mt-24 flex-col overflow-hidden">
-                  {post.image?.src && <Picture image={post.image} sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw" className="aspect-[16/10] w-full" />}
+                  {post.image?.src && <Picture image={post.image} sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 260px" className="aspect-[16/10] w-full" />}
                   <div className="flex flex-1 flex-col gap-2 p-5">
                     <ItemTitle id={`${slug}-title`} className="text-xl leading-snug">
                       {text(post.title)}

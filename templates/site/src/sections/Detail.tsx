@@ -27,7 +27,8 @@ export function galleryTile(i: number, n: number): { className: string; sizes: s
   const md = n === 1 ? 6 : i >= pairStart ? 3 : 2;
   const phone = wideOnPhone ? "col-span-2 aspect-[16/9]" : "aspect-square";
   const tablet = md === 6 ? "md:col-span-6 md:aspect-[16/9]" : md === 3 ? "md:col-span-3 md:aspect-[4/3]" : "md:col-span-2 md:aspect-square";
-  const sizes = md === 6 ? "(min-width: 1280px) 1216px, 100vw" : `(min-width: 768px) ${md === 3 ? 50 : 33}vw, ${wideOnPhone ? "100vw" : "50vw"}`;
+  // Phone values are hints below the real width (as in Picture): a 3× phone takes an 800 px file, never the 1600 px photo.
+  const sizes = md === 6 ? "(min-width: 1280px) 1216px, (min-width: 768px) 100vw, 260px" : `(min-width: 768px) ${md === 3 ? 50 : 33}vw, ${wideOnPhone ? "260px" : "160px"}`;
   return { className: `${phone} ${tablet}`, sizes };
 }
 
@@ -137,7 +138,7 @@ export function Detail({ ctx }: { ctx: DetailContext }) {
               {b.heading ? <h2 className="font-heading text-2xl leading-tight md:text-3xl">{text(b.heading)}</h2> : <span aria-hidden="true" />}
               <div className="flex flex-col gap-6">
                 <p className="max-w-[65ch] whitespace-pre-line text-lg leading-relaxed">{text(b.body)}</p>
-                {b.image?.src && <Picture image={b.image} sizes="(min-width: 768px) 66vw, 100vw" className="wipe aspect-[3/2] w-full rounded-site" />}
+                {b.image?.src && <Picture image={b.image} sizes="(min-width: 768px) 66vw, 260px" className="wipe aspect-[3/2] w-full rounded-site" />}
               </div>
             </section>
           ))}

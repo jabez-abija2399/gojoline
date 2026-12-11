@@ -193,8 +193,11 @@ export class ContentGuard implements PublishGuard {
     // Pay details are labelled, so the check sees who collects the money and for which site.
     const verdict = await this.classifier.classify([paymentContext(siteJson), source || text].filter(Boolean).join("\n\n"), ctx);
     if (!verdict.ok || !this.classifier.classifyImages) return verdict;
-    // The owner's photos: words or scenes inside them never reach the text check.
-    const photos = input.files.filter((f) => /^images\/[\w.-]+\.(?:webp|png|jpe?g|avif)$/i.test(f.path)).map((f) => ({ name: f.path, data: f.data }));
+    // The owner's photos: words or scenes inside them never reach the text check. Their phone
+    // copies (<name>.w480.webp, .w800.webp) are made by us from the same photo: checked once, as the photo.
+    const photos = input.files
+      .filter((f) => /^images\/[\w.-]+\.(?:webp|png|jpe?g|avif)$/i.test(f.path) && !/\.w(?:480|800)\.webp$/.test(f.path))
+      .map((f) => ({ name: f.path, data: f.data }));
     return photos.length ? this.classifier.classifyImages(photos, ctx) : verdict;
   }
 }

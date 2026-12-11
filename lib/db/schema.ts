@@ -647,6 +647,9 @@ export const projectAssets = pgTable(
     height: integer("height").notNull(),
     size: integer("size").notNull(),
     data: bytea("data").notNull(),
+    /** Copies 480 and 800 px wide for phones (lib/cloud/images.ts photoSizes). Made on upload; older photos get them on their next build. Not counted in `size`. */
+    data480: bytea("data_480"),
+    data800: bytea("data_800"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("project_assets_name_uq").on(t.projectId, t.name)],

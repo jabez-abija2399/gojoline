@@ -64,9 +64,11 @@ class MemorySiteSandbox extends MemoryWorkspace implements SiteSandbox {
     const custom = customSections(this.files.get("src/site.json"));
     const page = (lang: "en" | "am") =>
       `<!doctype html><html lang="${lang}"><head><title>${clean(name)}</title><script type="module" src="/assets/index-test.js"></script></head><body><h1>${clean(name)}</h1>${custom.map((s) => `<section id="${s.id}" data-custom="${s.id}" class="custom-section section"><h2>${clean(s.heading[lang] ?? "")}</h2></section>`).join("")}<footer><a href="${env.VITE_REPORT_URL ?? ""}">Report</a></footer></body></html>`;
-    const files = [{ path: "index.html", data: Buffer.from(page("en")) }, { path: "assets/index-test.js", data: Buffer.from("console.log(1)") }];
+    const files: { path: string; data: Buffer }[] = [{ path: "index.html", data: Buffer.from(page("en")) }, { path: "assets/index-test.js", data: Buffer.from("console.log(1)") }];
     // A site with special sections also gets its Amharic page and a stylesheet (the admin's preview reads them).
     if (custom.length) files.push({ path: "am/index.html", data: Buffer.from(page("am")) }, { path: "assets/index-test.css", data: Buffer.from(".custom-section{padding:16px}") });
+    // Like Vite, everything in public/images/ goes into the build as it is in the sandbox.
+    for (const [p, data] of this.assets) files.push({ path: p.replace(/^public\//, ""), data });
     return { ...build, files };
   }
 }
