@@ -28,6 +28,7 @@ Every slice meets these before it is ticked in `docs/ROADMAP.md`. They apply to 
 | Interaction to Next Paint | ≤ 200 ms | ≤ 200 ms |
 | Cumulative Layout Shift | ≤ 0.1 | ≤ 0.05 |
 | JavaScript sent on first load | ≤ 200 KB gzip | ≤ 50 KB gzip (Preact; 100 KB for a React rollback build) |
+| First photo of a page, as a 360 px phone (3× screen) downloads it | n/a | ≤ 100 KB (library photos and owner uploads; decision 2026-12-10) |
 
 - Server Components by default; client components only for interactivity.
 - Images: modern formats (AVIF/WebP), responsive sizes, lazy below the fold, explicit width and height.

@@ -444,9 +444,16 @@ export async function buildLiveFiles(
     reportError("build inputs changed during a publish build", new Error(changed.join(",")), { projectId: site.projectId });
     return { ok: false, output: `changed during the build: ${changed.join(", ")}`, changed };
   }
-  // Sample photos are published from our own library, never from the sandbox's copy: a name
-  // that isn't in the library is dropped.
+  // Sample photos are published from our own library and owner photos (with their phone copies)
+  // from the photo store, never from the sandbox's copy: the sandbox is shared with the preview,
+  // keeps files of deleted photos and the AI can write there. A name that isn't ours is dropped,
+  // so every published photo is one the photo check below sees (or a copy we made of it).
+  const ours = new Map(photos.map((p) => [p.path.replace(/^public\//, ""), p.data]));
   const files = build.files.flatMap((f) => {
+    if (f.path.startsWith("images/")) {
+      const data = ours.get(f.path);
+      return data ? [{ path: f.path, data }] : [];
+    }
     const name = /^stock\/([a-z0-9-]+\.webp)$/.exec(f.path)?.[1];
     if (!f.path.startsWith("stock/")) return [f];
     const data = name ? libraryPhoto(name) : null;

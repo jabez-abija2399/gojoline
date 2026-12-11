@@ -73,7 +73,7 @@ export function Cards({ section }: { section: CardsSection }) {
                   {item.meta && item.meta.length > 0 && <span className="shrink-0 text-muted max-sm:hidden">{item.meta.map((m) => text(m)).join(" · ")}</span>}
                   {item.image?.src && (
                     <span aria-hidden="true" className="index-preview">
-                      <Picture image={item.image} sizes="320px" className="aspect-[4/3] w-full rounded-site" />
+                      <Picture image={item.image} sizes="260px" className="aspect-[4/3] w-full rounded-site" />
                     </span>
                   )}
                 </>

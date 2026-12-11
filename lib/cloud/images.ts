@@ -29,6 +29,37 @@ export async function processImage(input: Buffer): Promise<ImageResult> {
   }
 }
 
+/**
+ * The most a phone downloads for the first photo of a page (docs/QUALITY.md). A phone takes an
+ * owner photo's 800 px copy at most, so that copy is kept under it.
+ */
+export const HERO_PHOTO_BYTES = 100 * 1024;
+
+export interface PhotoSizes {
+  w480: Buffer;
+  w800: Buffer;
+}
+
+/**
+ * The smaller copies of an owner photo that phones download instead of the 1600 px one: 480 and
+ * 800 px wide (never wider than the photo). The 800 px copy steps down in quality until it fits
+ * HERO_PHOTO_BYTES; it stays 800 px wide (its `800w` in the site's srcset is true, so a tablet
+ * never gets a smaller picture stretched). Made from our own re-encoded WebP, never from the uploaded bytes.
+ */
+export async function photoSizes(data: Buffer): Promise<PhotoSizes> {
+  const at = (width: number, quality: number) => sharp(data, { limitInputPixels: 4_000_000 }).resize({ width, withoutEnlargement: true }).webp({ quality }).toBuffer();
+  const [w480, first] = await Promise.all([at(480, 75), at(800, 75)]);
+  let w800 = first;
+  for (const quality of [65, 55, 45, 35, 25]) {
+    if (w800.length <= HERO_PHOTO_BYTES) break;
+    w800 = await at(800, quality);
+  }
+  return { w480, w800 };
+}
+
+/** The file name of a photo's smaller copy: `front.webp` → `front.w480.webp` (an upload's name never has a dot before .webp). */
+export const sizedName = (name: string, width: 480 | 800) => name.replace(/\.webp$/, `.w${width}.webp`);
+
 /** Safe file name from the upload's name: lowercase, dashes, .webp. */
 export function assetName(original: string, taken: (name: string) => boolean): string {
   const base =

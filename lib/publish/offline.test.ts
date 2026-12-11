@@ -134,6 +134,24 @@ describe("publish extras", () => {
     expect(built[0]!.VITE_LIVE).toBeUndefined();
   });
 
+  it("publishes owner photos and their phone copies from the photo store, never what the sandbox keeps", async () => {
+    const p = await deps.store.createProject("alice", { name: "Selam Coffee", locale: "en" });
+    await deps.store.addVersion("alice", { projectId: p.id, summary: "v1", files: { "src/site.ts": siteTs } });
+    await deps.assets!.add("alice", p.id, { name: "front.webp", mime: "image/webp", width: 10, height: 10, data: Buffer.from("front") });
+    // Left in the shared sandbox by an earlier preview: a deleted photo and its copy (never checked again).
+    const sb = await deps.sandboxes.open(p.id, null);
+    await sb.writeAssets([
+      { path: "public/images/gone.webp", data: Buffer.from("deleted") },
+      { path: "public/images/gone.w800.webp", data: Buffer.from("unchecked") },
+    ]);
+    const r = await publishSite(deps, alice, p.id, "selam-coffee");
+    if (!r.ok) throw new Error(r.error);
+    const images = (publisher.published.get("selam-coffee") ?? []).filter((f) => f.path.startsWith("images/"));
+    expect(images.map((f) => f.path).sort()).toEqual(["images/front.w480.webp", "images/front.w800.webp", "images/front.webp"]);
+    // Not a real picture, so its copies are the photo itself.
+    expect(images.every((f) => f.data.toString() === "front")).toBe(true);
+  });
+
   it("bakes the business details and banner into the build, but never \"closed today\"", async () => {
     const p = await deps.store.createProject("alice", { name: "Selam Coffee", locale: "en" });
     await deps.store.addVersion("alice", { projectId: p.id, summary: "v1", files: { "src/site.ts": siteTs } });
