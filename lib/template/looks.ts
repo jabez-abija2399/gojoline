@@ -5,7 +5,7 @@ import { LOOK_IDS, LOOKS, type LookId } from "./look-ids";
 
 export { LOOK_IDS, LOOKS, type LookId };
 
-type Theme = { primary: string; accent: string; background: string; text: string; highlight?: string; font: string; radius: string; style?: string };
+type Theme = { primary: string; accent: string; background: string; text: string; highlight?: string; font: string; radius: string; style?: string; signature?: string };
 
 export function lookTheme(look: LookId): Theme {
   return (JSON.parse(presetSiteJson(LOOKS[look])) as { theme: Theme }).theme;
@@ -34,6 +34,8 @@ export function applyLook(siteJson: string, look: LookId, keepColours: boolean):
       ownColours = true;
     }
   }
+  // The site's signature detail is its own, not the look's: it stays.
+  if (site.theme?.signature) theme = { ...theme, signature: site.theme.signature };
   const next = { ...site, theme };
   if (!siteSchema.safeParse(next).success) return { ok: false, error: "invalid_site" };
   return { ok: true, siteJson: `${JSON.stringify(next, null, 2)}\n`, ownColours };

@@ -256,6 +256,11 @@ export function onlyUsedStyles(): Plugin {
         this.addWatchFile(siteJson);
         return /"type"\s*:\s*"posts"/.test(readSite()) ? null : "";
       }
+      // A signature band's styles: only for a site that has one.
+      if (/\/src\/signature\.css$/.test(id.split("?")[0]!)) {
+        this.addWatchFile(siteJson);
+        return /"signature"\s*:\s*"(tibeb|mesob)"/.test(readSite()) ? null : "";
+      }
       if (/\/src\/order\.css$/.test(id.split("?")[0]!)) {
         this.addWatchFile(siteJson);
         return ordering() ? null : "";
@@ -280,7 +285,7 @@ export function onlyUsedStyles(): Plugin {
     },
     handleHotUpdate({ file, server }) {
       if (file !== siteJson) return;
-      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Booking\.tsx|Art\.tsx|Icon\.tsx)|lib\/(availability|custom)\.ts|sections\/[A-Za-z]+\.tsx|order\.css|booking\.css|posts\.css|detail\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
+      for (const mod of server.moduleGraph.idToModuleMap.values()) if (mod.id && (own.test(mod.id.split("?")[0]!) || /\/src\/(components\/(pointer\.ts|art-app\.tsx|Order\.tsx|Booking\.tsx|Art\.tsx|Icon\.tsx)|lib\/(availability|custom)\.ts|sections\/[A-Za-z]+\.tsx|order\.css|booking\.css|posts\.css|detail\.css|signature\.css)$/.test(mod.id.split("?")[0]!))) server.reloadModule(mod);
     },
   };
 }

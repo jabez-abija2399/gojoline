@@ -716,6 +716,13 @@ export interface Theme {
    * art fairs, artists' collectives, cultural centres).
    */
   style?: "warm" | "editorial" | "bold" | "clean" | "luxe" | "swiss" | "bento" | "organic" | "cinematic" | "brutal" | "calm" | "kinetic" | "grand" | "avant" | "precise" | "monochrome" | "drafting" | "noir" | "folio" | "estate" | "voyage" | "museum";
+  /**
+   * The site's one signature detail, a band on the lower edge of the home page's first section in
+   * the theme's own colours: tibeb (a woven border, like the edge of a shamma), mesob (a woven
+   * zigzag, like a mesob basket). Leave it out for none. Only warm, editorial, bold, clean, bento,
+   * organic, cinematic, brutal and kinetic show it; other styles ignore it.
+   */
+  signature?: "tibeb" | "mesob";
 }
 
 export interface Business {

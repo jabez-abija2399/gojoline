@@ -7,6 +7,7 @@ import { keywordCheck } from "@/lib/safety/keywords";
 import { normalizeText } from "@/lib/safety/guard";
 import { runAgent, type AgentEvent, type AgentRunResult } from "@/lib/agent/loop";
 import { agentSystemPrompt, formatExampleWithoutLook, userTurn } from "@/lib/agent/prompt";
+import { variationBlock } from "@/lib/agent/variation";
 import { profileBlock, type BusinessProfile } from "./profile";
 import type { LLMProvider, MessageParam } from "@/lib/providers/llm/types";
 import type { UsageLogger } from "@/lib/providers/llm/usage-log";
@@ -244,7 +245,7 @@ export async function sendOwnerMessage(
       workspace: lazy,
       system: agentSystemPrompt(),
       history: historyFrom(previous),
-      userContent: userTurn(input.text, siteJson, photos, input.languages, siteJson ? undefined : starterSiteJson(), !latest && input.profile ? profileBlock(input.profile) : ""),
+      userContent: userTurn(input.text, siteJson, photos, input.languages, siteJson ? undefined : starterSiteJson(), !latest && input.profile ? profileBlock(input.profile) : "", variationBlock(project.id)),
       model: deps.model,
       usage: deps.usage,
       context: { userId: input.ownerId, projectId: project.id },
