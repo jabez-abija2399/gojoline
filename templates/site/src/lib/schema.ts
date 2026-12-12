@@ -5,6 +5,7 @@ import { sectionSchemas } from "../sections/registry.ts";
 import { missingLanguages } from "./custom-content.ts";
 
 import { anchorClashes, anchorClashMessage } from "./anchors.ts";
+import { PAY_WAYS } from "./pay-ways.ts";
 
 /** Custom sections a site may have (pilot): each is code to check, build and keep up. */
 export const MAX_CUSTOM_SECTIONS = 3;
@@ -60,6 +61,7 @@ export const siteSchema = z
           )
           .optional(),
         social: z.object({ facebook: socialUrl(["facebook.com", "fb.com"]).optional(), instagram: socialUrl(["instagram.com"]).optional(), tiktok: socialUrl(["tiktok.com"]).optional() }).strict().optional(),
+        payWith: z.array(z.enum(PAY_WAYS)).max(PAY_WAYS.length).refine((w) => new Set(w).size === w.length, "Ways to pay must be unique").optional(),
       })
       .strict(),
     ordering: z.object({ enabled: z.boolean(), delivery: z.boolean().optional() }).strict().optional(),

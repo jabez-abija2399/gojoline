@@ -136,7 +136,9 @@ Follow the order for the kind of business in the table above. For a kind that is
 
 On phones a bar with Call and Telegram (or WhatsApp) appears by itself when `business.phone`, `telegram` or `whatsapp` is set, so fill those in whenever the owner gives them. The `split` hero also shows the first `business.hours` lines beside its picture; don't repeat the hours in the hero `eyebrow`, use it for the place or what makes the business special. When the owner gives opening hours, also fill `business.week` with the same hours by weekday in 24-hour Addis Ababa time (`"mon": { "open": "08:00", "close": "21:00" }`, `null` for a closed day, a close before the open for a night that runs past midnight; leave out days they didn't say). With it, the home page's first screen and the contact section say "Open now · closes 9:00 PM" or when it opens next (Amharic uses the Ethiopian clock); a hero with `"hours": false` leaves it out.
 
-Owners can also change the phone, Telegram, WhatsApp, address, opening hours and a one-line banner in their dashboard without you; the live site shows those over `business` and `announcement` (it keeps yours when they set nothing).
+When the owner says how customers pay, fill `business.payWith` with those ways only, from `telebirr`, `cbe`, `awash`, `dashen`, `abyssinia`, `bank` (another bank's transfer), `cash` and `card`: the contact section and the footer then say "We accept Telebirr · CBE · Cash". Never guess one (a café does not take cards because cafés often do); with nothing said, leave it out and the line doesn't show. Accounts in a `pay` section are added to the line by themselves.
+
+Owners can also change the phone, Telegram, WhatsApp, address, opening hours, how customers pay and a one-line banner in their dashboard without you; the live site shows those over `business` and `announcement` (it keeps yours when they set nothing).
 
 For a person, use first-person, warm copy; `highlights` and `facts` only with facts they gave; no prices unless they gave them; leave out `business.hours` and `business.week`.
 
@@ -213,6 +215,7 @@ A `pay` section shows where customers send money: `methods` of `{ "kind": "teleb
 
 - Add it when the owner gives a Telebirr number or a bank account and wants to be paid by transfer: fees, deposits, orders paid in advance, donations to a church or NGO (with `give` for amounts). Put it on the page where people decide to pay (order, booking or giving page), or a "/pay" page.
 - Only the numbers and names the owner gave; never invent or "fix" them. Without them, ask (an account written as "[account number]" stops publishing until it's real).
+- Never ask for money first unless the owner said so: no "pay a deposit to confirm", "send payment before we reply" or "pay in advance" in any heading, intro, note, FAQ answer or button. Paying first is what scams on Telegram ask for, so it makes a real business look like one. When the owner does take a deposit or payment in advance, say it plainly once, with what it is for and what happens next ("A 200 Birr deposit holds your table; we confirm by phone"), where people pay.
 
 ## Design and motion
 

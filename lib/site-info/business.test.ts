@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { businessInfo, groupHours, mapLink, publicPatch, type InfoLabels } from "./business";
+import { PAY_WAYS as TEMPLATE_PAY_WAYS } from "../../templates/site/src/lib/pay-ways";
+import { businessInfo, groupHours, mapLink, publicPatch, sitePay, type InfoLabels } from "./business";
+import { PAY_WAYS } from "./pay-ways";
 import { formatClock } from "./hours";
 
 const span = (a: string, b: string) => ({ en: `${formatClock(a, "en")}–${formatClock(b, "en")}`, am: `${formatClock(a, "am")}–${formatClock(b, "am")}` });
@@ -36,6 +38,9 @@ describe("businessInfo validation", () => {
     [{ hours: { funday: null } }],
     [{ closedOn: "today" }],
     [{ extra: "field" }],
+    [{ payWith: ["bitcoin"] }],
+    [{ payWith: ["cash", "cash"] }],
+    [{ payWith: "cash" }],
   ])("refuses %j", (input) => {
     expect(businessInfo.safeParse(input).success).toBe(false);
   });
@@ -60,6 +65,26 @@ it("formats clock times per language", () => {
   expect(formatClock("07:30", "en").replace(/\s/g, " ")).toBe("7:30 AM");
   expect(formatClock("19:00", "en").replace(/\s/g, " ")).toBe("7:00 PM");
   expect(formatClock("07:30", "am")).toMatch(/^7:30/);
+});
+
+describe("ways to pay", () => {
+  it("go to the site in its order, an empty list included (the owner took them all off)", () => {
+    expect(publicPatch(businessInfo.parse({ payWith: ["cash", "telebirr"] }), labels).business?.payWith).toEqual(["telebirr", "cash"]);
+    expect(publicPatch(businessInfo.parse({ payWith: [] }), labels).business?.payWith).toEqual([]);
+    expect(publicPatch(businessInfo.parse({ phone: "0911223344" }), labels).business).not.toHaveProperty("payWith");
+  });
+
+  it("the site's own list starts the owner's boxes, with its pay accounts apart; unknown ways left out", () => {
+    const pay = { type: "pay", methods: [{ kind: "awash" }, { kind: "other" }, { kind: "bitcoin" }] };
+    expect(sitePay(JSON.stringify({ business: { payWith: ["cash", "bitcoin", "cbe"] }, pages: [{ sections: [pay] }] }))).toEqual({ own: ["cbe", "cash"], accounts: ["awash", "bank"] });
+    expect(sitePay(JSON.stringify({ business: {} }))).toEqual({ own: [], accounts: [] });
+    expect(sitePay("{oops")).toEqual({ own: [], accounts: [] });
+    expect(sitePay(undefined)).toEqual({ own: [], accounts: [] });
+  });
+
+  it("are the same list, in the same order, as the site template's", () => {
+    expect([...PAY_WAYS]).toEqual(TEMPLATE_PAY_WAYS);
+  });
 });
 
 describe("publicPatch", () => {

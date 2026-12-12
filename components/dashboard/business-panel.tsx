@@ -6,6 +6,7 @@ import type { Messages } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 import { format } from "@/lib/i18n/format";
 import { WEEKDAYS, groupHours, mapLink, type Weekday } from "@/lib/site-info/hours";
+import { PAY_WAYS, type PayWay } from "@/lib/site-info/pay-ways";
 
 type Lang = "en" | "am";
 type Text = Partial<Record<Lang, string>>;
@@ -19,6 +20,8 @@ interface Info {
   closedOn?: string | null;
   closedForNow?: boolean;
   announcement?: { on: boolean; text: Text };
+  /** Left out until the owner ticks a box: the site keeps its own list. */
+  payWith?: PayWay[];
 }
 
 const input = "min-h-11 w-full rounded-lg border border-input bg-white px-3 text-base";
@@ -30,6 +33,7 @@ const addisToday = () => new Date(Date.now() + 3 * 3_600_000).toISOString().slic
 export function BusinessPanel({ t, locale, projectId, state }: { t: Messages["dashboard"]; locale: Locale; projectId: string; state: { live: boolean; outdated: boolean } }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [languages, setLanguages] = useState<Lang[]>(["en"]);
+  const [sitePay, setSitePay] = useState<{ own: PayWay[]; accounts: PayWay[] }>({ own: [], accounts: [] });
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [save, setSave] = useState<{ kind: "idle" | "saving" | "saved" | "error"; text?: string }>({ kind: "idle" });
@@ -38,10 +42,11 @@ export function BusinessPanel({ t, locale, projectId, state }: { t: Messages["da
     let cancelled = false;
     fetch(`/api/projects/${projectId}/business`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load"))))
-      .then((d: { business: Info; languages: Lang[] }) => {
+      .then((d: { business: Info; languages: Lang[]; sitePay?: { own: PayWay[]; accounts: PayWay[] } }) => {
         if (cancelled) return;
         setInfo(d.business);
         setLanguages(d.languages.length ? d.languages : ["en"]);
+        if (d.sitePay) setSitePay(d.sitePay);
       })
       .catch(() => !cancelled && setError(true));
     return () => {
@@ -76,6 +81,12 @@ export function BusinessPanel({ t, locale, projectId, state }: { t: Messages["da
     set({ hours });
   };
   const today = addisToday();
+  const payWith = info.payWith ?? sitePay.own;
+  const togglePay = (w: PayWay, on: boolean) => set({ payWith: PAY_WAYS.filter((x) => (x === w ? on : payWith.includes(x))) });
+  // As the site writes it: the owner's ways and its pay-section accounts, in the site's order and short names.
+  const payText = PAY_WAYS.filter((w) => payWith.includes(w) || sitePay.accounts.includes(w))
+    .map((w) => t.payShort[w])
+    .join(" · ");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,7 +105,7 @@ export function BusinessPanel({ t, locale, projectId, state }: { t: Messages["da
   const notice = info.closedForNow ? t.info.closedForNowNotice : info.closedOn === today ? t.info.closedTodayNotice : null;
   const banner = info.announcement?.on ? (info.announcement.text[locale] || info.announcement.text.en || info.announcement.text.am) : null;
   const address = info.address?.[locale] || info.address?.en || info.address?.am || "";
-  const empty = !notice && !banner && !info.phone && !info.whatsapp && !info.telegram && !address && hours.length === 0;
+  const empty = !notice && !banner && !info.phone && !info.whatsapp && !info.telegram && !address && hours.length === 0 && !payText;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem] lg:items-start">
@@ -164,6 +175,28 @@ export function BusinessPanel({ t, locale, projectId, state }: { t: Messages["da
           <Check id="bi-now" checked={Boolean(info.closedForNow)} onChange={(on) => set({ closedForNow: on })} label={t.closedForNow} hint={t.closedForNowHint} />
         </section>
 
+        <section aria-labelledby="dash-pay-title" className={card}>
+          <div className="flex flex-col gap-1">
+            <h2 id="dash-pay-title" className="text-base font-semibold">{t.payTitle}</h2>
+            <p id="dash-pay-hint" className="text-sm text-ink-muted">{t.payHint}</p>
+          </div>
+          <div role="group" aria-labelledby="dash-pay-title" aria-describedby="dash-pay-hint" className="grid gap-2 sm:grid-cols-2">
+            {PAY_WAYS.map((w) => {
+              // An account in the "How to pay" section always shows: ticked, changed there.
+              const fixed = sitePay.accounts.includes(w);
+              return (
+                <label key={w} className={`flex min-h-12 items-center gap-3 rounded-xl border border-line px-3 py-2 transition-colors has-[:checked]:border-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-link ${fixed ? "bg-sunken" : "cursor-pointer hover:border-faint"}`}>
+                  <input type="checkbox" checked={fixed || payWith.includes(w)} disabled={fixed} onChange={(e) => togglePay(w, e.target.checked)} className="size-6 shrink-0 accent-ink focus-visible:outline-none" />
+                  <span className="flex flex-col">
+                    <span className="font-medium">{t.payWays[w]}</span>
+                    {fixed && <span className="text-sm text-ink-muted">{t.payFromAccounts}</span>}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </section>
+
         <section aria-labelledby="dash-banner-title" className={card}>
           <h2 id="dash-banner-title" className="text-base font-semibold">{t.banner}</h2>
           <Check id="bi-banner" checked={Boolean(info.announcement?.on)} onChange={(on) => set({ announcement: { text: info.announcement?.text ?? {}, on } })} label={t.bannerOn} hint={t.bannerHint} />
@@ -216,6 +249,12 @@ export function BusinessPanel({ t, locale, projectId, state }: { t: Messages["da
                       ))}
                     </dl>
                   </div>
+                )}
+                {payText && (
+                  <p className="text-sm">
+                    <span className="font-semibold">{t.weAccept}</span>
+                    {locale === "am" ? "፦" : ":"} {payText}
+                  </p>
                 )}
               </>
             )}

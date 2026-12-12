@@ -153,11 +153,19 @@ test("business info: saved without AI and served by the public Data API", async 
   await page.getByLabel("Show a banner at the top of your site").check();
   // Sites in two languages get one banner box per language.
   await page.getByLabel(/^Banner (text|in English)$/).fill("Free delivery in Bole");
+  // How customers can pay: only what the owner ticks, in the site's order.
+  const pay = page.getByRole("group", { name: "How customers can pay" });
+  await pay.getByRole("checkbox", { name: "Cash", exact: true }).check();
+  await pay.getByRole("checkbox", { name: "Telebirr", exact: true }).check();
   // The preview shows what the site will.
   const preview = page.getByRole("complementary", { name: /Preview/ });
   await expect(preview.getByText("Free delivery in Bole")).toBeVisible();
+  await expect(preview.getByText("Telebirr · Cash", { exact: false })).toBeVisible();
   await expect(preview.getByText("Mon–Fri")).toBeVisible();
   await expect(preview.getByText(/7:30\sAM–7:00\sPM/)).toBeVisible();
+  // From the top: wherever filling the form left the page, the sticky header half-covers whatever
+  // sits under it, and axe counts a half-covered box as a small target.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoSeriousA11yIssues(page);
   await expectNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Save" }).click();
@@ -190,6 +198,7 @@ test("business info: saved without AI and served by the public Data API", async 
       ],
       // By weekday too, so the site can say "Open now · closes 7:00 PM".
       week: { mon: { open: "07:30", close: "19:00" }, tue: { open: "07:30", close: "19:00" }, wed: { open: "07:30", close: "19:00" }, thu: { open: "07:30", close: "19:00" }, fri: { open: "07:30", close: "19:00" }, sun: null },
+      payWith: ["telebirr", "cash"],
     },
     announcement: [{ en: "Free delivery in Bole" }],
   });

@@ -1,4 +1,5 @@
 import { allPages } from "./details";
+import { payKinds } from "./pay-ways";
 import type { Lang, Site } from "./types";
 
 /*
@@ -16,6 +17,8 @@ export function pageDataOf(from: Site, path: string, lang?: Lang): Site {
   const card = from.pages.some((p) => p.path === path) ? undefined : allPages(from).find((p) => p.path === path);
   const data: Site = {
     ...from,
+    // "We accept ..." in the footer counts every page's pay accounts, which aren't sent.
+    payKinds: payKinds(from),
     pages: [
       ...from.pages.map((p) => {
         if (p.path === path) return withSlugsOnly(p);

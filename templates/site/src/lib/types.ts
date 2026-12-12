@@ -737,7 +737,16 @@ export interface Business {
   /** Owner's dashboard only: closed until they say otherwise. */
   closedForNow?: boolean;
   social?: { facebook?: string; instagram?: string; tiktok?: string };
+  /**
+   * How customers can pay, as the owner said it (never guess): shown as one line, "We accept
+   * Telebirr · CBE · Cash", in the contact section and the footer. Account kinds of a `pay`
+   * section are added by themselves.
+   */
+  payWith?: PayWay[];
 }
+
+/** Ways to pay a business shows: telebirr, cbe (Commercial Bank of Ethiopia), awash, dashen, abyssinia, bank (another bank's transfer), cash, card. */
+export type PayWay = "telebirr" | "cbe" | "awash" | "dashen" | "abyssinia" | "bank" | "cash" | "card";
 
 export type Week = Partial<Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun", { open: string; close: string } | null>>;
 
@@ -765,6 +774,8 @@ export interface Site {
    */
   ordering?: Ordering;
   pages: Page[];
+  /** Built for each page's browser data (the kinds of its `pay` sections' accounts). Never in site.json. */
+  payKinds?: PayWay[];
   /** Filled in by Gojoline at publish time. Do not edit. */
   meta?: { url?: string; siteId?: string; dataApiUrl?: string; reportUrl?: string; badge?: boolean };
 }

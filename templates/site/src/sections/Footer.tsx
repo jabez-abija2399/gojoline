@@ -1,6 +1,7 @@
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import { publishMeta } from "../lib/meta";
+import { payLine } from "../lib/pay-ways";
 
 const link = "inline-flex min-h-11 items-center underline underline-offset-4";
 
@@ -11,7 +12,8 @@ export function Footer() {
   const tel = b.phone?.replace(/[^\d+]/g, "");
   const navPages = site.pages.filter((p) => p.nav);
   const social = Object.entries(b.social ?? {}).filter((e): e is [string, string] => typeof e[1] === "string");
-  const hasContact = Boolean(b.phone || b.email || b.address);
+  const pay = payLine(site, lang);
+  const hasContact = Boolean(b.phone || b.email || b.address || pay);
   return (
     <footer className="site-footer bg-accent text-on-accent">
       <div className="container-site grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr] lg:py-16">
@@ -44,6 +46,12 @@ export function Footer() {
               </a>
             )}
             {b.address && <p>{text(b.address)}</p>}
+            {pay && (
+              <p className="pt-2">
+                {uiText("weAccept", lang)}
+                {lang === "am" ? "፦" : ":"} {pay}
+              </p>
+            )}
           </div>
         )}
         {(b.hours?.length ?? 0) > 0 ? (
