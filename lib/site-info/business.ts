@@ -2,6 +2,7 @@ import { z } from "zod";
 import { normalizePhone } from "@/lib/dashboard/phone";
 import { addisDay } from "@/lib/dashboard/stats";
 import { WEEKDAYS, groupHours, type InfoLabels } from "./hours";
+import { PAY_WAYS, type PayWay } from "./pay-ways";
 
 export { WEEKDAYS, groupHours, mapLink, type InfoLabels, type Weekday } from "./hours";
 
@@ -52,10 +53,29 @@ export const businessInfo = z
     /** Closed until the owner says otherwise. */
     closedForNow: z.boolean().optional(),
     announcement: z.object({ on: z.boolean(), text: bilingual(120) }).strict().optional(),
+    /** How customers can pay; set (even empty) it replaces the site's own list. */
+    payWith: z.array(z.enum(PAY_WAYS)).max(PAY_WAYS.length).refine((w) => new Set(w).size === w.length, { message: "payWith" }).optional(),
   })
   .strict();
 
 export type BusinessInfo = z.infer<typeof businessInfo>;
+
+/**
+ * What the site says already: `own`, the ways the AI put in site.json (`business.payWith`), to
+ * start the owner's boxes from; `accounts`, the kinds of its `pay` sections' accounts, which the
+ * site always shows (another bank counts as a bank transfer), as templates/site/src/lib/pay-ways.ts.
+ */
+export function sitePay(siteJson: string | undefined): { own: PayWay[]; accounts: PayWay[] } {
+  try {
+    const site = JSON.parse(siteJson ?? "{}") as { business?: { payWith?: unknown }; pages?: { sections?: { type?: unknown; methods?: { kind?: unknown }[] }[] }[] };
+    const own = site.business?.payWith;
+    const kinds = new Set<unknown>();
+    for (const p of site.pages ?? []) for (const s of p.sections ?? []) if (s.type === "pay") for (const m of s.methods ?? []) kinds.add(m.kind === "other" ? "bank" : m.kind);
+    return { own: Array.isArray(own) ? PAY_WAYS.filter((w) => own.includes(w)) : [], accounts: PAY_WAYS.filter((w) => kinds.has(w)) };
+  } catch {
+    return { own: [], accounts: [] };
+  }
+}
 
 type Text = { en?: string; am?: string };
 type Lang = "en" | "am";
@@ -73,6 +93,8 @@ export interface PublicPatch {
     /** The day marked "closed today" and "closed for now", so that line says closed too. */
     closedOn?: string;
     closedForNow?: true;
+    /** How customers can pay ("We accept Telebirr · Cash"); [] when the owner took them all off. */
+    payWith?: PayWay[];
   };
   /** Lines for the thin strip above the menu: the closed notice first, then the owner's line. */
   announcement?: Text[];
@@ -103,6 +125,8 @@ export function publicPatch(info: BusinessInfo | null, labels: Record<Lang, Info
     business.hours = hours;
     business.week = info.hours!;
   }
+  // In the site's order, whatever order the request had.
+  if (info.payWith) business.payWith = PAY_WAYS.filter((w) => info.payWith!.includes(w));
   if (info.closedForNow) business.closedForNow = true;
   // A closed day only ever applies to one day: built into the pages it would go stale, so it
   // always comes at runtime (`baked` is the copy made at publish time).

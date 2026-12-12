@@ -4,6 +4,7 @@ import { OpenNow } from "../components/OpenNow";
 import { uiText } from "../lib/i18n";
 import { useSite } from "../lib/context";
 import { mapsUrl } from "../lib/maps";
+import { payLine } from "../lib/pay-ways";
 import type { ContactSection } from "../lib/types";
 import { linkableTelegram } from "../lib/example-contacts";
 
@@ -14,6 +15,7 @@ export function Contact({ section }: { section: ContactSection }) {
   const telegram = linkableTelegram(b.telegram);
   // What a map app searches for: the English address first, as map apps read it.
   const where = b.address?.en?.trim() || b.address?.am?.trim();
+  const pay = payLine(site, lang);
   return (
     <section id={section.id ?? "contact"} className="section">
       <div className="container-site grid gap-8 md:grid-cols-2">
@@ -81,6 +83,12 @@ export function Contact({ section }: { section: ContactSection }) {
                   ))}
                 </ul>
               </dd>
+            </div>
+          )}
+          {pay && (
+            <div>
+              <dt className="font-semibold">{uiText("weAccept", lang)}</dt>
+              <dd className="text-muted">{pay}</dd>
             </div>
           )}
         </dl>

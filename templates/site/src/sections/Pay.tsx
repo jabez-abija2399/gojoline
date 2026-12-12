@@ -15,7 +15,7 @@ const BANKS = {
   telebirr: { en: "Telebirr", am: "ቴሌብር" },
   cbe: { en: "Commercial Bank of Ethiopia", am: "የኢትዮጵያ ንግድ ባንክ" },
   awash: { en: "Awash Bank", am: "አዋሽ ባንክ" },
-  dashen: { en: "Dashen Bank", am: "ዳሸን ባንክ" },
+  dashen: { en: "Dashen Bank", am: "ዳሽን ባንክ" },
   abyssinia: { en: "Bank of Abyssinia", am: "አቢሲኒያ ባንክ" },
 } as const;
 

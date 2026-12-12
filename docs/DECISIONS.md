@@ -626,3 +626,23 @@
 - Why: full local runs took 10+ minutes for a one-area change. Unit tests that need the database also time out on the founder's machine, whatever the change.
 - How: end-to-end specs reach the app over HTTP, not by importing it, so imports can't say which specs a change needs. `scripts/changed-tests-map.mjs` maps areas (lib/telegram, components/builder, templates/site, ...) to the specs that cover them. Its test checks that every named spec exists. A changed spec runs itself, and a changed e2e helper runs the specs that import it.
 - Safety: CI on GitHub still runs every unit test and every spec on every PR, and nothing merges unless it is green. A spec the map misses is caught there, before main.
+
+## 2026-12-12: sites say how customers can pay, only what the owner set; no "pay first" wording unless the owner asked
+- Decision: generated sites show one line, "We accept Telebirr · CBE · Cash" ("የክፍያ አማራጮች፦ ቴሌብር · ንግድ ባንክ · ጥሬ ገንዘብ"), in the contact section and the footer. It is built from `business.payWith` and the account kinds of a `pay` section, nothing else. A pay-section account at another bank counts as "Bank transfer". With neither, the line doesn't show. The ways are a fixed list: Telebirr, CBE, Awash, Dashen, Abyssinia, another bank's transfer, cash, card. Phone money comes first, then banks, then the counter. The site keeps that order whatever order it was given in.
+- Why: the design research (docs/research/reports/Site builder design inspiration.md, Phase 4) found that Ethiopian customers ask "can I pay with Telebirr?" before they come. It also found that Telegram scams have taught people to distrust sellers who ask for money first. A plain line of real ways to pay answers the question. Claiming a way the owner doesn't take would make the site wrong at the till, so nothing is guessed.
+- How:
+  - The AI fills `business.payWith` only when the owner says how customers pay (TEMPLATE.md).
+  - The owner can tick the ways in the dashboard (Business info → How customers can pay). The boxes start from the site's own list. Ways that come from pay-section accounts show ticked and fixed ("From your How to pay section"), since the site always shows them. The preview line uses the site's own short names and order. Saving sends the list to the live site with the other quick details, within a minute and without a rebuild. A saved empty list takes the line off.
+  - The template ignores any way it doesn't know, so a bad value never shows as raw text.
+  - TEMPLATE.md's "How to pay" now forbids "pay a deposit to confirm", "pay before we reply" and the like unless the owner takes payment first. When they do, the site says it once, plainly, with what it is for and what happens next.
+- Cost: 386 B gzip on the React fallback's heaviest page (102,287 of 102,400 B: 113 B left) and about the same on Preact (42,883 of 51,200 B). The short names are in both languages because the dashboard's list can change at runtime. The React fallback now has almost no room: the next template change that adds code to every page must find its bytes first.
+- Review fixes:
+  - Each page's browser data leaves out other pages' sections, so a footer on a page without the pay section would have hydrated to a different line. Each page's data now carries the pay-section kinds (`payKinds`, never in site.json). A test renders a page from its browser data and compares it with the server's HTML.
+  - The line joins with a no-break space before each dot, so a wrapped line never starts with one.
+  - A runtime `payWith` that isn't a list is ignored.
+  - The Amharic label is "የክፍያ አማራጮች" (payment options), which reads more naturally before a list than "the payment we accept". Dashen is spelled "ዳሽን" everywhere, as the bank writes it. The dashboard names CBE in full.
+  - A test checks that the builder's list of ways (lib/site-info/pay-ways.ts) matches the template's.
+- Checks:
+  - `templates/site/test/pay-ways.test.tsx` checks the line's order and both languages, the pay-section accounts, the contact section and footer, the runtime override including an empty list, unknown ways, and the schema.
+  - `lib/site-info/business.test.ts` checks validation, the patch and the starting boxes.
+- Known: a "bilingual contact block" (the research's third point) needs nothing new, because every section is already in the site's languages. Proof of payment (receipts) stays with orders and the `pay` section.
