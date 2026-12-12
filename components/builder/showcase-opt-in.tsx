@@ -3,11 +3,12 @@
 import { useEffect, useId, useState } from "react";
 
 /**
- * Right after publishing: the owner may let Gojoline show the site in its showcase and posts.
- * Off by default; the same choice as in the dashboard's settings. Shown only once its real
+ * Right after publishing: the owner may let Gojoline show the site in its showcase, on its home page and in posts.
+ * Off by default; the same choice as in the dashboard's settings. `wording` is the version of the
+ * label and hint this page shows, sent with the choice (lib/growth/showcase-wording.ts). Shown only once its real
  * state is known (never a false "off").
  */
-export function ShowcaseOptIn({ projectId, label, hint, saved, savedOff, failed }: { projectId: string; label: string; hint: string; saved: string; savedOff: string; failed: string }) {
+export function ShowcaseOptIn({ projectId, label, hint, saved, savedOff, failed, wording }: { projectId: string; label: string; hint: string; saved: string; savedOff: string; failed: string; wording: string }) {
   const [on, setOn] = useState<boolean | null | "error">(null);
   const [state, setState] = useState<"idle" | "busy" | "saved" | "failed">("idle");
   const hintId = useId();
@@ -15,7 +16,9 @@ export function ShowcaseOptIn({ projectId, label, hint, saved, savedOff, failed 
     let live = true;
     fetch(`/api/projects/${projectId}/showcase`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { on?: boolean | null } | null) => live && setOn(typeof d?.on === "boolean" ? d.on : "error"))
+      // On under the earlier text only: the dashboard's settings ask about the home page; a box here
+      // would show a tick for text the owner never agreed to.
+      .then((d: { on?: boolean | null; home?: boolean } | null) => live && setOn(typeof d?.on === "boolean" && !(d.on && !d.home) ? d.on : "error"))
       .catch(() => live && setOn("error"));
     return () => {
       live = false;
@@ -28,7 +31,7 @@ export function ShowcaseOptIn({ projectId, label, hint, saved, savedOff, failed 
     // Shown at once; put back if it couldn't be saved.
     setOn(next);
     setState("busy");
-    const res = await fetch(`/api/projects/${projectId}/showcase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: next }) }).catch(() => null);
+    const res = await fetch(`/api/projects/${projectId}/showcase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: next, wording }) }).catch(() => null);
     if (res?.ok) setState("saved");
     else {
       setOn(!next);

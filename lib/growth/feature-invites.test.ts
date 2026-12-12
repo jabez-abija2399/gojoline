@@ -42,7 +42,7 @@ describe("feature invitations", () => {
     expect(client.sent).toHaveLength(1);
     expect(client.sent[0].chatId).toBe("42");
     expect(client.sent[0].html).toContain("«Selam» (https://s1.example)");
-    expect(client.sent[0].html).toContain("ድረ-ገጼን በጎጆላይን ማሳያ ገጽና ልጥፎች ላይ አሳይ");
+    expect(client.sent[0].html).toContain("ድረ-ገጼን በጎጆላይን ማሳያ ገጽ፣ መነሻ ገጽና ልጥፎች ላይ አሳይ");
     expect(client.sent[0].html).toContain("https://gojoline.example/am/dashboard/p-s1?tab=settings#showcase");
     // Email: both languages, each with its own link; no published name, so the address is named.
     expect(email.sent.map((m) => m.to)).toEqual(["owner@example.com"]);

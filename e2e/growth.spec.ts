@@ -11,7 +11,11 @@ async function newPage(browser: Browser, opts: { userAgent?: string } = {}) {
 // Growth loops (2026-11-18). Runs against the deterministic demo AI and in-memory host (E2E=1).
 
 /** Builds and publishes a site; returns its project id. */
-async function publishNewSite(page: Page, name: string) {
+/**
+ * `real`: before publishing, the owner gives their own address (Business info) and uploads a photo
+ * the demo AI puts on the home hero, as a real business would.
+ */
+async function publishNewSite(page: Page, name: string, real = false) {
   await page.getByRole("button", { name: "Start a new site" }).click();
   await expect(page).toHaveURL(/\/en\/build\/[0-9a-f-]{36}$/);
   const projectId = page.url().split("/").pop()!;
@@ -20,6 +24,20 @@ async function publishNewSite(page: Page, name: string) {
   await chat.press("Enter");
   await buildFirst(page);
   await expect(page.getByText("Saved as version 1").first()).toBeVisible();
+  if (real) {
+    const saved = await page.evaluate(
+      async (id) => (await fetch(`/api/projects/${id}/business`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address: { en: "Bole Road, near Edna Mall, Bole, Addis Ababa" } }) })).status,
+      projectId,
+    );
+    expect(saved).toBe(200);
+    await page.getByRole("tab", { name: "Photos" }).filter({ visible: true }).click();
+    await page.getByRole("tabpanel", { name: "Photos" }).locator('input[type="file"]').setInputFiles("e2e/fixtures/photo.jpg");
+    await page.getByRole("button", { name: "Use in my site: Photo 1" }).click();
+    await expect(chat).toHaveValue(/Use my photo /);
+    await chat.fill(`${await chat.inputValue()}${name}`);
+    await chat.press("Enter");
+    await expect(page.getByText("Saved as version 2").first()).toBeVisible();
+  }
   await page.getByRole("button", { name: /^Publish( changes)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Publish your site" });
   await dialog.getByLabel("Your site's address").fill(`${name.toLowerCase().replace(/\W+/g, "-")}-${Date.now().toString(36)}`);
@@ -61,7 +79,7 @@ test("the Made with Gojoline badge links home on a Free site and is gone on a pa
   await page.getByRole("button", { name: "Publish my latest changes" }).click();
   await expect(page.getByRole("heading", { name: "Your site is live!" })).toBeVisible();
   // The showcase-and-posts choice is offered here, off by default, and saves.
-  const share = page.getByRole("dialog").getByRole("checkbox", { name: /Show my site in the Gojoline showcase and posts/ });
+  const share = page.getByRole("dialog").getByRole("checkbox", { name: /Show my site in the Gojoline showcase, on its home page and in posts/ });
   await expect(share).not.toBeChecked();
   await share.check();
   await expect(page.getByRole("dialog").getByText("Saved", { exact: false })).toBeVisible();
@@ -164,6 +182,70 @@ test("an owner opts in to the showcase, the site appears on /showcase, and an ad
   await admin.close();
   await page.reload();
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
+});
+
+test("the home page shows real owners' sites under Made with Gojoline once enough agreed, apart from the examples", async ({ page, browser }) => {
+  test.slow();
+  // Three owners publish with their own photo and opt in (the wording names the home page and the area).
+  const run = Date.now().toString(36);
+  const names: string[] = [];
+  for (const i of [1, 2, 3]) {
+    const owner = await newPage(browser);
+    await signIn(owner.page, { contact: `home-real-${i}-${run}-${test.info().project.name}@example.com` });
+    const name = `Real Cafe ${i} ${run}`;
+    const projectId = await publishNewSite(owner.page, name, true);
+    await owner.page.goto(`/en/dashboard/${projectId}?tab=settings`);
+    await owner.page.getByRole("checkbox", { name: "Show my site in the Gojoline showcase, on its home page and in posts" }).check();
+    await expect(owner.page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+    names.push(name);
+    await owner.close();
+  }
+  // The showcase page names the area from the owner's address, never the street or landmark.
+  await page.goto("/en/showcase");
+  const card = page.getByRole("link", { name: new RegExp(names[0]!) });
+  await expect(card).toContainText("Bole, Addis Ababa");
+  await expect(card).not.toContainText("Edna");
+  await expect(card.locator("img")).toBeVisible();
+  // The React page: the script-light copy of /en is kept for 5 minutes, and the server rendered it at startup.
+  await page.goto("/en?full=1");
+  const strip = page.locator("#made-with");
+  await strip.scrollIntoViewIfNeeded();
+  await expect(strip.getByRole("heading", { level: 2, name: "Real businesses, live now" })).toBeVisible();
+  // Newest agreement first; other runs' sites may be listed too.
+  const newest = strip.getByRole("link", { name: new RegExp(names[2]!) });
+  await expect(newest).toBeVisible();
+  await expect(newest).toHaveAttribute("href", /^https:\/\/.+\.sites\.example$/);
+  await expect(newest).toContainText("Live");
+  await expect(newest).toContainText("Bole, Addis Ababa");
+  // Exactly 3 or 6 cards, never marked as an example.
+  expect([3, 6]).toContain(await strip.getByRole("listitem").count());
+  await expect(strip.getByText("Example", { exact: true })).toHaveCount(0);
+  await expect(strip.getByRole("link", { name: "See more sites made with Gojoline" })).toHaveAttribute("href", "/en/showcase");
+  await expectNoHorizontalScroll(page);
+  await expectNoSeriousA11yIssues(page);
+
+  await page.goto("/am?full=1");
+  await expect(page.locator("#made-with").getByRole("heading", { level: 2, name: "እውነተኛ ንግዶች፣ አሁን በቀጥታ" })).toBeAttached();
+  await expectNoHorizontalScroll(page);
+});
+
+test("an owner who agreed to the earlier showcase text is asked once before the home page shows their site", async ({ page }) => {
+  await signIn(page);
+  const projectId = await publishNewSite(page, "Earlier Yes Cafe");
+  // An opt-in sent with the earlier text (no wording version): showcase only.
+  const res = await page.evaluate(async (id) => (await fetch(`/api/projects/${id}/showcase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: true }) })).status, projectId);
+  expect(res).toBe(200);
+  await page.goto(`/en/dashboard/${projectId}?tab=settings`);
+  const section = page.locator("#showcase");
+  await expect(section.getByRole("checkbox")).toBeChecked();
+  await expect(section).toContainText("because you said yes before we added them");
+  await section.getByRole("button", { name: "Also show it on the home page" }).click();
+  await expect(section.getByRole("status")).toHaveText("Saved. Your site can now appear on Gojoline's home page too.");
+  await expect(section.getByRole("button", { name: "Also show it on the home page" })).toHaveCount(0);
+  await expectNoSeriousA11yIssues(page);
+  // Kept after a reload: agreed to the current text.
+  await page.reload();
+  await expect(page.locator("#showcase").getByRole("button", { name: "Also show it on the home page" })).toHaveCount(0);
 });
 
 test("sector pages render in English and Amharic, accessible and without sideways scroll", async ({ page }) => {

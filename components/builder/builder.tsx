@@ -86,8 +86,8 @@ interface Props {
   upgrade: UpgradeInfo;
   upgradeText: Messages["upgrade"];
   installText: InstallSheetText;
-  /** "Show my site in the showcase and posts", offered after publishing. */
-  showcaseText?: { label: string; hint: string; saved: string; savedOff: string; failed: string };
+  /** "Show my site in the showcase, on the home page and in posts", offered after publishing. */
+  showcaseText?: { label: string; hint: string; saved: string; savedOff: string; failed: string; wording: string };
 }
 
 /** The month the owner last closed the upgrade dialog; null when unknown or storage is blocked. */

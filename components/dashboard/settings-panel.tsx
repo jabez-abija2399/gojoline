@@ -33,7 +33,7 @@ const outline = "inline-flex min-h-11 w-fit items-center gap-2 rounded-lg border
 const input = "min-h-11 w-full rounded-lg border border-input bg-white px-3 text-base";
 
 /** Settings: Telegram alerts, address and own domain, the offline switch, the share preview, earlier versions. */
-export function SettingsPanel({ t, tb, locale, projectId, bot, telegram, s, showcase }: { t: T; tb: Messages["builder"]; locale: Locale; projectId: string; bot: string; telegram: TelegramPlan; s: SettingsState; showcase?: { t: Messages["growth"]["showcase"]; on: boolean | null } }) {
+export function SettingsPanel({ t, tb, locale, projectId, bot, telegram, s, showcase }: { t: T; tb: Messages["builder"]; locale: Locale; projectId: string; bot: string; telegram: TelegramPlan; s: SettingsState; showcase?: { t: Messages["growth"]["showcase"]; on: { on: boolean; home: boolean } | null; wording: string } }) {
   return (
     <div className="flex flex-col gap-4">
       <div id="telegram" className="scroll-mt-4">
@@ -53,7 +53,7 @@ export function SettingsPanel({ t, tb, locale, projectId, bot, telegram, s, show
       </section>
       <OfflineSection t={t} projectId={projectId} status={s.status} bot={bot} />
       <SeoSection t={t} projectId={projectId} s={s} />
-      {showcase && <ShowcaseSection t={showcase.t} locale={locale} projectId={projectId} on={s.status === "live" || s.status === "resting" ? showcase.on : null} />}
+      {showcase && <ShowcaseSection t={showcase.t} locale={locale} projectId={projectId} wording={showcase.wording} state={s.status === "live" || s.status === "resting" ? (showcase.on ?? { on: false, home: false }) : null} />}
       <VersionsSection t={t} locale={locale} projectId={projectId} s={s} />
       <DownloadSection t={t} locale={locale} projectId={projectId} status={s.status} canDownload={s.canDownload} />
     </div>

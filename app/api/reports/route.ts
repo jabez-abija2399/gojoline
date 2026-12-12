@@ -8,6 +8,7 @@ import { REPORT_REASONS } from "@/lib/safety/reports";
 import { clientIp } from "@/lib/server/request";
 import { reportError } from "@/lib/observability/report";
 import { services } from "@/lib/server/services";
+import { invalidateShowcase } from "@/lib/growth/showcase-cache";
 
 const body = z.object({
   site: z.string().trim().min(1).max(300),
@@ -52,6 +53,8 @@ export async function POST(request: Request) {
     contact: parsed.data.contact || null,
     reporterKey: createHash("sha256").update(`${salt}:${network}`).digest("hex").slice(0, 32),
   });
+  // Off the showcase and the home page while the report waits for review.
+  if (added) invalidateShowcase();
   // Many new reporters in a day is a signal for admins, never a reason to drop reports.
   if (added && !(await svc.rateLimiter.hit(`report:site:${site.id}`, 200, 86_400_000)).allowed) {
     reportError("report flood on one site", new Error("many reports"), { siteId: site.id });

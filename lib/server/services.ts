@@ -426,6 +426,11 @@ export function services(): Services {
             const s = await siteAdmin.byId(id);
             return s ? { slug: s.slug, url: s.url, status: s.status } : null;
           });
+      // The memory showcase leaves out reported sites, as the database one does.
+      if (svc.growth.showcase instanceof MemoryShowcaseStore && reports instanceof MemoryReportStore) {
+        const memoryReports = reports;
+        svc.growth.showcase.reported = (id) => memoryReports.reports.some((r) => r.siteId === id && r.status === "open");
+      }
       svc.moderation = { sites: siteAdmin, reports, publisher: svc.publish?.publisher ?? null, legacy: svc.publish?.legacy ?? null, lock: svc.publish?.lock, audit: (e) => billing.store().audit(e), invalidate: (id) => {
           globalForServices.gojoServices?.publicSites.invalidate(id);
           showcaseChanged();
