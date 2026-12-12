@@ -3,6 +3,7 @@ import "./styles.css";
 // Locked (not owner-editable): motion and depth shared by every site, old and new.
 import "./motion.css";
 import "./design.css";
+import "./signature.css";
 import "./order.css";
 import "./booking.css";
 import "./posts.css";

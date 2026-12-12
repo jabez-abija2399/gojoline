@@ -23,7 +23,8 @@ export function Shell({ site, page, lang, overlay = false, framed = false, detai
   return (
     <SiteProvider site={site} page={page} lang={lang}>
       {/* The style wraps the page and the phone call bar alike. */}
-      <div data-style={site.theme.style ?? "warm"} className="contents">
+      {/* The signature band is the home page's (signature.css). */}
+      <div data-style={site.theme.style ?? "warm"} data-signature={page.path === "/" ? site.theme.signature : undefined} className="contents">
       <OrderProvider>
       {/* Room at the bottom on phones so the call bar never hides the footer's last line. */}
       <div className={`site-root relative flex min-h-screen flex-col ${detailBar ? "has-actions has-detail-bar max-md:pb-[5.75rem]" : hasStickyActions(site) ? "has-actions max-md:pb-[4.5rem]" : ""}`}>

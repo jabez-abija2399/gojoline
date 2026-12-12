@@ -1,0 +1,38 @@
+/*
+ * A site's one signature detail (theme.signature): a band on the lower edge of the home page's
+ * first section, in the theme's own colours, drawn by CSS alone. Only the styles listed here take
+ * one: the others draw their own band (luxe, swiss), keep fixed colours (monochrome, drafting,
+ * precise, museum, grand, noir, avant, folio), want no decoration (calm) or move their first
+ * section (estate, voyage). Shell.tsx sets data-signature on the home page only. Sites without a
+ * signature get this file empty (scripts/only-used-styles.ts).
+ */
+@layer components {
+  [data-signature="tibeb"] {
+    /* A woven border, like the edge of a shamma. */
+    --signature-band: repeating-linear-gradient(90deg, var(--site-highlight) 0 12px, var(--site-primary) 12px 16px, var(--site-text) 16px 20px, var(--site-primary) 20px 24px, var(--site-highlight) 24px 36px, var(--site-background) 36px 40px);
+    --signature-height: 14px;
+  }
+  [data-signature="mesob"] {
+    /* A woven zigzag, like a mesob basket. */
+    --signature-band: linear-gradient(135deg, var(--site-primary) 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, var(--site-primary) 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(315deg, var(--site-primary) 25%, transparent 25%) 0 0 / 16px 16px, linear-gradient(45deg, var(--site-primary) 25%, transparent 25%) 0 0 / 16px 16px, var(--site-highlight);
+    --signature-height: 16px;
+  }
+  :is([data-signature="tibeb"], [data-signature="mesob"]):is([data-style="warm"], [data-style="editorial"], [data-style="bold"], [data-style="clean"], [data-style="bento"], [data-style="organic"], [data-style="cinematic"], [data-style="brutal"], [data-style="kinetic"]) main > section:first-child {
+    position: relative;
+  }
+  /* On the section's lower edge, whatever its padding: never against the content. */
+  :is([data-signature="tibeb"], [data-signature="mesob"]):is([data-style="warm"], [data-style="editorial"], [data-style="bold"], [data-style="clean"], [data-style="bento"], [data-style="organic"], [data-style="cinematic"], [data-style="brutal"], [data-style="kinetic"]) main > section:first-child::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 1;
+    height: var(--signature-height);
+    background: var(--signature-band);
+    pointer-events: none;
+  }
+  /* organic's scalloped edge would reach up over the band. */
+  :is([data-signature="tibeb"], [data-signature="mesob"])[data-style="organic"] main > section:first-child + section.bg-surface::before {
+    display: none;
+  }
+}
