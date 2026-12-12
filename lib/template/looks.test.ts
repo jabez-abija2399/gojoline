@@ -37,6 +37,15 @@ describe("looks", () => {
     expect(swapped.ok && JSON.parse(swapped.siteJson).theme.primary).toBe(lookTheme("museum").primary);
   });
 
+  it("keeps the site's signature detail: it is the site's, not the look's", () => {
+    const cafe = JSON.parse(presetSiteJson("cafe"));
+    const withBand = JSON.stringify({ ...cafe, theme: { ...cafe.theme, signature: "mesob" } });
+    const r = applyLook(withBand, "clean", false);
+    expect(r.ok && JSON.parse(r.siteJson).theme.signature).toBe("mesob");
+    const plain = applyLook(presetSiteJson("cafe"), "clean", false);
+    expect(plain.ok && JSON.parse(plain.siteJson).theme).not.toHaveProperty("signature");
+  });
+
   it("refuses a site it can't read", () => {
     expect(applyLook("{oops", "warm", false)).toEqual({ ok: false, error: "invalid_site" });
   });
