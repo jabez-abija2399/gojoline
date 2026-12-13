@@ -8,6 +8,7 @@ import { Faq } from "@/components/landing/faq";
 import { Features } from "@/components/landing/features";
 import { FinalCta } from "@/components/landing/final-cta";
 import { Hero } from "@/components/landing/hero";
+import { MadeWith } from "@/components/landing/made-with";
 import { PriceTeaser } from "@/components/landing/price-teaser";
 import { Steps } from "@/components/landing/steps";
 import { Watch } from "@/components/landing/watch";
@@ -26,7 +27,7 @@ import { formatBirr } from "@/components/pricing/plan-highlights";
 
 /**
  * The home page, seven parts (docs/DECISIONS.md, 2026-12-09, Phase 1): the hero's one box, example
- * sites, how it works with the video, four features, prices, questions and a last call.
+ * sites (then real owners' sites, once there are enough: 2026-12-12), how it works with the video, four features, prices, questions and a last call.
  */
 export default async function LandingPage({ params, searchParams }: PageProps<"/[lang]">) {
   const { lang } = await params;
@@ -89,6 +90,10 @@ export default async function LandingPage({ params, searchParams }: PageProps<"/
         {/* Each section below the first screen hydrates on its own: short tasks, not one long one. */}
         <Suspense>
           <Examples t={t.landing} names={b.templates} locale={lang} />
+        </Suspense>
+        {/* Real owners' sites, apart from the examples; absent until enough have agreed to be shown. */}
+        <Suspense>
+          <MadeWith t={t} locale={lang} />
         </Suspense>
         <Suspense>
           <Steps

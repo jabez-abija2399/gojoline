@@ -13,6 +13,7 @@ import { creditSettings, launchOffer, ownerAllowance, planFeatures } from "@/lib
 import { upgradeChoices, upgradeHref, upgradeMonth } from "@/lib/billing/upgrade";
 import { offerBadgeText } from "@/lib/billing/offer-text";
 import { setupSections } from "@/lib/builder/setup-steps";
+import { SHOWCASE_WORDING } from "@/lib/growth/showcase-wording";
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -66,7 +67,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           locale={lang}
           projectId={id}
           t={t.builder}
-          showcaseText={{ label: t.growth.showcase.settingLabel, hint: t.growth.showcase.settingHint, saved: t.growth.showcase.saved, savedOff: t.growth.showcase.savedOff, failed: t.growth.showcase.failed }}
+          showcaseText={{ label: t.growth.showcase.settingLabel, hint: t.growth.showcase.settingHint, saved: t.growth.showcase.saved, savedOff: t.growth.showcase.savedOff, failed: t.growth.showcase.failed, wording: SHOWCASE_WORDING }}
           siteName={project.name || t.builder.untitled}
           telegramReady={telegramReady}
           shareText={{

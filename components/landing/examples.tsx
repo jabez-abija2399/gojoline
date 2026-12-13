@@ -33,7 +33,7 @@ export function Examples({ t, names, locale }: { t: Messages["landing"]; names: 
               <Link href={`/${locale}/templates/${id}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition-shadow hover:shadow-lg">
                 <span className="relative block aspect-[16/10] overflow-hidden bg-sunken">
                   <Image src={`/templates/${id}/${locale}-card.webp`} alt="" width={640} height={400} unoptimized loading="lazy" className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]" />
-                  <span className="absolute start-3 top-3 rounded-full bg-paper/95 px-2.5 py-1 text-xs font-semibold text-ink">{e.badge}</span>
+                  <span className="absolute start-3 top-3 rounded-full bg-paper/95 px-2.5 py-1 text-sm font-semibold text-ink">{e.badge}</span>
                 </span>
                 <span className="flex flex-col gap-1 p-4">
                   <span className="font-semibold text-ink">{names[id]}</span>

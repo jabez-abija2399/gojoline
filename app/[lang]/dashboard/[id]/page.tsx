@@ -19,6 +19,7 @@ import { services } from "@/lib/server/services";
 import { firstOrderPage } from "@/lib/orders/owner-list";
 import { firstBookingPage } from "@/lib/bookings/owner";
 import { firstReviewPage } from "@/lib/reviews/owner";
+import { SHOWCASE_WORDING } from "@/lib/growth/showcase-wording";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/dashboard/[id]">): Promise<Metadata> {
   const { lang } = await params;
@@ -179,7 +180,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
                 siteName: name,
                 canDownload,
               }}
-              showcase={showcaseStore ? { t: t.growth.showcase, on: showcaseOn } : undefined}
+              showcase={showcaseStore ? { t: t.growth.showcase, on: showcaseOn, wording: SHOWCASE_WORDING } : undefined}
             />
           </div>
         )}

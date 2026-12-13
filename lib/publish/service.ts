@@ -1,4 +1,6 @@
 import "server-only";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { customCodeProblems } from "@/lib/custom-section/guard";
 import type { CustomSectionPilot } from "@/lib/custom-section/pilot";
 import { reviewGate, type CustomReviewDeps } from "@/lib/custom-section/review";
@@ -22,7 +24,7 @@ import type { SandboxProvider } from "@/lib/providers/sandbox/types";
 import { checkSlug, isDemoSlug, suggestDemoSlug, suggestSlug } from "@/lib/sites/slug";
 import { demoEnv, demoUntilFrom } from "@/lib/demos/env";
 import type { DemoStore } from "@/lib/demos/types";
-import { libraryPhoto } from "@/lib/template/files";
+import { libraryPhoto, TEMPLATE_ROOT } from "@/lib/template/files";
 import { PRESET_IDS, presetSiteJson } from "@/lib/template/presets";
 import type { Site, SiteStore } from "@/lib/sites/types";
 import type { SiteSettingsStore } from "@/lib/site-info/store";
@@ -32,7 +34,7 @@ import { infoLabels } from "@/lib/site-info/labels";
 import { takenDownPage } from "@/lib/safety/takedown";
 import { publishedSiteHeaders, scanBuiltSite, type ScanIssue } from "./scan";
 import { addBadge, badgeIssues } from "@/lib/growth/badge";
-import { makeThumb, publishedCardSource, type ShowcaseStore } from "@/lib/growth/showcase";
+import { makeThumb, placeOf, publishedCardSource, type ShowcaseStore } from "@/lib/growth/showcase";
 import { reviewMarkupIssues } from "@/lib/reviews/markup";
 import { firstAnchorClash } from "@/templates/site/src/lib/anchors";
 import { usesReviews } from "@/lib/reviews/bake";
@@ -467,8 +469,28 @@ async function saveShowcaseCard(deps: PublishDeps, ownerId: string, projectId: s
   if (!deps.showcase) return;
   const src = publishedCardSource(siteJson, locale);
   if (!src) return;
-  await deps.showcase.savePublished(ownerId, projectId, { name: src.name, thumb: await makeThumb(files, src.hero) });
+  // The address visitors see: the owner's Business info replaces the site's own. A template's
+  // sample address is never shown as where a business is.
+  const info = deps.settings ? await deps.settings.get(ownerId, projectId) : null;
+  const own = info?.business?.address;
+  const address = (typeof own === "string" ? own : (own?.[locale] ?? own?.en ?? own?.am))?.trim() || src.address;
+  const place = templateAddresses().has(address.trim()) ? null : placeOf(address);
+  // Only an owner's own photo stands for a real business on the home page, never a library sample.
+  const ownPhoto = src.hero?.startsWith("/images/") ?? false;
+  await deps.showcase.savePublished(ownerId, projectId, { name: src.name, place, ownPhoto, locale, thumb: await makeThumb(files, src.hero) });
   deps.showcaseChanged?.();
+}
+
+let sampleAddresses: Set<string> | null = null;
+/** Every address the starter and the templates come with, in both languages. */
+function templateAddresses(): Set<string> {
+  sampleAddresses ??= new Set(
+    [readFileSync(join(TEMPLATE_ROOT, "src", "site.json"), "utf8"), ...PRESET_IDS.map((id) => presetSiteJson(id))].flatMap((json) => {
+      const a = (JSON.parse(json) as { business?: { address?: string | { en?: string; am?: string } } }).business?.address;
+      return (typeof a === "string" ? [a] : Object.values(a ?? {})).filter((x): x is string => typeof x === "string").map((x) => x.trim());
+    }),
+  );
+  return sampleAddresses;
 }
 
 /** Telegram names the starter templates use as examples. Anyone could register them and receive a site's customers. */

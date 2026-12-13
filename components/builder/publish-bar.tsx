@@ -47,8 +47,8 @@ interface Props {
   feedback?: { href: string; label: string };
   /** The Plan page, linked when the plan's live sites are all in use. */
   planHref?: string;
-  /** "Show my site in the showcase and posts", offered once the site is live. */
-  showcase?: { label: string; hint: string; saved: string; savedOff: string; failed: string };
+  /** "Show my site in the showcase, on the home page and in posts", offered once the site is live. */
+  showcase?: { label: string; hint: string; saved: string; savedOff: string; failed: string; wording: string };
   /** Share and QR words for the moment after publishing, and the site's name for the message and poster. */
   share?: LiveShareText;
   siteName?: string;

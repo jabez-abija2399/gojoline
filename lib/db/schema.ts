@@ -222,6 +222,12 @@ export const sites = pgTable(
      * (2026-11-21); null = not, or only to the showcase page under the earlier wording.
      */
     postsConsentAt: timestamp("posts_consent_at", { withTimezone: true }),
+    /**
+     * When the owner opted in under the wording that also shows the site's area and puts it on
+     * Gojoline's home page ("Made with Gojoline", 2026-12-12); null = not, or under an earlier wording
+     * (then only the showcase page lists it, without the area).
+     */
+    placeConsentAt: timestamp("place_consent_at", { withTimezone: true }),
     /** When an admin's "Invite owners to be featured" asked this site's owner (once per site). */
     featureInvitedAt: timestamp("feature_invited_at", { withTimezone: true }),
     /**
@@ -978,6 +984,12 @@ export const siteShowcase = pgTable(
       .primaryKey()
       .references(() => sites.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** The area from the published business address ("Bole, Addis Ababa"), shown only with sites.placeConsentAt. */
+    place: text("place"),
+    /** The hero photo is the owner's own (not a library sample): only those cards go on the home page. */
+    ownPhoto: boolean("own_photo").notNull().default(false),
+    /** The site's language (en, am): the name and place are read in it. */
+    locale: text("locale"),
     thumb: bytea("thumb"),
     /** Content hash of the thumbnail: its address, so it can be cached for a long time (two sites may share one). */
     thumbKey: text("thumb_key"),

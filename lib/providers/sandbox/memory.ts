@@ -69,6 +69,9 @@ class MemorySiteSandbox extends MemoryWorkspace implements SiteSandbox {
     if (custom.length) files.push({ path: "am/index.html", data: Buffer.from(page("am")) }, { path: "assets/index-test.css", data: Buffer.from(".custom-section{padding:16px}") });
     // Like Vite, everything in public/images/ goes into the build as it is in the sandbox.
     for (const [p, data] of this.assets) files.push({ path: p.replace(/^public\//, ""), data });
+    // And the library photos the site uses (publishing swaps in the library's own bytes).
+    const stock = new Set([...(this.files.get("src/site.json") ?? "").matchAll(/"\/stock\/([a-z0-9-]+\.webp)"/g)].map((m) => m[1]!));
+    for (const name of stock) files.push({ path: `stock/${name}`, data: Buffer.from("stock") });
     return { ...build, files };
   }
 }

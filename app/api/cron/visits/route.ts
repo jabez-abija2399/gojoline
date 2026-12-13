@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { addisDay } from "@/lib/dashboard/stats";
 import { reportError } from "@/lib/observability/report";
 import { services } from "@/lib/server/services";
+import { invalidateShowcase } from "@/lib/growth/showcase-cache";
 import { rollupDay } from "@/lib/visits/stats";
 import { RETENTION_DAYS } from "@/lib/feedback/types";
 import { getDb } from "@/lib/db/client";
@@ -101,7 +102,10 @@ export async function GET(request: Request) {
     if (svc.publish && svc.demos) {
       // The public site data says a site is resting: cleared for each rested demo.
       // Stops 10 s before the route's time limit; the rest wait for tomorrow.
-      out.demosRested = await restExpiredDemos({ ...svc.publish, demos: svc.demos, invalidate: (id) => svc.publicSites.invalidate(id) }, new Date(now), now + (maxDuration - 10) * 1000);
+      out.demosRested = await restExpiredDemos({ ...svc.publish, demos: svc.demos, invalidate: (id) => {
+          svc.publicSites.invalidate(id);
+          invalidateShowcase();
+        } }, new Date(now), now + (maxDuration - 10) * 1000);
       out.claimsDeleted = await svc.demos.purgeClaims(new Date(now - CLAIM_RETENTION_DAYS * 86_400_000));
     }
   } catch (e) {
