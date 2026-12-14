@@ -673,3 +673,8 @@
 - Why: the design research (docs/research/reports/Site builder design inspiration.md) ranks real customer sites as the strongest proof for small-business owners, and warns that invented proof backfires. Showing nothing until it is real keeps the page honest.
 - Not built (blocked, see ROADMAP): owner testimonials (need real quotes and permission) and "compared with hiring a web designer, in Birr" (needs sourced local prices).
 - Deploy: migration 0038 (`site_showcase.place`, `own_photo`, `locale`; `sites.place_consent_at`; all additive) must be applied before the merge deploys. Cards get their area, photo kind and language at each site's next publish; until then they don't qualify for the home page.
+
+## 2026-12-15: showcase photos are cached for 10 minutes, not days
+- Decision: `/api/showcase/image/[key]` now sends `public, max-age=600, s-maxage=600, stale-while-revalidate=60` (was a day at the CDN plus a week stale). The route already answers 404 once a site is hidden, reported, taken down, rested or opted out, but shared caches kept serving the photo at its direct address for up to about 8 days.
+- Why: the security review of the Made with Gojoline slice (2026-12-13). Takedowns and reports must take a site's picture off Gojoline quickly; 10 minutes matches the cached list that links the photos, so a card and its photo go at about the same time.
+- Cost: each photo is read from the database (one indexed query) at most once per 10 minutes per CDN location, plus once per visitor's browser per 10 minutes. The showcase holds at most a few dozen small WebP files, so this is negligible.

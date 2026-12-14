@@ -155,7 +155,8 @@ test("a business joins through an invite link; when the admin approves its first
 test("an owner opts in to the showcase, the site appears on /showcase, and an admin can hide it", async ({ page, browser }) => {
   await signIn(page);
   const name = `Showcase Cafe ${Date.now().toString(36)}`;
-  const projectId = await publishNewSite(page, name);
+  // "with a photo": the site gets a photo card.
+  const projectId = await publishNewSite(page, `${name} with a photo`);
   await page.goto(`/en/showcase`);
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
 
@@ -171,6 +172,11 @@ test("an owner opts in to the showcase, the site appears on /showcase, and an ad
   const card = page.getByRole("link", { name: new RegExp(name) });
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute("href", /^https:\/\/.+\.sites\.example$/);
+  // The photo is cached briefly, never for days: hiding the site takes it down within minutes.
+  const photo = await card.locator("img").getAttribute("src");
+  const served = await page.request.get(photo!);
+  expect(served.status()).toBe(200);
+  expect(served.headers()["cache-control"]).toBe("public, max-age=600, s-maxage=600, stale-while-revalidate=60");
   await expectNoHorizontalScroll(page);
   await expectNoSeriousA11yIssues(page);
 
@@ -182,6 +188,7 @@ test("an owner opts in to the showcase, the site appears on /showcase, and an ad
   await admin.close();
   await page.reload();
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
+  expect((await page.request.get(photo!)).status()).toBe(404);
 });
 
 test("the home page shows real owners' sites under Made with Gojoline once enough agreed, apart from the examples", async ({ page, browser }) => {
